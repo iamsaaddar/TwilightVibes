@@ -23,6 +23,7 @@ export class Vegetation {
     this.saplingItems = [];
     this.fernItems = [];
     this.grassItems = [];
+    this._dummy = new THREE.Object3D();
   }
 
   build() {
@@ -322,7 +323,7 @@ export class Vegetation {
   }
 
   update(playerZ, highDetail) {
-    const d = new THREE.Object3D();
+    const d = this._dummy;
     const sSpan = WORLD_SETTINGS.saplingSpan;
     const sHalf = sSpan * 0.5;
     const sRadius = WORLD_SETTINGS.saplingRadius;

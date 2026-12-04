@@ -34,6 +34,7 @@ export class Trees {
     this.leftSilhouettes = [];
     this.rightSilhouettes = [];
     this.logItems = [];
+    this._dummy = new THREE.Object3D();
   }
 
   injectCanopyWind(material) {
@@ -475,7 +476,7 @@ export class Trees {
   }
 
   updateTrees(playerZ, highDetail) {
-    const d = new THREE.Object3D();
+    const d = this._dummy;
     const front = playerZ - WORLD_SETTINGS.frontExtent;
     const back = playerZ + WORLD_SETTINGS.backExtent;
     const tLimit = highDetail ? this.treesPerChunk : Math.floor(this.treesPerChunk * 0.7);
@@ -532,7 +533,7 @@ export class Trees {
   }
 
   updateOuterTrees(playerZ, highDetail, centerTrailX) {
-    const d = new THREE.Object3D();
+    const d = this._dummy;
     const front = playerZ - WORLD_SETTINGS.outerFrontExtent;
     const back = playerZ + WORLD_SETTINGS.outerBackExtent;
     const span = WORLD_SETTINGS.outerChunkLength;
@@ -580,7 +581,7 @@ export class Trees {
   }
 
   updateSideSilhouettes(playerZ, highDetail, centerTrailX) {
-    const d = new THREE.Object3D();
+    const d = this._dummy;
     const front = playerZ - WORLD_SETTINGS.silhouetteFrontExtent;
     const back = playerZ + WORLD_SETTINGS.silhouetteBackExtent;
     const span = WORLD_SETTINGS.silhouetteChunkLength;
@@ -614,7 +615,7 @@ export class Trees {
   }
 
   updateLogs(playerZ) {
-    const d = new THREE.Object3D();
+    const d = this._dummy;
     const front = playerZ - WORLD_SETTINGS.frontExtent;
     const back = playerZ + WORLD_SETTINGS.backExtent;
 

@@ -13,6 +13,7 @@ export class PostProcessing {
     this.godRaysPass = null;
     this.bloomPass = null;
     this.grainPass = null;
+    this._sunWorld = new THREE.Vector3();
 
     this.init();
   }
@@ -94,7 +95,7 @@ export class PostProcessing {
   update(playerPos, elapsed) {
     // God-ray sun position + smooth off-screen guard
     if (this.godRaysPass) {
-      const sunWorld = new THREE.Vector3(
+      const sunWorld = this._sunWorld.set(
         playerPos.x + 10, 26, playerPos.z - 14
       );
       sunWorld.project(this.camera);

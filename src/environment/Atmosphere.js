@@ -54,6 +54,7 @@ export class Atmosphere {
       pPos[i * 3 + 2] = (Math.random() - 0.5) * 56;
     }
     pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+    pGeo.computeBoundingSphere();
     this.drizzlePoints = new THREE.Points(
       pGeo,
       new THREE.PointsMaterial({
@@ -75,6 +76,7 @@ export class Atmosphere {
       mPos[i * 3 + 2] = (Math.random() - 0.5) * 40;
     }
     mGeo.setAttribute('position', new THREE.BufferAttribute(mPos, 3));
+    mGeo.computeBoundingSphere();
     this.motePoints = new THREE.Points(
       mGeo,
       new THREE.PointsMaterial({
@@ -110,29 +112,45 @@ export class Atmosphere {
     }
 
     const pa = this.drizzlePoints.geometry.attributes.position;
+    const drizzleFront = playerPos.z - 28;
+    const drizzleBack = playerPos.z + 28;
     for (let i = 0; i < pa.count; i++) {
       let py = pa.getY(i) - dt * 2.6;
       let pz = pa.getZ(i);
       if (py < 0) py = 12;
-      if (pz > playerPos.z + 28) pz -= 56;
-      if (pz < playerPos.z - 28) pz += 56;
+      while (pz > drizzleBack) pz -= 56;
+      while (pz < drizzleFront) pz += 56;
       pa.setY(i, py);
       pa.setZ(i, pz);
     }
     this.drizzlePoints.position.x = playerPos.x;
     pa.needsUpdate = true;
+    if (this.drizzlePoints.geometry.boundingSphere) {
+      this.drizzlePoints.geometry.boundingSphere.center.set(0, 6, playerPos.z);
+      this.drizzlePoints.geometry.boundingSphere.radius = 35;
+    }
 
     const ma = this.motePoints.geometry.attributes.position;
+    const moteFront = playerPos.z - 20;
+    const moteBack = playerPos.z + 20;
     for (let i = 0; i < ma.count; i++) {
       let mx = ma.getX(i), my = ma.getY(i), mz = ma.getZ(i);
       mx += Math.sin(elapsed * 0.4 + i) * dt * 0.06;
       my += Math.cos(elapsed * 0.3 + i * 1.7) * dt * 0.04;
       mz += Math.cos(elapsed * 0.35 + i * 0.9) * dt * 0.05;
+      if (mx > 13) mx -= 26;
+      if (mx < -13) mx += 26;
       if (my < 0.3) my = 7;
       if (my > 8) my = 0.5;
+      while (mz > moteBack) mz -= 40;
+      while (mz < moteFront) mz += 40;
       ma.setXYZ(i, mx, my, mz);
     }
     this.motePoints.position.x = playerPos.x;
     ma.needsUpdate = true;
+    if (this.motePoints.geometry.boundingSphere) {
+      this.motePoints.geometry.boundingSphere.center.set(0, 4, playerPos.z);
+      this.motePoints.geometry.boundingSphere.radius = 26;
+    }
   }
 }
