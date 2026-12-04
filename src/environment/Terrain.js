@@ -22,10 +22,10 @@ export class Terrain {
 
   build() {
     const g = this.textures;
-    const width = 190;
-    const length = 220;
-    const segsX = 88;
-    const segsZ = 110;
+    const width = 70;
+    const length = 104;
+    const segsX = 80;
+    const segsZ = 104;
 
     const repeatX = width * 0.1;
     const repeatY = length * 0.1;
@@ -48,23 +48,6 @@ export class Terrain {
     const geo = new THREE.PlaneGeometry(width, length, segsX, segsZ);
     geo.rotateX(-Math.PI / 2);
 
-    // Concentrate horizontal resolution near the trail while covering ±95m smoothly
-    const halfW = width * 0.5;
-    const pos = geo.attributes.position;
-    const uv = geo.attributes.uv;
-    for (let i = 0; i < pos.count; i++) {
-      const rawX = pos.getX(i);
-      const u = rawX / halfW; // [-1, 1]
-      const sign = u < 0 ? -1 : 1;
-      const au = Math.abs(u);
-      const warpedX = sign * halfW * (0.28 * au + 0.72 * Math.pow(au, 2.4));
-      const lz = pos.getZ(i);
-      pos.setX(i, warpedX);
-      uv.setXY(i, warpedX / width + 0.5, -lz / length + 0.5);
-    }
-    pos.needsUpdate = true;
-    uv.needsUpdate = true;
-
     this.groundMesh = new THREE.Mesh(geo, this.groundMat);
     this.groundMesh.receiveShadow = true;
     this.scene.add(this.groundMesh);
@@ -77,7 +60,7 @@ export class Terrain {
     if (this.lastSnappedZ === snapped) return;
     this.lastSnappedZ = snapped;
 
-    const meshZ = snapped - 20;
+    const meshZ = snapped - 3;
     const snappedX = getTrailCenterX(snapped);
     this.groundMesh.position.z = meshZ;
     this.groundMesh.position.x = snappedX;
@@ -108,10 +91,9 @@ export class Terrain {
       const trailX = getTrailCenterX(wz);
       const d = Math.abs(wx - trailX);
       const trail = 1.0 - THREE.MathUtils.smoothstep(d, 0.5, 2.2);
-      const outerFade = THREE.MathUtils.lerp(1.0, 0.42, THREE.MathUtils.smoothstep(d, 18, 58));
-      const r  = THREE.MathUtils.lerp(0.52 * outerFade, 0.34, trail);
-      const gg = THREE.MathUtils.lerp(0.64 * outerFade, 0.32, trail);
-      const b  = THREE.MathUtils.lerp(0.56 * outerFade, 0.28, trail);
+      const r  = THREE.MathUtils.lerp(0.52, 0.34, trail);
+      const gg = THREE.MathUtils.lerp(0.64, 0.32, trail);
+      const b  = THREE.MathUtils.lerp(0.56, 0.28, trail);
       col.setXYZ(i, r, gg, b);
     }
     pos.needsUpdate = true;
