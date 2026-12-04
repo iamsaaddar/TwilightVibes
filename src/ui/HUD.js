@@ -83,10 +83,15 @@ export class HUD {
     }
 
     this.startBtn.addEventListener('click', () => {
-      sim.audio.init();
-      sim.audio.resume();
-      this.indicator.classList.remove('bg-slate-500');
-      this.indicator.classList.add('bg-emerald-400', 'animate-pulse');
+      try {
+        sim.audio.init();
+        sim.audio.resume();
+        this.indicator.classList.remove('bg-slate-500');
+        this.indicator.classList.add('bg-emerald-400', 'animate-pulse');
+      } catch {
+        // Keep HUD accessible even if Web Audio initialization is blocked
+      }
+      this.overlay.style.pointerEvents = 'none';
       this.overlay.style.opacity = '0';
       setTimeout(() => this.overlay.remove(), 700);
     });
