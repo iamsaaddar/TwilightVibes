@@ -35,6 +35,19 @@ export class HUD {
     }
   }
 
+  setErrorState(message) {
+    if (this.loadingBar) {
+      this.loadingBar.style.width = '0%';
+    }
+    if (this.loadingLabel) {
+      this.loadingLabel.textContent = message;
+    }
+    if (this.startBtn) {
+      this.startBtn.disabled = true;
+      this.startBtn.textContent = '3D Renderer Unavailable';
+    }
+  }
+
   setStatusSubtitle(text) {
     if (this.statusSubtitle) {
       this.statusSubtitle.textContent = text;

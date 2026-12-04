@@ -25,8 +25,25 @@ export class ForestSimulation {
 
     this.environment = null;
     this.postProcessing = null;
+    this.webglSupported = this.sceneManager.webglSupported;
 
-    this.sceneManager.loadAssets(this.hud).then(() => {
+    if (!this.webglSupported) {
+      if (this.hud && typeof this.hud.setErrorState === 'function') {
+        this.hud.setErrorState(
+          this.sceneManager.webglError || 'WebGL is unavailable in this browser.'
+        );
+      } else {
+        const label = document.getElementById('loading-label');
+        const btn = document.getElementById('start-btn');
+        if (label) label.textContent = 'WebGL is unavailable in this browser or GPU context.';
+        if (btn) btn.textContent = 'WebGL Unavailable';
+      }
+      return;
+    }
+
+    this.sceneManager.loadAssets(this.hud).then((ok) => {
+      if (!ok || !this.sceneManager.renderer) return;
+
       this.environment = new EnvironmentBuilder(
         this.sceneManager.scene,
         this.sceneManager.renderer,
@@ -49,8 +66,13 @@ export class ForestSimulation {
       this.sceneManager.bindResize(() => this.postProcessing.resize());
 
       this.ready = true;
-      this.environment.updateInstances(0, this.highDetail);
+      this.environment.updateInstances(this.player.playerPos, this.highDetail, this.sceneManager.camera);
       window.dispatchEvent(new Event('forest-ready'));
+    }).catch((err) => {
+      const msg = err instanceof Error ? err.message : 'Failed to load forest assets.';
+      if (this.hud && typeof this.hud.setErrorState === 'function') {
+        this.hud.setErrorState(`Asset error: ${msg}`);
+      }
     });
   }
 
@@ -117,14 +139,14 @@ export class ForestSimulation {
   }
 
   update(dt, elapsed) {
-    if (!this.ready) return;
+    if (!this.ready || !this.environment || !this.postProcessing) return;
 
     this.environment.updateWind(elapsed);
     this.player.update(dt, elapsed);
     this.lighting.updatePosition(this.player.playerPos);
     this.environment.update(
       this.player.playerPos,
-      this.sceneManager.camera.position,
+      this.sceneManager.camera,
       dt,
       elapsed,
       this.highDetail

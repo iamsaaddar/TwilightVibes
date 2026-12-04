@@ -17,36 +17,55 @@ export class PostProcessing {
     this.init();
   }
 
-  init() {
-    const dpr = this.renderer.getPixelRatio();
-    const rtWidth = Math.floor(innerWidth * dpr);
-    const rtHeight = Math.floor(innerHeight * dpr);
+  supportsDepthTexture() {
+    return Boolean(
+      this.renderer.capabilities.isWebGL2 ||
+      this.renderer.extensions.get('WEBGL_depth_texture')
+    );
+  }
 
-    const renderTarget = new THREE.WebGLRenderTarget(rtWidth, rtHeight, {
+  buildComposer(width, height) {
+    const hasDepth = this.supportsDepthTexture();
+    const renderTarget = new THREE.WebGLRenderTarget(width, height, {
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
       format: THREE.RGBAFormat
     });
-    renderTarget.depthTexture = new THREE.DepthTexture(rtWidth, rtHeight);
-    renderTarget.depthTexture.type = THREE.UnsignedIntType;
+    if (hasDepth) {
+      renderTarget.depthTexture = new THREE.DepthTexture(width, height);
+      renderTarget.depthTexture.type = THREE.UnsignedIntType;
+    }
 
     this.composer = new THREE.EffectComposer(this.renderer, renderTarget);
     this.composer.renderTarget1.depthTexture = null;
     this.composer.addPass(new THREE.RenderPass(this.scene, this.camera));
 
-    this.godRaysPass = new THREE.ShaderPass(GodRaysShader);
-    this.godRaysPass.uniforms.tDepth.value = renderTarget.depthTexture;
-    this.godRaysPass.uniforms.uCameraNear.value = this.camera.near;
-    this.godRaysPass.uniforms.uCameraFar.value = this.camera.far;
-    this.composer.addPass(this.godRaysPass);
+    if (hasDepth) {
+      this.godRaysPass = new THREE.ShaderPass(GodRaysShader);
+      this.godRaysPass.uniforms.tDepth.value = renderTarget.depthTexture;
+      this.godRaysPass.uniforms.uCameraNear.value = this.camera.near;
+      this.godRaysPass.uniforms.uCameraFar.value = this.camera.far;
+      this.godRaysPass.enabled = this.highDetail;
+      this.composer.addPass(this.godRaysPass);
+    } else {
+      this.godRaysPass = null;
+    }
 
     this.bloomPass = new THREE.UnrealBloomPass(
-      new THREE.Vector2(rtWidth, rtHeight), 0.24, 0.8, 0.82
+      new THREE.Vector2(width, height), 0.24, 0.8, 0.82
     );
+    this.bloomPass.enabled = this.highDetail;
     this.composer.addPass(this.bloomPass);
 
     this.grainPass = new THREE.ShaderPass(FilmGrainShader);
     this.composer.addPass(this.grainPass);
+  }
+
+  init() {
+    const dpr = this.renderer.getPixelRatio();
+    const rtWidth = Math.max(1, Math.floor(innerWidth * dpr));
+    const rtHeight = Math.max(1, Math.floor(innerHeight * dpr));
+    this.buildComposer(rtWidth, rtHeight);
   }
 
   setQuality(highDetail) {
@@ -62,44 +81,14 @@ export class PostProcessing {
      ========================================================================== */
   resize() {
     const dpr = this.renderer.getPixelRatio();
-    const w = Math.floor(innerWidth * dpr);
-    const h = Math.floor(innerHeight * dpr);
+    const w = Math.max(1, Math.floor(innerWidth * dpr));
+    const h = Math.max(1, Math.floor(innerHeight * dpr));
 
-    // Nuke the entire composer — this is the only reliable way to reset
-    // the depth attachment cache that three.js keeps per render target
     if (this.composer) {
       this.composer.renderTarget1.dispose();
       this.composer.renderTarget2.dispose();
     }
-    const newRT = new THREE.WebGLRenderTarget(w, h, {
-      minFilter: THREE.LinearFilter,
-      magFilter: THREE.LinearFilter,
-      format: THREE.RGBAFormat
-    });
-    // UnsignedIntType (24-bit) is universally supported; UnsignedShortType
-    // can silently fail to attach on some drivers, producing incomplete FBOs
-    newRT.depthTexture = new THREE.DepthTexture(w, h);
-    newRT.depthTexture.type = THREE.UnsignedIntType;
-
-    this.composer = new THREE.EffectComposer(this.renderer, newRT);
-    this.composer.renderTarget1.depthTexture = null;
-    this.composer.addPass(new THREE.RenderPass(this.scene, this.camera));
-
-    this.godRaysPass = new THREE.ShaderPass(GodRaysShader);
-    this.godRaysPass.uniforms.tDepth.value = newRT.depthTexture;
-    this.godRaysPass.uniforms.uCameraNear.value = this.camera.near;
-    this.godRaysPass.uniforms.uCameraFar.value = this.camera.far;
-    this.godRaysPass.enabled = this.highDetail;
-    this.composer.addPass(this.godRaysPass);
-
-    this.bloomPass = new THREE.UnrealBloomPass(
-      new THREE.Vector2(w, h), 0.24, 0.8, 0.82
-    );
-    this.bloomPass.enabled = this.highDetail;
-    this.composer.addPass(this.bloomPass);
-
-    this.grainPass = new THREE.ShaderPass(FilmGrainShader);
-    this.composer.addPass(this.grainPass);
+    this.buildComposer(w, h);
   }
 
   update(playerPos, elapsed) {

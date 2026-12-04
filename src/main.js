@@ -5,8 +5,15 @@ const THREE = window.THREE;
 
 function initApp() {
   const hud = new HUD();
+  if (!THREE) {
+    hud.setErrorState('Three.js failed to load from CDN.');
+    return;
+  }
+
   const sim = new ForestSimulation(hud);
   hud.bindSimulation(sim);
+
+  if (!sim.webglSupported) return;
 
   const clock = new THREE.Clock();
   function animate() {

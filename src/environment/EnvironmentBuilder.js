@@ -22,16 +22,19 @@ export class EnvironmentBuilder {
   }
 
   updateWind(elapsed) {
+    this.trees.updateWind(elapsed);
     this.vegetation.updateWind(elapsed);
   }
 
-  updateInstances(playerZ, highDetail) {
-    const tLimit = this.trees.updateTrunks(playerZ, highDetail);
-    this.vegetation.update(playerZ, highDetail, this.trees.trunkInstanced, tLimit);
+  updateInstances(playerPos, highDetail) {
+    const playerZ = typeof playerPos === 'number' ? playerPos : playerPos.z;
+    this.trees.updateTrees(playerZ, highDetail);
+    this.vegetation.update(playerZ, highDetail);
     this.trees.updateLogs(playerZ);
   }
 
-  update(playerPos, cameraPos, dt, elapsed, highDetail) {
+  update(playerPos, camera, dt, elapsed, highDetail) {
+    const cameraPos = camera && camera.position ? camera.position : camera;
     this.terrain.update(playerPos.z);
     this.updateInstances(playerPos.z, highDetail);
     this.trails.update(playerPos.z);

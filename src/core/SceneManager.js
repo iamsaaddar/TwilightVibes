@@ -8,6 +8,9 @@ export class SceneManager {
   constructor(container, initialMoodKey) {
     this.container = container;
     this.textures = {};
+    this.webglSupported = false;
+    this.webglError = null;
+    this.renderer = null;
 
     this.scene = new THREE.Scene();
     const mood = MOOD_PRESETS[initialMoodKey];
@@ -21,18 +24,75 @@ export class SceneManager {
       CAMERA_SETTINGS.far
     );
 
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setSize(innerWidth, innerHeight);
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, RENDER_SETTINGS.maxPixelRatio));
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = RENDER_SETTINGS.toneMappingExposure;
-    this.renderer.outputEncoding = THREE.sRGBEncoding;
-    this.container.appendChild(this.renderer.domElement);
+    this.renderer = this.createRenderer();
+    if (this.renderer) {
+      this.webglSupported = true;
+      this.renderer.setSize(innerWidth, innerHeight);
+      this.renderer.setPixelRatio(Math.min(devicePixelRatio, RENDER_SETTINGS.maxPixelRatio));
+      this.renderer.shadowMap.enabled = true;
+      this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      this.renderer.toneMappingExposure = RENDER_SETTINGS.toneMappingExposure;
+      this.renderer.outputEncoding = THREE.sRGBEncoding;
+      if (this.container) {
+        this.container.appendChild(this.renderer.domElement);
+      }
+    }
+  }
+
+  createRenderer() {
+    const attempts = [
+      { type: 'webgl2', attrs: { antialias: true, powerPreference: 'high-performance', alpha: false, depth: true, stencil: true } },
+      { type: 'webgl2', attrs: { antialias: false, powerPreference: 'default', alpha: false, depth: true, stencil: true } },
+      { type: 'webgl', attrs: { antialias: true, powerPreference: 'high-performance', alpha: false, depth: true, stencil: true } },
+      { type: 'webgl', attrs: { antialias: false, powerPreference: 'default', alpha: false, depth: true, stencil: true } },
+      { type: 'experimental-webgl', attrs: { antialias: false, alpha: false, depth: true, stencil: true } },
+      { type: 'webgl2', attrs: { antialias: false, failIfMajorPerformanceCaveat: false } },
+      { type: 'webgl', attrs: { antialias: false, failIfMajorPerformanceCaveat: false } }
+    ];
+
+    for (const attempt of attempts) {
+      const canvas = document.createElement('canvas');
+      let context = null;
+      try {
+        context = canvas.getContext(attempt.type, attempt.attrs);
+      } catch {
+        context = null;
+      }
+      if (!context || (typeof context.isContextLost === 'function' && context.isContextLost())) {
+        continue;
+      }
+
+      try {
+        const renderer = new THREE.WebGLRenderer({
+          canvas,
+          context,
+          antialias: Boolean(attempt.attrs.antialias),
+          powerPreference: attempt.attrs.powerPreference || 'default'
+        });
+        canvas.addEventListener('webglcontextlost', (event) => {
+          event.preventDefault();
+        });
+        return renderer;
+      } catch (err) {
+        this.webglError = err instanceof Error ? err.message : String(err);
+      }
+    }
+
+    if (!this.webglError) {
+      this.webglError = 'WebGL context is unavailable in this browser or GPU environment.';
+    }
+    return null;
   }
 
   async loadAssets(hud = null) {
+    if (!this.renderer) {
+      if (hud) {
+        hud.setLoadingProgress(0, 'WebGL is unavailable in this browser/GPU environment.');
+      }
+      return false;
+    }
+
     const tl = new THREE.TextureLoader();
     tl.setCrossOrigin('anonymous');
     const load = (url, srgb = false) => new Promise((res, rej) => {
@@ -73,6 +133,7 @@ export class SceneManager {
 
     if (hud) hud.setLoadingProgress(100, 'Assets ready');
     else if (label) label.textContent = 'Assets ready';
+    return true;
   }
 
   applyMood(mood) {
@@ -82,12 +143,14 @@ export class SceneManager {
   }
 
   setQualityPixelRatio(highDetail) {
+    if (!this.renderer) return;
     this.renderer.setPixelRatio(
       highDetail ? Math.min(devicePixelRatio, RENDER_SETTINGS.maxPixelRatio) : RENDER_SETTINGS.perfPixelRatio
     );
   }
 
   bindResize(onAfterResize) {
+    if (!this.renderer) return;
     addEventListener('resize', () => {
       this.camera.aspect = innerWidth / innerHeight;
       this.camera.updateProjectionMatrix();

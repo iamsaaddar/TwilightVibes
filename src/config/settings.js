@@ -23,7 +23,7 @@ export const WORLD_SETTINGS = {
 export const CAMERA_SETTINGS = {
   fov: 54,
   near: 0.08,
-  far: 56
+  far: 120
 };
 
 export const RENDER_SETTINGS = {

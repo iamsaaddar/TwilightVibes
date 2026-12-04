@@ -17,14 +17,15 @@ export class Terrain {
     this.textures = textures;
     this.groundMat = null;
     this.groundMesh = null;
+    this.lastSnappedZ = null;
   }
 
   build() {
     const g = this.textures;
-    g['ground-map'].repeat.set(7, 9);
-    g['ground-nor'].repeat.set(7, 9);
-    g['ground-rough'].repeat.set(7, 9);
-    g['ground-height'].repeat.set(7, 9);
+    g['ground-map'].repeat.set(18, 26);
+    g['ground-nor'].repeat.set(18, 26);
+    g['ground-rough'].repeat.set(18, 26);
+    g['ground-height'].repeat.set(18, 26);
 
     this.groundMat = new THREE.MeshStandardMaterial({
       map: g['ground-map'],
@@ -37,23 +38,33 @@ export class Terrain {
     });
     this.groundMat.normalScale.set(0.9, 0.9);
 
-    const geo = new THREE.PlaneGeometry(70, 90, 80, 100);
+    const geo = new THREE.PlaneGeometry(180, 260, 96, 128);
     geo.rotateX(-Math.PI / 2);
     this.groundMesh = new THREE.Mesh(geo, this.groundMat);
     this.groundMesh.receiveShadow = true;
     this.scene.add(this.groundMesh);
+    this.lastSnappedZ = null;
     this.update(0);
   }
 
   update(centerZ) {
     const snapped = Math.floor(centerZ / 2) * 2;
+    if (this.lastSnappedZ === snapped) return;
+    this.lastSnappedZ = snapped;
+
+    const meshZ = snapped - 90;
     const snappedX = getTrailCenterX(snapped);
-    this.groundMesh.position.z = snapped;
+    this.groundMesh.position.z = meshZ;
     this.groundMesh.position.x = snappedX;
-    const off = -snapped * 0.165;
+
+    const offX = snappedX * 0.1;
+    const offY = -meshZ * 0.1;
     ['ground-map', 'ground-nor', 'ground-rough', 'ground-height'].forEach(k => {
       const t = this.textures[k];
-      if (t) t.offset.y = off;
+      if (t) {
+        t.offset.x = offX;
+        t.offset.y = offY;
+      }
     });
 
     const pos = this.groundMesh.geometry.attributes.position;
@@ -65,7 +76,7 @@ export class Terrain {
     for (let i = 0; i < pos.count; i++) {
       const lx = pos.getX(i);
       const lz = pos.getZ(i);
-      const wz = lz + snapped;
+      const wz = lz + meshZ;
       const wx = lx + snappedX;
       pos.setY(i, getTerrainHeight(wx, wz));
 
