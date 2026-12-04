@@ -94,235 +94,19 @@
     </div>
   </footer>
 
-  <script>
-    const PH = 'https://dl.polyhaven.org/file/ph-assets';
-    const ASSETS = {
-      bark: {
-        map:       `${PH}/Textures/jpg/1k/pine_bark/pine_bark_diff_1k.jpg`,
-        normalMap: `${PH}/Textures/jpg/1k/pine_bark/pine_bark_nor_gl_1k.jpg`,
-        roughnessMap: `${PH}/Textures/jpg/1k/pine_bark/pine_bark_rough_1k.jpg`
-      },
-      ground: {
-        map:       `${PH}/Textures/jpg/1k/forest_ground_05/forest_ground_05_diff_1k.jpg`,
-        normalMap: `${PH}/Textures/jpg/1k/forest_ground_05/forest_ground_05_nor_gl_1k.jpg`,
-        roughnessMap: `${PH}/Textures/jpg/1k/forest_ground_05/forest_ground_05_rough_1k.jpg`,
-        heightMap: `${PH}/Textures/png/1k/forest_ground_05/forest_ground_05_disp_1k.png`
-      },
-      firTwig: {
-        map:   `${PH}/Models/png/1k/fir_tree_01/fir_tree_01_twig_diff_1k.png`,
-        alpha: `${PH}/Models/png/1k/fir_tree_01/fir_tree_01_twig_alpha_1k.png`
-      },
-      fern: {
-        map:   `${PH}/Models/png/1k/fern_02/fern_02_diff_1k.png`,
-        alpha: `${PH}/Models/png/1k/fern_02/fern_02_alpha_1k.png`
-      }
-    };
+  <script type="module">
+    import { ASSETS } from '/src/config/assets.js';
+    import { MOOD_PRESETS } from '/src/config/moods.js';
+    import {
+      CAMERA_SETTINGS,
+      RENDER_SETTINGS,
+      SIMULATION_DEFAULTS,
+      WORLD_SETTINGS
+    } from '/src/config/settings.js';
+    import { ForestAudioEngine } from '/src/audio/ForestAudioEngine.js';
+    import { FilmGrainShader, GodRaysShader } from '/src/rendering/Shaders.js';
 
-    class ForestAudioEngine {
-      constructor() {
-        this.ctx = null; this.initialized = false; this.isMuted = false;
-        this.volumes = { master: 0.8, lofi: 0.7, nature: 0.75, steps: 0.65 };
-        this.masterGain = null; this.lofiGain = null; this.natureGain = null; this.stepsGain = null;
-        this.noiseBuffer = null; this.chordTimer = null; this.chordStep = 0;
-        this.progressions = [
-          [174.61, 220.00, 261.63, 329.63, 392.00],
-          [164.81, 196.00, 246.94, 293.66, 392.00],
-          [146.83, 174.61, 220.00, 261.63, 329.63],
-          [130.81, 196.00, 246.94, 293.66, 329.63]
-        ];
-      }
-      init() {
-        if (this.initialized) return;
-        const AC = window.AudioContext || window.webkitAudioContext;
-        this.ctx = new AC();
-        const comp = this.ctx.createDynamicsCompressor();
-        comp.threshold.value = -16; comp.knee.value = 18; comp.ratio.value = 4;
-        comp.attack.value = 0.02; comp.release.value = 0.25;
-        this.masterGain = this.ctx.createGain(); this.masterGain.gain.value = this.volumes.master;
-        this.lofiGain = this.ctx.createGain(); this.lofiGain.gain.value = this.volumes.lofi;
-        this.natureGain = this.ctx.createGain(); this.natureGain.gain.value = this.volumes.nature;
-        this.stepsGain = this.ctx.createGain(); this.stepsGain.gain.value = this.volumes.steps;
-        this.lofiGain.connect(comp); this.natureGain.connect(comp); this.stepsGain.connect(comp);
-        comp.connect(this.masterGain); this.masterGain.connect(this.ctx.destination);
-        this.noiseBuffer = this.createNoiseBuffer(4.0);
-        this.startRainAndWind(); this.startVinylCrackle(); this.startLofiChords();
-        this.initialized = true;
-      }
-      resume() { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume(); }
-      createNoiseBuffer(seconds) {
-        const n = this.ctx.sampleRate * seconds;
-        const buf = this.ctx.createBuffer(1, n, this.ctx.sampleRate);
-        const out = buf.getChannelData(0);
-        let b0=0,b1=0,b2=0,b3=0,b4=0,b5=0,b6=0;
-        for (let i=0;i<n;i++){
-          const w = Math.random()*2-1;
-          b0=0.99886*b0+w*0.0555179; b1=0.99332*b1+w*0.0750759;
-          b2=0.96900*b2+w*0.1538520; b3=0.86650*b3+w*0.3104856;
-          b4=0.55000*b4+w*0.5329522; b5=-0.7616*b5-w*0.0168980;
-          out[i]=(b0+b1+b2+b3+b4+b5+b6+w*0.5362)*0.04; b6=w*0.115926;
-        }
-        return buf;
-      }
-      startRainAndWind() {
-        const rain = this.ctx.createBufferSource(); rain.buffer=this.noiseBuffer; rain.loop=true;
-        const rf = this.ctx.createBiquadFilter(); rf.type='bandpass'; rf.frequency.value=1650; rf.Q.value=0.55;
-        const rg = this.ctx.createGain(); rg.gain.value=0.42;
-        rain.connect(rf); rf.connect(rg); rg.connect(this.natureGain); rain.start();
-        const wind = this.ctx.createBufferSource(); wind.buffer=this.noiseBuffer; wind.loop=true;
-        const wf = this.ctx.createBiquadFilter(); wf.type='lowpass'; wf.frequency.value=320; wf.Q.value=2.4;
-        const lfo = this.ctx.createOscillator(); lfo.type='sine'; lfo.frequency.value=0.09;
-        const lg = this.ctx.createGain(); lg.gain.value=180;
-        lfo.connect(lg); lg.connect(wf.frequency);
-        const wg = this.ctx.createGain(); wg.gain.value=0.85;
-        wind.connect(wf); wf.connect(wg); wg.connect(this.natureGain);
-        wind.start(); lfo.start();
-      }
-      startVinylCrackle() {
-        const n=this.ctx.sampleRate*5; const buf=this.ctx.createBuffer(1,n,this.ctx.sampleRate);
-        const d=buf.getChannelData(0);
-        for(let i=0;i<n;i++){ const r=Math.random(); d[i]=r>0.9988?(Math.random()*2-1)*0.28:(Math.random()*2-1)*0.004; }
-        const src=this.ctx.createBufferSource(); src.buffer=buf; src.loop=true;
-        const f=this.ctx.createBiquadFilter(); f.type='bandpass'; f.frequency.value=1800;
-        const g=this.ctx.createGain(); g.gain.value=0.25;
-        src.connect(f); f.connect(g); g.connect(this.lofiGain); src.start();
-      }
-      startLofiChords() {
-        const play = () => {
-          if(!this.ctx) return;
-          const now=this.ctx.currentTime; const chord=this.progressions[this.chordStep%this.progressions.length]; this.chordStep++;
-          const lp=this.ctx.createBiquadFilter(); lp.type='lowpass';
-          lp.frequency.setValueAtTime(880,now); lp.frequency.exponentialRampToValueAtTime(420,now+4.4);
-          lp.connect(this.lofiGain);
-          const wow=this.ctx.createOscillator(); wow.frequency.value=1.6;
-          const wd=this.ctx.createGain(); wd.gain.value=2.8;
-          wow.connect(wd); wow.start(now); wow.stop(now+4.8);
-          chord.forEach((freq,idx)=>{
-            const st=now+idx*0.045;
-            const o1=this.ctx.createOscillator(); const o2=this.ctx.createOscillator();
-            o1.type='triangle'; o2.type='sine';
-            o1.frequency.setValueAtTime(freq,st); o2.frequency.setValueAtTime(freq*1.002,st);
-            wd.connect(o1.detune); wd.connect(o2.detune);
-            const env=this.ctx.createGain();
-            env.gain.setValueAtTime(0.0001,st);
-            env.gain.linearRampToValueAtTime(0.055,st+0.18);
-            env.gain.exponentialRampToValueAtTime(0.028,st+1.8);
-            env.gain.exponentialRampToValueAtTime(0.0001,st+4.6);
-            o1.connect(env); o2.connect(env); env.connect(lp);
-            o1.start(st); o2.start(st); o1.stop(st+4.7); o2.stop(st+4.7);
-          });
-        };
-        play(); this.chordTimer=setInterval(play,4600);
-      }
-      triggerFootstep() {
-        if(!this.initialized||!this.ctx||this.isMuted) return;
-        const now=this.ctx.currentTime;
-        const thud=this.ctx.createOscillator(); thud.type='sine';
-        const bf=68+Math.random()*14;
-        thud.frequency.setValueAtTime(bf,now); thud.frequency.exponentialRampToValueAtTime(28,now+0.11);
-        const tg=this.ctx.createGain();
-        tg.gain.setValueAtTime(0.001,now); tg.gain.linearRampToValueAtTime(0.22,now+0.015);
-        tg.gain.exponentialRampToValueAtTime(0.001,now+0.13);
-        thud.connect(tg); tg.connect(this.stepsGain); thud.start(now); thud.stop(now+0.14);
-        const cr=this.ctx.createBufferSource(); cr.buffer=this.noiseBuffer;
-        const f=this.ctx.createBiquadFilter(); f.type='bandpass';
-        f.frequency.value=1100+Math.random()*650; f.Q.value=1.4;
-        const cg=this.ctx.createGain();
-        cg.gain.setValueAtTime(0.001,now); cg.gain.linearRampToValueAtTime(0.28+Math.random()*0.08,now+0.035);
-        cg.gain.exponentialRampToValueAtTime(0.001,now+0.19);
-        cr.connect(f); f.connect(cg); cg.connect(this.stepsGain);
-        cr.start(now,Math.random()*3.2,0.22);
-      }
-      setVolume(ch,v){
-        this.volumes[ch]=v; if(!this.initialized) return;
-        const now=this.ctx.currentTime;
-        if(ch==='master'&&!this.isMuted) this.masterGain.gain.setTargetAtTime(v,now,0.05);
-        else if(ch==='lofi') this.lofiGain.gain.setTargetAtTime(v,now,0.05);
-        else if(ch==='nature') this.natureGain.gain.setTargetAtTime(v,now,0.05);
-        else if(ch==='steps') this.stepsGain.gain.setTargetAtTime(v,now,0.05);
-      }
-      toggleMute(){
-        this.isMuted=!this.isMuted;
-        if(this.initialized){
-          const t=this.isMuted?0:this.volumes.master;
-          this.masterGain.gain.setTargetAtTime(t,this.ctx.currentTime,0.05);
-        }
-        return this.isMuted;
-      }
-    }
-
-    const MOOD_PRESETS = {
-      twilight: {
-        label:'Deep Twilight · 48°F · Mist', sky:0x121e26, fog:0x18242c,
-        fogDensity:0.022, dirColor:0x8fb6cc, dirIntensity:0.7,
-        hemiSky:0x4a6b80, hemiGround:0x111a14, hemiIntensity:0.55,
-        mistOpacity:0.32
-      },
-      overcast: {
-        label:'Overcast Afternoon · 53°F · Drizzle', sky:0x2d3d47, fog:0x33444f,
-        fogDensity:0.018, dirColor:0xc2d5e0, dirIntensity:1.0,
-        hemiSky:0x7e96a6, hemiGround:0x1a241d, hemiIntensity:0.75,
-        mistOpacity:0.22
-      },
-      dawn: {
-        label:'Misty Dawn · 44°F · Heavy Fog', sky:0x1e303a, fog:0x243842,
-        fogDensity:0.03, dirColor:0x9ec4cf, dirIntensity:0.55,
-        hemiSky:0x5f8090, hemiGround:0x131b16, hemiIntensity:0.6,
-        mistOpacity:0.44
-      }
-    };
-
-    const GodRaysShader = {
-      uniforms: {
-        tDiffuse: { value: null },
-        tDepth: { value: null },
-        uSunScreenPos: { value: new THREE.Vector2(0.5, 0.8) },
-        uExposure: { value: 0.28 },
-        uCameraNear: { value: 0.1 },
-        uCameraFar: { value: 56.0 }
-      },
-      vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
-      fragmentShader: `
-        #include <packing>
-        uniform sampler2D tDiffuse; uniform sampler2D tDepth;
-        uniform vec2 uSunScreenPos; uniform float uExposure;
-        uniform float uCameraNear; uniform float uCameraFar;
-        varying vec2 vUv;
-        void main(){
-          vec4 base = texture2D(tDiffuse, vUv);
-          float depth = texture2D(tDepth, vUv).x;
-          float viewZ = perspectiveDepthToViewZ(depth, uCameraNear, uCameraFar);
-          float linearDepth = -viewZ;
-          float mask = smoothstep(18.0, 40.0, linearDepth);
-          vec3 rays = vec3(0.0);
-          const int SAMPLES = 24;
-          for(int i=0; i<SAMPLES; i++){
-            float t = float(i)/float(SAMPLES);
-            vec2 offset = (vUv - uSunScreenPos) * t * 0.38;
-            rays += texture2D(tDiffuse, vUv - offset).rgb * (1.0 - t);
-          }
-          rays /= float(SAMPLES);
-          vec3 tint = vec3(1.0, 0.88, 0.68);
-          gl_FragColor = vec4(base.rgb + rays * mask * uExposure * tint, base.a);
-        }`
-    };
-
-    const FilmGrainShader = {
-      uniforms:{ tDiffuse:{value:null}, uTime:{value:0}, uGrainAmount:{value:0.016} },
-      vertexShader:`varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
-      fragmentShader:`
-        uniform sampler2D tDiffuse; uniform float uTime; uniform float uGrainAmount; varying vec2 vUv;
-        float rand(vec2 c){ return fract(sin(dot(c.xy,vec2(12.9898,78.233)))*43758.5453); }
-        void main(){
-          vec4 t=texture2D(tDiffuse,vUv);
-          float l=dot(t.rgb,vec3(0.299,0.587,0.114));
-          vec3 g=mix(vec3(l),t.rgb,0.92);
-          vec3 shadowTint = vec3(-0.018, 0.008, 0.028);
-          vec3 highlightTint = vec3(0.026, 0.008, -0.016);
-          g += mix(shadowTint, highlightTint, smoothstep(0.2, 0.7, l));
-          float n=(rand(vUv+fract(uTime))-0.5)*uGrainAmount*(1.0-l*0.8);
-          gl_FragColor=vec4(g+n,t.a);
-        }`
-    };
+    const THREE = window.THREE;
 
     class ForestSimulation {
       constructor() {
@@ -330,23 +114,28 @@
         this.audio = new ForestAudioEngine();
         this.ready = false;
 
-        this.isWalking = true; this.isAutoWalk = true;
-        this.walkSpeed = 1.0; this.highDetail = true; this.currentMood = 'twilight';
+        this.isWalking = SIMULATION_DEFAULTS.isWalking;
+        this.isAutoWalk = SIMULATION_DEFAULTS.isAutoWalk;
+        this.walkSpeed = SIMULATION_DEFAULTS.walkSpeed;
+        this.highDetail = SIMULATION_DEFAULTS.highDetail;
+        this.currentMood = SIMULATION_DEFAULTS.currentMood;
 
-        this.playerPos = new THREE.Vector3(0, 1.72, 0);
-        this.lookYaw = 0; this.lookPitch = -0.02;
-        this.targetYaw = 0; this.targetPitch = -0.02;
+        this.playerPos = new THREE.Vector3(0, SIMULATION_DEFAULTS.playerHeight, 0);
+        this.lookYaw = SIMULATION_DEFAULTS.initialYaw;
+        this.lookPitch = SIMULATION_DEFAULTS.initialPitch;
+        this.targetYaw = SIMULATION_DEFAULTS.initialYaw;
+        this.targetPitch = SIMULATION_DEFAULTS.initialPitch;
         this.isDragging = false; this.prevMouse = {x:0,y:0};
         this.keys = {};
 
         this.walkCycle = 0; this.lastStepHalfCycle = 0;
 
-        this.chunkLength = 56;
-        this.treesPerChunk = 180;
-        this.saplingsPerChunk = 120;
-        this.grassPerChunk = 2200;
-        this.fernsPerChunk = 800;
-        this.logsPerChunk = 32;
+        this.chunkLength = WORLD_SETTINGS.chunkLength;
+        this.treesPerChunk = WORLD_SETTINGS.treesPerChunk;
+        this.saplingsPerChunk = WORLD_SETTINGS.saplingsPerChunk;
+        this.grassPerChunk = WORLD_SETTINGS.grassPerChunk;
+        this.fernsPerChunk = WORLD_SETTINGS.fernsPerChunk;
+        this.logsPerChunk = WORLD_SETTINGS.logsPerChunk;
 
         this.textures = {};
         this.initThree();
@@ -367,16 +156,21 @@
         this.scene.background = new THREE.Color(mood.sky);
         this.scene.fog = new THREE.FogExp2(mood.fog, mood.fogDensity);
 
-        this.camera = new THREE.PerspectiveCamera(54, innerWidth/innerHeight, 0.08, 56);
+        this.camera = new THREE.PerspectiveCamera(
+          CAMERA_SETTINGS.fov,
+          innerWidth/innerHeight,
+          CAMERA_SETTINGS.near,
+          CAMERA_SETTINGS.far
+        );
         this.camera.position.copy(this.playerPos);
 
         this.renderer = new THREE.WebGLRenderer({ antialias:true, powerPreference:'high-performance' });
         this.renderer.setSize(innerWidth, innerHeight);
-        this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+        this.renderer.setPixelRatio(Math.min(devicePixelRatio, RENDER_SETTINGS.maxPixelRatio));
         this.renderer.shadowMap.enabled = true;
         this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
         this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        this.renderer.toneMappingExposure = 1.05;
+        this.renderer.toneMappingExposure = RENDER_SETTINGS.toneMappingExposure;
         this.renderer.outputEncoding = THREE.sRGBEncoding;
         this.container.appendChild(this.renderer.domElement);
       }
@@ -389,7 +183,7 @@
         this.dirLight = new THREE.DirectionalLight(m.dirColor, m.dirIntensity);
         this.dirLight.position.set(10, 26, -14);
         this.dirLight.castShadow = true;
-        this.dirLight.shadow.mapSize.set(1024, 1024);
+        this.dirLight.shadow.mapSize.set(RENDER_SETTINGS.shadowMapSize, RENDER_SETTINGS.shadowMapSize);
         this.dirLight.shadow.camera.near = 2;
         this.dirLight.shadow.camera.far = 52;
         const d = 12;
@@ -1502,7 +1296,7 @@
       else{ top.classList.add('hud-hidden'); bot.classList.add('hud-hidden'); rb.classList.remove('hidden'); }
     };
 
-    window.onload = function(){
+    function initApp(){
       sim = new ForestSimulation();
 
       const overlay=document.getElementById('welcome-overlay');
@@ -1589,8 +1383,8 @@
       });
 
       document.getElementById('quality-btn').addEventListener('click',()=>sim.toggleQuality());
-      document.getElementById('toggle-hud-btn').addEventListener('click',toggleHUD);
-      document.getElementById('restore-hud-btn').addEventListener('click',toggleHUD);
+      document.getElementById('toggle-hud-btn').addEventListener('click',window.toggleHUD);
+      document.getElementById('restore-hud-btn').addEventListener('click',window.toggleHUD);
 
       const clock=new THREE.Clock();
       function animate(){
@@ -1599,7 +1393,13 @@
         sim.update(dt,clock.getElapsedTime());
       }
       animate();
-    };
+    }
+
+    if (document.readyState === 'complete') {
+      initApp();
+    } else {
+      window.addEventListener('load', initApp);
+    }
   </script>
 </body>
 </html>
