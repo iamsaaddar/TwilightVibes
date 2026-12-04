@@ -61,9 +61,13 @@ export class HUD {
   }
 
   bindSimulation(sim) {
-    window.addEventListener('forest-ready', () => {
+    if (sim.ready) {
       this.setAssetsReady();
-    });
+    } else {
+      window.addEventListener('forest-ready', () => {
+        this.setAssetsReady();
+      });
+    }
 
     this.startBtn.addEventListener('click', () => {
       sim.audio.init();

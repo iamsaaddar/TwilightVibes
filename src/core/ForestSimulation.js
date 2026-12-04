@@ -44,7 +44,7 @@ export class ForestSimulation {
 
       this.input.bind(
         this.sceneManager.renderer.domElement,
-        () => window.toggleHUD && window.toggleHUD()
+        () => (this.hud ? this.hud.toggle() : window.toggleHUD && window.toggleHUD())
       );
       this.sceneManager.bindResize(() => this.postProcessing.resize());
 
