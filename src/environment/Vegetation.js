@@ -1,9 +1,66 @@
 import { WORLD_SETTINGS } from '../config/settings.js';
-import { createSaplingFoliageGeometry } from './FirBuilder.js';
 import { getTerrainHeight } from './Terrain.js';
 import { getTrailCenterX } from './Trails.js';
 
 const THREE = window.THREE;
+
+export function createCrossCardGeometry(w, h, layers, yMin = 6, yMax = 23) {
+  const pos = [];
+  const nor = [];
+  const uv = [];
+  const baseQuads = 6;
+  for (let l = 0; l < layers; l++) {
+    const t = l / Math.max(1, layers - 1);
+    const yBase = yMin + t * (yMax - yMin);
+    const layerScale = 1.0 - t * 0.65;
+    const quadsPerLayer = Math.max(3, Math.round(baseQuads - t * 3));
+    const layerYJitter = (Math.random() - 0.5) * 0.8;
+
+    for (let q = 0; q < quadsPerLayer; q++) {
+      const ang = (q / quadsPerLayer) * Math.PI * 2 + l * 0.7 + (Math.random() - 0.5) * 0.3;
+      const cardScale = layerScale * (0.7 + Math.random() * 0.6);
+
+      const plane = new THREE.PlaneGeometry(w * cardScale, h * cardScale, 1, 1);
+      const p = plane.attributes.position;
+      const u = plane.attributes.uv;
+
+      const tiltX = (Math.random() - 0.5) * 0.5;
+      const halfH = h * cardScale * 0.5;
+
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i);
+        const y = p.getY(i);
+        const ty = y * Math.cos(tiltX);
+        const tz = y * Math.sin(tiltX);
+        const rx = x * Math.cos(ang) - tz * Math.sin(ang);
+        const rz = x * Math.sin(ang) + tz * Math.cos(ang);
+        const ry = ty + yBase + layerYJitter + halfH;
+        p.setXYZ(i, rx, ry, rz);
+      }
+
+      const flipU = Math.random() < 0.5;
+      const flipV = Math.random() < 0.5;
+      const uArr = u.array;
+      for (let i = 0; i < uArr.length; i += 2) {
+        if (flipU) uArr[i] = 1 - uArr[i];
+        if (flipV) uArr[i + 1] = 1 - uArr[i + 1];
+      }
+
+      plane.computeVertexNormals();
+      const np = plane.toNonIndexed();
+      pos.push(...np.attributes.position.array);
+      nor.push(...np.attributes.normal.array);
+      uv.push(...np.attributes.uv.array);
+      plane.dispose();
+      np.dispose();
+    }
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  out.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  return out;
+}
 
 export class Vegetation {
   constructor(scene, textures) {
@@ -33,8 +90,8 @@ export class Vegetation {
 
   buildSaplings() {
     const g = this.textures;
-    const trunkGeo = new THREE.CylinderGeometry(0.035, 0.13, 7.6, 6);
-    trunkGeo.translate(0, 3.8, 0);
+    const trunkGeo = new THREE.CylinderGeometry(0.05, 0.14, 8, 6);
+    trunkGeo.translate(0, 4, 0);
     const barkMat = new THREE.MeshStandardMaterial({
       map: g['bark-map'],
       normalMap: g['bark-nor'],
@@ -44,25 +101,16 @@ export class Vegetation {
       metalness: 0.0
     });
 
-    const foliageGeo = createSaplingFoliageGeometry();
+    const foliageGeo = createCrossCardGeometry(1.8, 2.5, 4, 2, 7);
     const foliageMat = new THREE.MeshStandardMaterial({
       map: g['fir-map'],
       alphaMap: g['fir-alpha'],
-      alphaTest: 0.36,
+      alphaTest: 0.42,
       side: THREE.DoubleSide,
-      roughness: 0.76,
-      metalness: 0.02,
-      vertexColors: true,
-      color: 0xdbe6dc
+      roughness: 0.72,
+      metalness: 0.04,
+      color: 0xdfe8e0
     });
-    this.injectWind(foliageMat, 7.5, 0.08);
-
-    const depthMat = new THREE.MeshDepthMaterial({
-      depthPacking: THREE.RGBADepthPacking,
-      alphaMap: g['fir-alpha'],
-      alphaTest: 0.36
-    });
-    this.injectWind(depthMat, 7.5, 0.08);
 
     trunkGeo.computeBoundingSphere();
     foliageGeo.computeBoundingSphere();
@@ -70,10 +118,7 @@ export class Vegetation {
     this.saplingTrunks = new THREE.InstancedMesh(trunkGeo, barkMat, this.saplingsPerChunk);
     this.saplingFoliage = new THREE.InstancedMesh(foliageGeo, foliageMat, this.saplingsPerChunk);
     this.saplingTrunks.castShadow = true;
-    this.saplingTrunks.receiveShadow = true;
     this.saplingFoliage.castShadow = true;
-    this.saplingFoliage.receiveShadow = true;
-    this.saplingFoliage.customDepthMaterial = depthMat;
     this.scene.add(this.saplingTrunks);
     this.scene.add(this.saplingFoliage);
 
@@ -84,16 +129,16 @@ export class Vegetation {
       const tx = getTrailCenterX(z);
       const side = Math.random() > 0.5 ? 1 : -1;
       this.saplingItems.push({
-        x: tx + side * (1.4 + Math.random() * 18),
+        x: tx + side * (1.2 + Math.random() * 18),
         z,
-        scale: 0.52 + Math.random() * 0.55,
+        scale: 0.55 + Math.random() * 0.6,
         rotY: Math.random() * Math.PI * 2
       });
     }
 
     const color = new THREE.Color();
     for (let i = 0; i < this.saplingsPerChunk; i++) {
-      color.setHSL(0.28 + Math.random() * 0.08, 0.18 + Math.random() * 0.15, 0.72 + Math.random() * 0.22);
+      color.setHSL(0.28 + Math.random() * 0.08, 0.2 + Math.random() * 0.15, 0.55 + Math.random() * 0.15);
       this.saplingFoliage.setColorAt(i, color);
     }
     this.saplingFoliage.instanceColor.needsUpdate = true;
