@@ -1,5 +1,11 @@
 import { WORLD_SETTINGS } from '../config/settings.js';
-import { createFirTreeVariant, FIR_ARCHETYPES } from './FirBuilder.js';
+import {
+  createFirTreeVariant,
+  createSideSilhouetteGeometry,
+  createSimplifiedOuterTreeVariant,
+  FIR_ARCHETYPES,
+  OUTER_FIR_ARCHETYPES
+} from './FirBuilder.js';
 import { getTerrainHeight } from './Terrain.js';
 import { getTrailCenterX } from './Trails.js';
 
@@ -11,12 +17,20 @@ export class Trees {
     this.textures = textures;
     this.chunkLength = WORLD_SETTINGS.chunkLength;
     this.treesPerChunk = WORLD_SETTINGS.treesPerChunk;
+    this.outerTreesPerChunk = WORLD_SETTINGS.outerTreesPerChunk;
+    this.sideSilhouettesPerSide = WORLD_SETTINGS.sideSilhouettesPerSide;
     this.logsPerChunk = WORLD_SETTINGS.logsPerChunk;
 
     this.variantPools = [];
+    this.outerVariantPools = [];
+    this.leftSilhouetteMesh = null;
+    this.rightSilhouetteMesh = null;
     this.windUniforms = [];
     this.logInstanced = null;
     this.treeItems = [];
+    this.outerTreeItems = [];
+    this.leftSilhouettes = [];
+    this.rightSilhouettes = [];
     this.logItems = [];
   }
 
@@ -118,6 +132,80 @@ export class Trees {
       });
     }
 
+    const outerBarkMat = new THREE.MeshStandardMaterial({
+      map: g['bark-map'],
+      roughness: 0.98,
+      metalness: 0.0,
+      color: 0x9c968e
+    });
+
+    const outerFoliageMat = new THREE.MeshStandardMaterial({
+      map: g['fir-map'],
+      alphaMap: g['fir-alpha'],
+      alphaTest: 0.36,
+      side: THREE.DoubleSide,
+      roughness: 0.88,
+      metalness: 0.0,
+      vertexColors: true,
+      color: 0x9aaea0
+    });
+
+    const outerVariantCount = OUTER_FIR_ARCHETYPES.length;
+    const maxPerOuter = Math.ceil(this.outerTreesPerChunk / outerVariantCount) + 4;
+    this.outerVariantPools = [];
+
+    for (let v = 0; v < outerVariantCount; v++) {
+      const { woodGeo, foliageGeo } = createSimplifiedOuterTreeVariant(OUTER_FIR_ARCHETYPES[v]);
+      woodGeo.computeBoundingSphere();
+      foliageGeo.computeBoundingSphere();
+
+      const woodMesh = new THREE.InstancedMesh(woodGeo, outerBarkMat, maxPerOuter);
+      woodMesh.castShadow = false;
+      woodMesh.receiveShadow = false;
+      woodMesh.count = 0;
+
+      const foliageMesh = new THREE.InstancedMesh(foliageGeo, outerFoliageMat, maxPerOuter);
+      foliageMesh.castShadow = false;
+      foliageMesh.receiveShadow = false;
+      foliageMesh.count = 0;
+
+      this.scene.add(woodMesh, foliageMesh);
+      this.outerVariantPools.push({
+        woodMesh,
+        foliageMesh,
+        max: maxPerOuter,
+        activeCount: 0
+      });
+    }
+
+    const silhouetteMat = new THREE.MeshStandardMaterial({
+      map: g['fir-map'],
+      alphaMap: g['fir-alpha'],
+      alphaTest: 0.34,
+      side: THREE.DoubleSide,
+      roughness: 0.94,
+      metalness: 0.0,
+      vertexColors: true,
+      color: 0x6b7c74
+    });
+
+    const leftSilGeo = createSideSilhouetteGeometry();
+    const rightSilGeo = leftSilGeo.clone();
+    leftSilGeo.computeBoundingSphere();
+    rightSilGeo.computeBoundingSphere();
+
+    this.leftSilhouetteMesh = new THREE.InstancedMesh(leftSilGeo, silhouetteMat, this.sideSilhouettesPerSide);
+    this.leftSilhouetteMesh.castShadow = false;
+    this.leftSilhouetteMesh.receiveShadow = false;
+    this.leftSilhouetteMesh.count = 0;
+
+    this.rightSilhouetteMesh = new THREE.InstancedMesh(rightSilGeo, silhouetteMat, this.sideSilhouettesPerSide);
+    this.rightSilhouetteMesh.castShadow = false;
+    this.rightSilhouetteMesh.receiveShadow = false;
+    this.rightSilhouetteMesh.count = 0;
+
+    this.scene.add(this.leftSilhouetteMesh, this.rightSilhouetteMesh);
+
     const logGeo = new THREE.CylinderGeometry(0.18, 0.26, 4.6, 8);
     logGeo.rotateZ(Math.PI / 2);
     logGeo.computeBoundingSphere();
@@ -148,6 +236,58 @@ export class Trees {
         color: color.clone()
       });
     }
+
+    this.outerTreeItems = [];
+    for (let i = 0; i < this.outerTreesPerChunk; i++) {
+      const z = -WORLD_SETTINGS.outerFrontExtent + (i / this.outerTreesPerChunk) * WORLD_SETTINGS.outerChunkLength;
+      const trailX = getTrailCenterX(z);
+      const side = i % 2 === 0 ? 1 : -1;
+      const offset = 23.5 + Math.random() * 19.5;
+      color.setHSL(
+        0.3 + Math.random() * 0.08,
+        0.14 + Math.random() * 0.12,
+        0.52 + Math.random() * 0.2
+      );
+      this.outerTreeItems.push({
+        x: trailX + side * offset,
+        z,
+        side,
+        offset,
+        scale: 0.85 + Math.random() * 0.55,
+        scaleYFactor: 0.9 + Math.random() * 0.22,
+        rotY: Math.random() * Math.PI * 2,
+        variantIndex: i % outerVariantCount,
+        color: color.clone()
+      });
+    }
+
+    const createSilhouetteList = (sideSign) => {
+      const list = [];
+      for (let i = 0; i < this.sideSilhouettesPerSide; i++) {
+        const z = -WORLD_SETTINGS.silhouetteFrontExtent
+                + (i / this.sideSilhouettesPerSide) * WORLD_SETTINGS.silhouetteChunkLength
+                + (Math.random() - 0.5) * 1.6;
+        const depthBand = i % 2 === 0 ? (40.5 + Math.random() * 7.5) : (48.0 + Math.random() * 10.5);
+        color.setHSL(
+          0.32 + Math.random() * 0.08,
+          0.12 + Math.random() * 0.1,
+          0.42 + Math.random() * 0.18
+        );
+        list.push({
+          x: getTrailCenterX(z) + sideSign * depthBand,
+          z,
+          side: sideSign,
+          offset: depthBand,
+          scaleXZ: 0.85 + Math.random() * 0.6,
+          scaleY: 0.85 + Math.random() * 0.55,
+          rotY: Math.random() * Math.PI * 2,
+          color: color.clone()
+        });
+      }
+      return list;
+    };
+    this.leftSilhouettes = createSilhouetteList(-1);
+    this.rightSilhouettes = createSilhouetteList(1);
 
     this.logItems = [];
     for (let i = 0; i < this.logsPerChunk; i++) {
@@ -227,7 +367,92 @@ export class Trees {
       this.updateBounds(pool.foliageMesh, centerTrailX, 14, playerZ, 72);
     }
 
+    this.updateOuterTrees(playerZ, highDetail, centerTrailX);
+    this.updateSideSilhouettes(playerZ, highDetail, centerTrailX);
+
     return tLimit;
+  }
+
+  updateOuterTrees(playerZ, highDetail, centerTrailX) {
+    const d = new THREE.Object3D();
+    const front = playerZ - WORLD_SETTINGS.outerFrontExtent;
+    const back = playerZ + WORLD_SETTINGS.outerBackExtent;
+    const span = WORLD_SETTINGS.outerChunkLength;
+    const limit = highDetail ? this.outerTreesPerChunk : Math.floor(this.outerTreesPerChunk * 0.65);
+
+    for (const pool of this.outerVariantPools) {
+      pool.activeCount = 0;
+    }
+
+    for (let i = 0; i < limit; i++) {
+      const it = this.outerTreeItems[i];
+      if (it.z > back || it.z < front) {
+        while (it.z > back) it.z -= span;
+        while (it.z < front) it.z += span;
+        it.offset = 23.5 + Math.random() * 19.5;
+        it.x = getTrailCenterX(it.z) + it.side * it.offset;
+      }
+
+      const pool = this.outerVariantPools[it.variantIndex];
+      if (!pool || pool.activeCount >= pool.max) continue;
+
+      const y = getTerrainHeight(it.x, it.z) - 0.25;
+      d.position.set(it.x, y, it.z);
+      d.rotation.set(0, it.rotY, 0);
+      d.scale.set(it.scale, it.scale * it.scaleYFactor, it.scale);
+      d.updateMatrix();
+
+      const slot = pool.activeCount++;
+      pool.woodMesh.setMatrixAt(slot, d.matrix);
+      pool.foliageMesh.setMatrixAt(slot, d.matrix);
+      pool.foliageMesh.setColorAt(slot, it.color);
+    }
+
+    for (const pool of this.outerVariantPools) {
+      pool.woodMesh.count = pool.activeCount;
+      pool.foliageMesh.count = pool.activeCount;
+      pool.woodMesh.instanceMatrix.needsUpdate = true;
+      pool.foliageMesh.instanceMatrix.needsUpdate = true;
+      if (pool.foliageMesh.instanceColor) {
+        pool.foliageMesh.instanceColor.needsUpdate = true;
+      }
+      this.updateBounds(pool.woodMesh, centerTrailX, 13, playerZ, 84);
+      this.updateBounds(pool.foliageMesh, centerTrailX, 14, playerZ, 86);
+    }
+  }
+
+  updateSideSilhouettes(playerZ, highDetail, centerTrailX) {
+    const d = new THREE.Object3D();
+    const front = playerZ - WORLD_SETTINGS.silhouetteFrontExtent;
+    const back = playerZ + WORLD_SETTINGS.silhouetteBackExtent;
+    const span = WORLD_SETTINGS.silhouetteChunkLength;
+    const limit = highDetail ? this.sideSilhouettesPerSide : Math.floor(this.sideSilhouettesPerSide * 0.65);
+
+    const updateSide = (items, mesh, sideSign) => {
+      mesh.count = limit;
+      for (let i = 0; i < limit; i++) {
+        const it = items[i];
+        if (it.z > back || it.z < front) {
+          while (it.z > back) it.z -= span;
+          while (it.z < front) it.z += span;
+          it.offset = i % 2 === 0 ? (40.5 + Math.random() * 7.5) : (48.0 + Math.random() * 10.5);
+          it.x = getTrailCenterX(it.z) + it.side * it.offset;
+        }
+        const y = getTerrainHeight(it.x, it.z) - 0.8;
+        d.position.set(it.x, y, it.z);
+        d.rotation.set(0, it.rotY, 0);
+        d.scale.set(it.scaleXZ, it.scaleY, it.scaleXZ);
+        d.updateMatrix();
+        mesh.setMatrixAt(i, d.matrix);
+        mesh.setColorAt(i, it.color);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      this.updateBounds(mesh, centerTrailX + sideSign * 49, 13, playerZ, 78);
+    };
+
+    updateSide(this.leftSilhouettes, this.leftSilhouetteMesh, -1);
+    updateSide(this.rightSilhouettes, this.rightSilhouetteMesh, 1);
   }
 
   updateLogs(playerZ) {

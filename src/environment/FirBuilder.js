@@ -379,3 +379,119 @@ export function createSaplingFoliageGeometry() {
   out.setAttribute('color', new THREE.Float32BufferAttribute(foliageTarget.col, 3));
   return out;
 }
+
+export const OUTER_FIR_ARCHETYPES = [
+  {
+    name: 'outer_tall',
+    seed: 613,
+    height: 26.2,
+    baseRadius: 0.44,
+    topRadius: 0.1,
+    crownStart: 5.5,
+    crownEnd: 25.5,
+    tiers: 5,
+    baseSpread: 4.5
+  },
+  {
+    name: 'outer_wide',
+    seed: 757,
+    height: 24.0,
+    baseRadius: 0.48,
+    topRadius: 0.12,
+    crownStart: 4.8,
+    crownEnd: 23.4,
+    tiers: 5,
+    baseSpread: 4.9
+  }
+];
+
+export function createSimplifiedOuterTreeVariant(archetype) {
+  const rng = createRng(archetype.seed);
+  const trunkGeo = new THREE.CylinderGeometry(
+    archetype.topRadius,
+    archetype.baseRadius,
+    archetype.height,
+    6,
+    1
+  );
+  trunkGeo.translate(0, archetype.height * 0.5, 0);
+  const woodGeo = trunkGeo.index ? trunkGeo.toNonIndexed() : trunkGeo;
+  if (woodGeo !== trunkGeo) trunkGeo.dispose();
+
+  const foliageTarget = { pos: [], nor: [], uv: [], col: [] };
+  for (let l = 0; l < archetype.tiers; l++) {
+    const t = l / Math.max(1, archetype.tiers - 1);
+    const yBase = THREE.MathUtils.lerp(archetype.crownStart, archetype.crownEnd, t);
+    const tierScale = THREE.MathUtils.lerp(1.0, 0.36, Math.pow(t, 0.85));
+    const quads = l === archetype.tiers - 1 ? 2 : 3;
+
+    for (let q = 0; q < quads; q++) {
+      const ang = (q / quads) * Math.PI + l * 0.65 + (rng() - 0.5) * 0.35;
+      const w = archetype.baseSpread * tierScale * (0.9 + rng() * 0.25);
+      const h = THREE.MathUtils.lerp(5.2, 3.6, t) * (0.9 + rng() * 0.2);
+      const plane = new THREE.PlaneGeometry(w, h, 1, 1);
+      flipPlaneUvs(plane, rng() < 0.5, rng() < 0.5);
+
+      const tilt = (rng() - 0.5) * 0.28;
+      const xform = new THREE.Matrix4()
+        .makeTranslation(0, yBase + h * 0.35, 0)
+        .multiply(new THREE.Matrix4().makeRotationY(ang))
+        .multiply(new THREE.Matrix4().makeRotationX(tilt));
+      plane.applyMatrix4(xform);
+      plane.computeVertexNormals();
+
+      const shade = THREE.MathUtils.lerp(0.45, 0.78, t);
+      appendGeometry(foliageTarget, plane, () => [shade * 0.9, shade, shade * 0.94]);
+      plane.dispose();
+    }
+  }
+
+  const foliageGeo = new THREE.BufferGeometry();
+  foliageGeo.setAttribute('position', new THREE.Float32BufferAttribute(foliageTarget.pos, 3));
+  foliageGeo.setAttribute('normal', new THREE.Float32BufferAttribute(foliageTarget.nor, 3));
+  foliageGeo.setAttribute('uv', new THREE.Float32BufferAttribute(foliageTarget.uv, 2));
+  foliageGeo.setAttribute('color', new THREE.Float32BufferAttribute(foliageTarget.col, 3));
+
+  return { woodGeo, foliageGeo };
+}
+
+export function createSideSilhouetteGeometry() {
+  const rng = createRng(881);
+  const foliageTarget = { pos: [], nor: [], uv: [], col: [] };
+
+  const layers = [
+    { y: 5.5, w: 8.4, h: 12.0, shade: 0.42 },
+    { y: 14.5, w: 6.4, h: 11.0, shade: 0.54 },
+    { y: 21.5, w: 4.0, h: 8.5, shade: 0.66 }
+  ];
+
+  for (let l = 0; l < layers.length; l++) {
+    const layer = layers[l];
+    for (let q = 0; q < 2; q++) {
+      const ang = q * Math.PI * 0.5 + l * 0.45 + (rng() - 0.5) * 0.25;
+      const plane = new THREE.PlaneGeometry(layer.w, layer.h, 1, 1);
+      flipPlaneUvs(plane, rng() < 0.5, rng() < 0.5);
+
+      const xform = new THREE.Matrix4()
+        .makeTranslation(0, layer.y, 0)
+        .multiply(new THREE.Matrix4().makeRotationY(ang))
+        .multiply(new THREE.Matrix4().makeRotationX((rng() - 0.5) * 0.14));
+      plane.applyMatrix4(xform);
+      plane.computeVertexNormals();
+
+      appendGeometry(foliageTarget, plane, () => [
+        layer.shade * 0.88,
+        layer.shade * 0.98,
+        layer.shade * 0.96
+      ]);
+      plane.dispose();
+    }
+  }
+
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(foliageTarget.pos, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(foliageTarget.nor, 3));
+  out.setAttribute('uv', new THREE.Float32BufferAttribute(foliageTarget.uv, 2));
+  out.setAttribute('color', new THREE.Float32BufferAttribute(foliageTarget.col, 3));
+  return out;
+}
