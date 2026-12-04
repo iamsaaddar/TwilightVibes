@@ -1,0 +1,84 @@
+import { getTrailCenterX } from './Trails.js';
+
+const THREE = window.THREE;
+
+export function getTerrainHeight(x, z) {
+  const tx = getTrailCenterX(z);
+  const d = Math.abs(x - tx);
+  const blend = THREE.MathUtils.smoothstep(d, 1.1, 4.8);
+  const u = Math.sin(x * 0.14) * Math.cos(z * 0.11) * 0.65 + Math.sin(x * 0.35 + z * 0.25) * 0.22;
+  const groove = (1.0 - THREE.MathUtils.smoothstep(d, 0.0, 1.5)) * -0.08;
+  return u * blend + groove;
+}
+
+export class Terrain {
+  constructor(scene, textures) {
+    this.scene = scene;
+    this.textures = textures;
+    this.groundMat = null;
+    this.groundMesh = null;
+  }
+
+  build() {
+    const g = this.textures;
+    g['ground-map'].repeat.set(7, 9);
+    g['ground-nor'].repeat.set(7, 9);
+    g['ground-rough'].repeat.set(7, 9);
+    g['ground-height'].repeat.set(7, 9);
+
+    this.groundMat = new THREE.MeshStandardMaterial({
+      map: g['ground-map'],
+      normalMap: g['ground-nor'],
+      roughnessMap: g['ground-rough'],
+      roughness: 0.88,
+      metalness: 0.02,
+      vertexColors: true,
+      color: 0xffffff
+    });
+    this.groundMat.normalScale.set(0.9, 0.9);
+
+    const geo = new THREE.PlaneGeometry(70, 90, 80, 100);
+    geo.rotateX(-Math.PI / 2);
+    this.groundMesh = new THREE.Mesh(geo, this.groundMat);
+    this.groundMesh.receiveShadow = true;
+    this.scene.add(this.groundMesh);
+    this.update(0);
+  }
+
+  update(centerZ) {
+    const snapped = Math.floor(centerZ / 2) * 2;
+    const snappedX = getTrailCenterX(snapped);
+    this.groundMesh.position.z = snapped;
+    this.groundMesh.position.x = snappedX;
+    const off = -snapped * 0.165;
+    ['ground-map', 'ground-nor', 'ground-rough', 'ground-height'].forEach(k => {
+      const t = this.textures[k];
+      if (t) t.offset.y = off;
+    });
+
+    const pos = this.groundMesh.geometry.attributes.position;
+    let col = this.groundMesh.geometry.attributes.color;
+    if (!col) {
+      col = new THREE.BufferAttribute(new Float32Array(pos.count * 3), 3);
+      this.groundMesh.geometry.setAttribute('color', col);
+    }
+    for (let i = 0; i < pos.count; i++) {
+      const lx = pos.getX(i);
+      const lz = pos.getZ(i);
+      const wz = lz + snapped;
+      const wx = lx + snappedX;
+      pos.setY(i, getTerrainHeight(wx, wz));
+
+      const trailX = getTrailCenterX(wz);
+      const d = Math.abs(wx - trailX);
+      const trail = 1.0 - THREE.MathUtils.smoothstep(d, 0.5, 2.2);
+      const r  = THREE.MathUtils.lerp(0.52, 0.34, trail);
+      const gg = THREE.MathUtils.lerp(0.64, 0.32, trail);
+      const b  = THREE.MathUtils.lerp(0.56, 0.28, trail);
+      col.setXYZ(i, r, gg, b);
+    }
+    pos.needsUpdate = true;
+    col.needsUpdate = true;
+    this.groundMesh.geometry.computeVertexNormals();
+  }
+}
