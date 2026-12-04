@@ -35,23 +35,23 @@ export class Atmosphere {
     });
     this.mistPlanes = [];
     const mg = new THREE.PlaneGeometry(20, 9);
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < 36; i++) {
       const m = new THREE.Mesh(mg, this.mistMat);
-      const z = -50 + Math.random() * 58;
-      const x = getTrailCenterX(z) + (Math.random() - 0.5) * 20;
+      const z = -44 + (i / 36) * 86;
+      const x = getTrailCenterX(z) + (Math.random() - 0.5) * 24;
       m.position.set(x, 1.2 + Math.random() * 2.4, z);
       m.userData = { baseX: x, phase: Math.random() * Math.PI * 2 };
       this.scene.add(m);
       this.mistPlanes.push(m);
     }
 
-    const pCount = 450;
+    const pCount = 540;
     const pGeo = new THREE.BufferGeometry();
     const pPos = new Float32Array(pCount * 3);
     for (let i = 0; i < pCount; i++) {
-      pPos[i * 3] = (Math.random() - 0.5) * 30;
+      pPos[i * 3] = (Math.random() - 0.5) * 34;
       pPos[i * 3 + 1] = Math.random() * 12;
-      pPos[i * 3 + 2] = (Math.random() - 0.5) * 46;
+      pPos[i * 3 + 2] = (Math.random() - 0.5) * 56;
     }
     pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
     this.drizzlePoints = new THREE.Points(
@@ -96,12 +96,14 @@ export class Atmosphere {
   }
 
   update(playerPos, cameraPos, dt, elapsed) {
+    const mistSpan = 86;
+    const mistBack = playerPos.z + 42;
+    const mistFront = playerPos.z - 44;
     for (const m of this.mistPlanes) {
-      if (m.position.z > playerPos.z + 8) {
-        m.position.z -= 58;
-        m.userData.baseX = getTrailCenterX(m.position.z) + (Math.random() - 0.5) * 20;
-      } else if (m.position.z < playerPos.z - 50) {
-        m.position.z += 58;
+      if (m.position.z > mistBack || m.position.z < mistFront) {
+        while (m.position.z > mistBack) m.position.z -= mistSpan;
+        while (m.position.z < mistFront) m.position.z += mistSpan;
+        m.userData.baseX = getTrailCenterX(m.position.z) + (Math.random() - 0.5) * 24;
       }
       m.position.x = m.userData.baseX + Math.sin(elapsed * 0.25 + m.userData.phase) * 2.0;
       m.lookAt(cameraPos);
@@ -112,8 +114,8 @@ export class Atmosphere {
       let py = pa.getY(i) - dt * 2.6;
       let pz = pa.getZ(i);
       if (py < 0) py = 12;
-      if (pz > playerPos.z + 8) pz -= 44;
-      if (pz < playerPos.z - 36) pz += 44;
+      if (pz > playerPos.z + 28) pz -= 56;
+      if (pz < playerPos.z - 28) pz += 56;
       pa.setY(i, py);
       pa.setZ(i, pz);
     }

@@ -95,17 +95,17 @@ export class Trees {
 
     for (let v = 0; v < variantCount; v++) {
       const { woodGeo, foliageGeo } = createFirTreeVariant(FIR_ARCHETYPES[v]);
+      woodGeo.computeBoundingSphere();
+      foliageGeo.computeBoundingSphere();
 
       const woodMesh = new THREE.InstancedMesh(woodGeo, barkMat, maxPerVariant);
       woodMesh.castShadow = true;
       woodMesh.receiveShadow = true;
-      woodMesh.frustumCulled = false;
       woodMesh.count = 0;
 
       const foliageMesh = new THREE.InstancedMesh(foliageGeo, foliageMat, maxPerVariant);
       foliageMesh.castShadow = true;
       foliageMesh.receiveShadow = true;
-      foliageMesh.frustumCulled = false;
       foliageMesh.customDepthMaterial = foliageDepthMat;
       foliageMesh.count = 0;
 
@@ -120,16 +120,16 @@ export class Trees {
 
     const logGeo = new THREE.CylinderGeometry(0.18, 0.26, 4.6, 8);
     logGeo.rotateZ(Math.PI / 2);
+    logGeo.computeBoundingSphere();
     this.logInstanced = new THREE.InstancedMesh(logGeo, barkMat, this.logsPerChunk);
     this.logInstanced.castShadow = true;
     this.logInstanced.receiveShadow = true;
-    this.logInstanced.frustumCulled = false;
     this.scene.add(this.logInstanced);
 
     this.treeItems = [];
     const color = new THREE.Color();
     for (let i = 0; i < this.treesPerChunk; i++) {
-      const z = -46 + (i / this.treesPerChunk) * this.chunkLength;
+      const z = -WORLD_SETTINGS.frontExtent + (i / this.treesPerChunk) * this.chunkLength;
       const trailX = getTrailCenterX(z);
       const side = Math.random() > 0.5 ? 1 : -1;
       const offset = 2.0 + Math.pow(Math.random(), 0.85) * 22;
@@ -151,7 +151,7 @@ export class Trees {
 
     this.logItems = [];
     for (let i = 0; i < this.logsPerChunk; i++) {
-      const z = -46 + Math.random() * this.chunkLength;
+      const z = -WORLD_SETTINGS.frontExtent + Math.random() * this.chunkLength;
       const tx = getTrailCenterX(z);
       const side = Math.random() > 0.5 ? 1 : -1;
       this.logItems.push({
@@ -160,6 +160,14 @@ export class Trees {
         scale: 0.65 + Math.random() * 0.7,
         rotY: Math.random() * Math.PI
       });
+    }
+  }
+
+  updateBounds(mesh, x, y, z, radius) {
+    const bs = mesh.geometry.boundingSphere;
+    if (bs) {
+      bs.center.set(x, y, z);
+      bs.radius = radius;
     }
   }
 
@@ -179,15 +187,17 @@ export class Trees {
       pool.activeCount = 0;
     }
 
+    const centerTrailX = getTrailCenterX(playerZ);
+
     for (let i = 0; i < tLimit; i++) {
       const it = this.treeItems[i];
-      if (it.z > back) {
-        it.z -= this.chunkLength;
+      if (it.z > back || it.z < front) {
+        const prevTrailX = getTrailCenterX(it.z);
+        while (it.z > back) it.z -= this.chunkLength;
+        while (it.z < front) it.z += this.chunkLength;
         const tx = getTrailCenterX(it.z);
-        const side = it.x >= getTrailCenterX(it.z + this.chunkLength) ? 1 : -1;
+        const side = it.x >= prevTrailX ? 1 : -1;
         it.x = tx + side * (2.0 + Math.pow(Math.random(), 0.85) * 22);
-      } else if (it.z < front) {
-        it.z += this.chunkLength;
       }
 
       const pool = this.variantPools[it.variantIndex];
@@ -213,6 +223,8 @@ export class Trees {
       if (pool.foliageMesh.instanceColor) {
         pool.foliageMesh.instanceColor.needsUpdate = true;
       }
+      this.updateBounds(pool.woodMesh, centerTrailX, 13, playerZ, 70);
+      this.updateBounds(pool.foliageMesh, centerTrailX, 14, playerZ, 72);
     }
 
     return tLimit;
@@ -227,13 +239,12 @@ export class Trees {
 
     for (let i = 0; i < this.logsPerChunk; i++) {
       const it = this.logItems[i];
-      if (it.z > back) {
-        it.z -= this.chunkLength;
+      if (it.z > back || it.z < front) {
+        while (it.z > back) it.z -= this.chunkLength;
+        while (it.z < front) it.z += this.chunkLength;
         const tx = getTrailCenterX(it.z);
         const side = Math.random() > 0.5 ? 1 : -1;
         it.x = tx + side * (1.8 + Math.random() * 18);
-      } else if (it.z < front) {
-        it.z += this.chunkLength;
       }
       const y = getTerrainHeight(it.x, it.z) + 0.1;
       d.position.set(it.x, y, it.z);
@@ -243,6 +254,7 @@ export class Trees {
       this.logInstanced.setMatrixAt(i, d.matrix);
     }
 
+    this.updateBounds(this.logInstanced, getTrailCenterX(playerZ), 1, playerZ, 58);
     this.logInstanced.instanceMatrix.needsUpdate = true;
   }
 }

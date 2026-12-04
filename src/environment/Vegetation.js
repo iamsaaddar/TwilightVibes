@@ -63,21 +63,23 @@ export class Vegetation {
     });
     this.injectWind(depthMat, 7.5, 0.08);
 
+    trunkGeo.computeBoundingSphere();
+    foliageGeo.computeBoundingSphere();
+
     this.saplingTrunks = new THREE.InstancedMesh(trunkGeo, barkMat, this.saplingsPerChunk);
     this.saplingFoliage = new THREE.InstancedMesh(foliageGeo, foliageMat, this.saplingsPerChunk);
     this.saplingTrunks.castShadow = true;
     this.saplingTrunks.receiveShadow = true;
-    this.saplingTrunks.frustumCulled = false;
     this.saplingFoliage.castShadow = true;
     this.saplingFoliage.receiveShadow = true;
-    this.saplingFoliage.frustumCulled = false;
     this.saplingFoliage.customDepthMaterial = depthMat;
     this.scene.add(this.saplingTrunks);
     this.scene.add(this.saplingFoliage);
 
+    const saplingSpan = WORLD_SETTINGS.saplingSpan;
     this.saplingItems = [];
     for (let i = 0; i < this.saplingsPerChunk; i++) {
-      const z = -46 + Math.random() * this.chunkLength;
+      const z = (i / this.saplingsPerChunk - 0.5) * saplingSpan;
       const tx = getTrailCenterX(z);
       const side = Math.random() > 0.5 ? 1 : -1;
       this.saplingItems.push({
@@ -124,20 +126,21 @@ export class Vegetation {
     this.injectWind(grassMat, 1.2, 0.16);
 
     const fernGeo = this.createFernCrossGeometry();
+    fernGeo.computeBoundingSphere();
     this.fernInstanced = new THREE.InstancedMesh(fernGeo, fernMat, this.fernsPerChunk);
     this.fernInstanced.receiveShadow = true;
-    this.fernInstanced.frustumCulled = false;
     this.scene.add(this.fernInstanced);
 
     const grassGeo = this.createGrassCrossGeometry();
+    grassGeo.computeBoundingSphere();
     this.grassInstanced = new THREE.InstancedMesh(grassGeo, grassMat, this.grassPerChunk);
     this.grassInstanced.receiveShadow = true;
-    this.grassInstanced.frustumCulled = false;
     this.scene.add(this.grassInstanced);
 
+    const fernSpan = WORLD_SETTINGS.fernSpan;
     this.fernItems = [];
     for (let i = 0; i < this.fernsPerChunk; i++) {
-      const z = -46 + Math.random() * this.chunkLength;
+      const z = (i / this.fernsPerChunk - 0.5) * fernSpan;
       const tx = getTrailCenterX(z);
       const side = Math.random() > 0.5 ? 1 : -1;
       this.fernItems.push({
@@ -148,9 +151,10 @@ export class Vegetation {
       });
     }
 
+    const grassSpan = WORLD_SETTINGS.grassSpan;
     this.grassItems = [];
     for (let i = 0; i < this.grassPerChunk; i++) {
-      const z = -46 + Math.random() * this.chunkLength;
+      const z = (i / this.grassPerChunk - 0.5) * grassSpan;
       const tx = getTrailCenterX(z);
       const side = Math.random() > 0.5 ? 1 : -1;
       const encroach = Math.random() < 0.08 ? Math.random() * 0.6 : 0.7 + Math.random() * 20;
@@ -309,10 +313,25 @@ export class Vegetation {
     }
   }
 
+  updateBounds(mesh, x, y, z, radius) {
+    const bs = mesh.geometry.boundingSphere;
+    if (bs) {
+      bs.center.set(x, y, z);
+      bs.radius = radius;
+    }
+  }
+
   update(playerZ, highDetail) {
     const d = new THREE.Object3D();
-    const front = playerZ - WORLD_SETTINGS.frontExtent;
-    const back = playerZ + WORLD_SETTINGS.backExtent;
+    const sSpan = WORLD_SETTINGS.saplingSpan;
+    const sHalf = sSpan * 0.5;
+    const sRadius = WORLD_SETTINGS.saplingRadius;
+    const fSpan = WORLD_SETTINGS.fernSpan;
+    const fHalf = fSpan * 0.5;
+    const fRadius = WORLD_SETTINGS.fernRadius;
+    const gSpan = WORLD_SETTINGS.grassSpan;
+    const gHalf = gSpan * 0.5;
+    const gRadius = WORLD_SETTINGS.grassRadius;
 
     const sLimit = highDetail ? this.saplingsPerChunk : Math.floor(this.saplingsPerChunk * 0.7);
     const fLimit = highDetail ? this.fernsPerChunk : Math.floor(this.fernsPerChunk * 0.55);
@@ -325,16 +344,15 @@ export class Vegetation {
 
     for (let i = 0; i < sLimit; i++) {
       const it = this.saplingItems[i];
-      if (it.z > back) {
-        it.z -= this.chunkLength;
+      if (it.z > playerZ + sHalf || it.z < playerZ - sHalf) {
+        while (it.z > playerZ + sHalf) it.z -= sSpan;
+        while (it.z < playerZ - sHalf) it.z += sSpan;
         const tx = getTrailCenterX(it.z);
         const side = Math.random() > 0.5 ? 1 : -1;
         it.x = tx + side * (1.4 + Math.random() * 18);
-      } else if (it.z < front) {
-        it.z += this.chunkLength;
       }
       const dist = Math.abs(it.z - playerZ);
-      if (dist > 40) {
+      if (dist > sRadius) {
         d.scale.setScalar(0);
         d.updateMatrix();
         this.saplingTrunks.setMatrixAt(i, d.matrix);
@@ -352,16 +370,15 @@ export class Vegetation {
 
     for (let i = 0; i < fLimit; i++) {
       const it = this.fernItems[i];
-      if (it.z > back) {
-        it.z -= this.chunkLength;
+      if (it.z > playerZ + fHalf || it.z < playerZ - fHalf) {
+        while (it.z > playerZ + fHalf) it.z -= fSpan;
+        while (it.z < playerZ - fHalf) it.z += fSpan;
         const tx = getTrailCenterX(it.z);
         const side = Math.random() > 0.5 ? 1 : -1;
         it.x = tx + side * (1.0 + Math.random() * 20);
-      } else if (it.z < front) {
-        it.z += this.chunkLength;
       }
       const dist = Math.abs(it.z - playerZ);
-      if (dist > 32) {
+      if (dist > fRadius) {
         d.scale.setScalar(0);
         d.updateMatrix();
         this.fernInstanced.setMatrixAt(i, d.matrix);
@@ -377,17 +394,16 @@ export class Vegetation {
 
     for (let i = 0; i < grLimit; i++) {
       const it = this.grassItems[i];
-      if (it.z > back) {
-        it.z -= this.chunkLength;
+      if (it.z > playerZ + gHalf || it.z < playerZ - gHalf) {
+        while (it.z > playerZ + gHalf) it.z -= gSpan;
+        while (it.z < playerZ - gHalf) it.z += gSpan;
         const tx = getTrailCenterX(it.z);
         const side = Math.random() > 0.5 ? 1 : -1;
         const enc = Math.random() < 0.08 ? Math.random() * 0.6 : 0.7 + Math.random() * 20;
         it.x = tx + side * enc;
-      } else if (it.z < front) {
-        it.z += this.chunkLength;
       }
       const dist = Math.abs(it.z - playerZ);
-      if (dist > 26) {
+      if (dist > gRadius) {
         d.scale.setScalar(0);
         d.updateMatrix();
         this.grassInstanced.setMatrixAt(i, d.matrix);
@@ -400,6 +416,12 @@ export class Vegetation {
       d.updateMatrix();
       this.grassInstanced.setMatrixAt(i, d.matrix);
     }
+
+    const trailX = getTrailCenterX(playerZ);
+    this.updateBounds(this.saplingTrunks, trailX, 4, playerZ, 48);
+    this.updateBounds(this.saplingFoliage, trailX, 4, playerZ, 48);
+    this.updateBounds(this.fernInstanced, trailX, 0.7, playerZ, 42);
+    this.updateBounds(this.grassInstanced, trailX, 0.4, playerZ, 36);
 
     this.saplingTrunks.instanceMatrix.needsUpdate = true;
     this.saplingFoliage.instanceMatrix.needsUpdate = true;

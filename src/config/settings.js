@@ -10,14 +10,20 @@ export const SIMULATION_DEFAULTS = {
 };
 
 export const WORLD_SETTINGS = {
-  chunkLength: 56,
-  treesPerChunk: 180,
-  saplingsPerChunk: 120,
+  chunkLength: 90,
+  treesPerChunk: 288,
+  saplingsPerChunk: 170,
+  saplingSpan: 80,
+  saplingRadius: 38,
   grassPerChunk: 2200,
-  fernsPerChunk: 800,
-  logsPerChunk: 32,
-  frontExtent: 50,
-  backExtent: 6
+  grassSpan: 56,
+  grassRadius: 26,
+  fernsPerChunk: 960,
+  fernSpan: 68,
+  fernRadius: 32,
+  logsPerChunk: 50,
+  frontExtent: 48,
+  backExtent: 42
 };
 
 export const CAMERA_SETTINGS = {

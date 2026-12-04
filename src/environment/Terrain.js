@@ -52,7 +52,7 @@ export class Terrain {
     if (this.lastSnappedZ === snapped) return;
     this.lastSnappedZ = snapped;
 
-    const meshZ = snapped - 90;
+    const meshZ = snapped - 50;
     const snappedX = getTrailCenterX(snapped);
     this.groundMesh.position.z = meshZ;
     this.groundMesh.position.x = snappedX;
