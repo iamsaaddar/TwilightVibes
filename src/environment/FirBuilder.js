@@ -256,6 +256,96 @@ function addBoughCardCluster(foliageTarget, origin, dirVec, boughLength, cardWid
   }
 }
 
+function addAdultBoughCardCluster(foliageTarget, origin, dirVec, boughLength, cardWidth, rng, tierT, isUmbrella = false) {
+  const up = new THREE.Vector3(0, 1, 0);
+  const right = new THREE.Vector3().crossVectors(up, dirVec);
+  if (right.lengthSq() < 1e-4) right.set(1, 0, 0);
+  right.normalize();
+  const boughUp = new THREE.Vector3().crossVectors(dirVec, right).normalize();
+
+  const cardCount = isUmbrella ? 2 : 3;
+  for (let c = 0; c < cardCount; c++) {
+    const w = cardWidth * (0.85 + rng() * 0.36);
+    const h = boughLength * (0.88 + rng() * 0.3);
+    const plane = new THREE.PlaneGeometry(w, h, 1, 1);
+
+    flipPlaneUvs(plane, rng() < 0.5, rng() < 0.5);
+
+    const roll = isUmbrella
+      ? (c === 0 ? 0.14 : -0.14) + (rng() - 0.5) * 0.25
+      : ((c / cardCount) * Math.PI + (rng() - 0.5) * 0.35);
+
+    const pitch = isUmbrella
+      ? (Math.PI * 0.44 + (rng() - 0.5) * 0.22)
+      : (Math.PI * 0.30 + (rng() - 0.5) * 0.34);
+
+    const rotMat = new THREE.Matrix4();
+    const basis = new THREE.Matrix4().makeBasis(right, boughUp, dirVec);
+    const localRot = new THREE.Matrix4().makeRotationFromEuler(
+      new THREE.Euler(pitch, (rng() - 0.5) * 0.3, roll, 'YXZ')
+    );
+    rotMat.multiplyMatrices(basis, localRot);
+
+    const offsetAlong = dirVec.clone().multiplyScalar(boughLength * (0.48 + c * 0.1));
+    const center = origin.clone().add(offsetAlong);
+    center.y += (rng() - 0.5) * 0.35;
+
+    const xform = new THREE.Matrix4().makeTranslation(center.x, center.y, center.z).multiply(rotMat);
+    plane.applyMatrix4(xform);
+    plane.computeVertexNormals();
+
+    appendGeometry(foliageTarget, plane, (px, py, pz) => {
+      const radialDist = Math.hypot(px - origin.x, pz - origin.z);
+      const tipFactor = THREE.MathUtils.clamp(radialDist / Math.max(0.5, boughLength), 0, 1);
+      const undersideBias = py < center.y - 0.12 ? 0.88 : 1.0;
+      const heightLight = (0.50 + tierT * 0.32 + tipFactor * 0.24) * undersideBias;
+      const shade = THREE.MathUtils.clamp(heightLight, 0.38, 1.0);
+      return [shade * 0.91, shade * 1.0, shade * 0.94];
+    });
+    plane.dispose();
+  }
+
+  // Wider downward-pitched horizontal bough shelf cards in the ~10-25m mid/upper crown
+  // so looking upward sees overlapping fir needle fans instead of edge-on planes
+  if (tierT >= 0.18) {
+    const shelfCount = (tierT >= 0.30 && tierT <= 0.86) ? 2 : 1;
+    for (let s = 0; s < shelfCount; s++) {
+      const w = cardWidth * (1.28 + rng() * 0.30);
+      const h = boughLength * (0.90 + rng() * 0.22);
+      const plane = new THREE.PlaneGeometry(w, h, 1, 1);
+
+      flipPlaneUvs(plane, rng() < 0.5, rng() < 0.5);
+
+      const roll = (s === 0 ? 0.08 : -0.10) + (rng() - 0.5) * 0.26;
+      const pitch = Math.PI * 0.49 + (rng() - 0.5) * 0.16;
+
+      const rotMat = new THREE.Matrix4();
+      const basis = new THREE.Matrix4().makeBasis(right, boughUp, dirVec);
+      const localRot = new THREE.Matrix4().makeRotationFromEuler(
+        new THREE.Euler(pitch, (rng() - 0.5) * 0.28, roll, 'YXZ')
+      );
+      rotMat.multiplyMatrices(basis, localRot);
+
+      const offsetAlong = dirVec.clone().multiplyScalar(boughLength * (0.40 + s * 0.15));
+      const center = origin.clone().add(offsetAlong);
+      center.y -= 0.08 + s * 0.18 + rng() * 0.14;
+
+      const xform = new THREE.Matrix4().makeTranslation(center.x, center.y, center.z).multiply(rotMat);
+      plane.applyMatrix4(xform);
+      plane.computeVertexNormals();
+
+      appendGeometry(foliageTarget, plane, (px, py, pz) => {
+        const radialDist = Math.hypot(px - origin.x, pz - origin.z);
+        const tipFactor = THREE.MathUtils.clamp(radialDist / Math.max(0.5, boughLength), 0, 1);
+        const undersideShade = (0.40 + tierT * 0.24 + tipFactor * 0.26) * (s === 1 ? 0.86 : 0.92);
+        const shade = THREE.MathUtils.clamp(undersideShade, 0.34, 0.88);
+        return [shade * 0.89, shade * 0.99, shade * 0.93];
+      });
+      plane.dispose();
+    }
+  }
+}
+
 export function createFirTreeVariant(archetype) {
   const rng = createRng(archetype.seed);
   const { target: woodTarget, ringPoints } = buildCurvedTrunkGeometry(archetype);
@@ -267,16 +357,16 @@ export function createFirTreeVariant(archetype) {
     const yBase = THREE.MathUtils.lerp(archetype.crownStart, archetype.crownEnd, t) + (rng() - 0.5) * 0.55;
     const center = getTrunkCenterAtY(ringPoints, yBase, archetype.height);
 
-    // Non-linear silhouette taper: full lower-mid canopy, gentler taper toward spire
-    const profile = Math.sin(Math.pow(1 - t, 0.72) * Math.PI * 0.5) * (1 - t * archetype.taper * 0.55)
-                  + (1 - t) * 0.35;
-    const layerSpread = archetype.baseSpread * THREE.MathUtils.clamp(profile, 0.24, 1.08);
-    const branchesInWhorl = Math.max(4, Math.round(7 - t * 3));
+    // Fuller mid-upper canopy profile (~10-25m) while tapering into a conifer spire at top
+    const profile = Math.sin(Math.pow(1 - t, 0.68) * Math.PI * 0.5) * (1 - t * archetype.taper * 0.44)
+                  + (1 - t) * 0.36;
+    const layerSpread = archetype.baseSpread * THREE.MathUtils.clamp(profile, 0.30, 1.12);
+    const branchesInWhorl = Math.max(5, Math.round(7 - t * 2));
 
     for (let b = 0; b < branchesInWhorl; b++) {
       const ang = (b / branchesInWhorl) * Math.PI * 2 + w * 0.78 + (rng() - 0.5) * 0.42;
-      const bLen = layerSpread * (0.76 + rng() * 0.42);
-      const droopY = -bLen * archetype.droop * (1 - t * 0.6) + t * 0.65;
+      const bLen = layerSpread * (0.78 + rng() * 0.42);
+      const droopY = -bLen * archetype.droop * (1 - t * 0.58) + t * 0.58;
 
       const start = new THREE.Vector3(center.x, yBase, center.z);
       const end = new THREE.Vector3(
@@ -298,32 +388,71 @@ export function createFirTreeVariant(archetype) {
       }
 
       const dir = new THREE.Vector3().subVectors(end, start).normalize();
-      const cardW = THREE.MathUtils.lerp(2.6, 1.35, t);
-      addBoughCardCluster(
+      const cardW = THREE.MathUtils.lerp(2.75, 1.65, t);
+      addAdultBoughCardCluster(
         foliageTarget,
         start,
         dir,
-        bLen * 0.92,
+        bLen * 0.94,
         cardW,
         rng,
         t,
         b % 2 === 0
       );
     }
+
+    // Inter-whorl upper-crown overlap boughs (~10-23m) to close overhead vertical gaps
+    if (t >= 0.32 && t <= 0.86) {
+      const midY = yBase + 0.82;
+      const midCenter = getTrunkCenterAtY(ringPoints, midY, archetype.height);
+      const overlapCount = 2;
+      for (let k = 0; k < overlapCount; k++) {
+        const ang = (k / overlapCount) * Math.PI + w * 1.17 + (rng() - 0.5) * 0.4;
+        const bLen = layerSpread * (0.64 + rng() * 0.28);
+        const dir = new THREE.Vector3(Math.cos(ang), -0.18 + t * 0.14, Math.sin(ang)).normalize();
+        const origin = new THREE.Vector3(midCenter.x, midY, midCenter.z);
+        addAdultBoughCardCluster(
+          foliageTarget,
+          origin,
+          dir,
+          bLen,
+          THREE.MathUtils.lerp(2.4, 1.55, t),
+          rng,
+          t,
+          true
+        );
+      }
+    }
   }
 
-  // Crown spire cap at top of trunk so silhouette terminates cleanly
+  // Crown spire cap + upper-cap canopy boughs so underside & silhouette terminate cleanly
+  const capBaseCenter = getTrunkCenterAtY(ringPoints, archetype.height - 2.1, archetype.height);
+  for (let c = 0; c < 3; c++) {
+    const ang = (c / 3) * Math.PI * 2 + rng() * 0.4;
+    const dir = new THREE.Vector3(Math.cos(ang), -0.12, Math.sin(ang)).normalize();
+    addAdultBoughCardCluster(
+      foliageTarget,
+      new THREE.Vector3(capBaseCenter.x, archetype.height - 2.1, capBaseCenter.z),
+      dir,
+      1.75 + rng() * 0.35,
+      1.65,
+      rng,
+      0.92,
+      true
+    );
+  }
+
   const topCenter = getTrunkCenterAtY(ringPoints, archetype.height - 1.2, archetype.height);
   for (let c = 0; c < 3; c++) {
     const ang = (c / 3) * Math.PI + rng() * 0.3;
-    const plane = new THREE.PlaneGeometry(1.65, 2.8, 1, 1);
+    const plane = new THREE.PlaneGeometry(1.75, 2.9, 1, 1);
     flipPlaneUvs(plane, rng() < 0.5, rng() < 0.5);
     const xform = new THREE.Matrix4()
       .makeTranslation(topCenter.x, archetype.height - 0.4, topCenter.z)
       .multiply(new THREE.Matrix4().makeRotationY(ang));
     plane.applyMatrix4(xform);
     plane.computeVertexNormals();
-    appendGeometry(foliageTarget, plane, () => [0.78, 0.86, 0.8]);
+    appendGeometry(foliageTarget, plane, () => [0.76, 0.85, 0.79]);
     plane.dispose();
   }
 

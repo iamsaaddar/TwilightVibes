@@ -25,6 +25,8 @@ export class Trees {
     this.outerVariantPools = [];
     this.leftSilhouetteMesh = null;
     this.rightSilhouetteMesh = null;
+    this.canopyRibbons = [];
+    this.lastCanopySnappedZ = null;
     this.windUniforms = [];
     this.logInstanced = null;
     this.treeItems = [];
@@ -301,6 +303,161 @@ export class Trees {
         rotY: Math.random() * Math.PI
       });
     }
+
+    this.buildOverheadCanopy();
+  }
+
+  buildOverheadCanopy() {
+    const g = this.textures;
+    const canopyMat = new THREE.MeshStandardMaterial({
+      map: g['fir-map'],
+      alphaMap: g['fir-alpha'],
+      alphaTest: 0.40,
+      side: THREE.DoubleSide,
+      roughness: 0.90,
+      metalness: 0.0,
+      vertexColors: true,
+      color: 0x8ea396
+    });
+
+    const length = 112;
+    const segsZ = 56;
+    const configs = [
+      {
+        name: 'leftFlank',
+        mode: 'flank',
+        side: -1,
+        yBase: 24.0,
+        segsX: 8,
+        uvOffX: 0.13,
+        uvOffZ: 0.37,
+        highOnly: false
+      },
+      {
+        name: 'rightFlank',
+        mode: 'flank',
+        side: 1,
+        yBase: 24.8,
+        segsX: 8,
+        uvOffX: 0.61,
+        uvOffZ: 0.19,
+        highOnly: false
+      },
+      {
+        name: 'highBridge',
+        mode: 'bridge',
+        side: 0,
+        yBase: 27.3,
+        segsX: 6,
+        uvOffX: 0.41,
+        uvOffZ: 0.73,
+        highOnly: true
+      }
+    ];
+
+    this.canopyRibbons = [];
+    for (const cfg of configs) {
+      const geo = new THREE.PlaneGeometry(1, length, cfg.segsX, segsZ);
+      geo.rotateX(-Math.PI / 2);
+      const pos = geo.attributes.position;
+      const col = new THREE.BufferAttribute(new Float32Array(pos.count * 3), 3);
+      geo.setAttribute('color', col);
+      geo.computeBoundingSphere();
+
+      const mesh = new THREE.Mesh(geo, canopyMat);
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      this.scene.add(mesh);
+      this.canopyRibbons.push({ cfg, mesh, length, segsZ });
+    }
+
+    this.lastCanopySnappedZ = null;
+    this.updateOverheadCanopy(0, true, getTrailCenterX(0));
+  }
+
+  updateOverheadCanopy(playerZ, highDetail, centerTrailX) {
+    if (!this.canopyRibbons.length) return;
+
+    const snapped = Math.floor(playerZ / 2) * 2;
+    const needsRebuild = this.lastCanopySnappedZ !== snapped;
+    this.lastCanopySnappedZ = snapped;
+
+    const meshZ = snapped - 8;
+    const uvScale = 0.22;
+
+    for (const ribbon of this.canopyRibbons) {
+      const { cfg, mesh } = ribbon;
+      mesh.visible = cfg.highOnly ? Boolean(highDetail) : true;
+
+      if (needsRebuild) {
+        mesh.position.set(0, 0, meshZ);
+        const geo = mesh.geometry;
+        const pos = geo.attributes.position;
+        const uv = geo.attributes.uv;
+        const col = geo.attributes.color;
+        const colsPerRow = cfg.segsX + 1;
+
+        for (let i = 0; i < pos.count; i++) {
+          const ix = i % colsPerRow;
+          const uFrac = ix / cfg.segsX;
+          const lz = Math.round(pos.getZ(i));
+          const wz = meshZ + lz;
+          const trailX = getTrailCenterX(wz);
+
+          let wx;
+          let wy;
+          let shade;
+
+          if (cfg.mode === 'flank') {
+            const innerWave = cfg.side < 0
+              ? (Math.sin(wz * 0.11 + 0.7) * 3.1 + Math.cos(wz * 0.23 + 1.4) * 1.6)
+              : (Math.sin(wz * 0.13 + 2.5) * 3.2 + Math.cos(wz * 0.21 + 0.3) * 1.7);
+            const outerWave = cfg.side < 0
+              ? Math.sin(wz * 0.07 + 0.5) * 3.5
+              : Math.cos(wz * 0.08 + 1.8) * 3.5;
+
+            if (cfg.side < 0) {
+              const innerX = -4.2 + innerWave * 0.85;
+              const outerX = -35.0 - outerWave;
+              wx = trailX + THREE.MathUtils.lerp(outerX, innerX, uFrac);
+              const dome = Math.sin(uFrac * Math.PI * 0.78) * 1.6;
+              wy = cfg.yBase + dome - uFrac * 0.9 + Math.sin(wz * 0.17 + uFrac * 3.1) * 0.8;
+              shade = THREE.MathUtils.lerp(0.46, 0.82, Math.pow(uFrac, 1.4));
+            } else {
+              const innerX = 3.8 + innerWave * 0.85;
+              const outerX = 35.0 + outerWave;
+              wx = trailX + THREE.MathUtils.lerp(innerX, outerX, uFrac);
+              const dome = Math.sin((1 - uFrac) * Math.PI * 0.78) * 1.6;
+              wy = cfg.yBase + dome - (1 - uFrac) * 0.9 + Math.cos(wz * 0.16 + uFrac * 2.9) * 0.8;
+              shade = THREE.MathUtils.lerp(0.82, 0.46, Math.pow(uFrac, 0.7));
+            }
+          } else {
+            const centerOff = Math.sin(wz * 0.085 + 1.1) * 10.5 + Math.cos(wz * 0.19 + 2.7) * 4.2;
+            const halfSpan = 5.4 + Math.sin(wz * 0.14 + 0.4) * 2.1;
+            const spanT = (uFrac - 0.5) * 2.0;
+            wx = trailX + centerOff + spanT * halfSpan;
+            const arch = 1.0 - spanT * spanT;
+            wy = cfg.yBase + arch * 1.25 + Math.sin(wz * 0.15 + uFrac * 2.4) * 0.75;
+            shade = 0.54 + (1.0 - arch) * 0.24 + Math.sin(wz * 0.12) * 0.05;
+          }
+
+          pos.setXYZ(i, wx, wy, lz);
+          uv.setXY(
+            i,
+            wx * uvScale + wz * 0.04 + cfg.uvOffX,
+            wz * uvScale - wx * 0.03 + cfg.uvOffZ
+          );
+          col.setXYZ(i, shade * 0.90, shade * 1.0, shade * 0.94);
+        }
+
+        pos.needsUpdate = true;
+        uv.needsUpdate = true;
+        col.needsUpdate = true;
+        geo.computeVertexNormals();
+      }
+
+      this.updateBounds(mesh, centerTrailX, 25.5, playerZ, 76);
+    }
   }
 
   updateBounds(mesh, x, y, z, radius) {
@@ -369,6 +526,7 @@ export class Trees {
 
     this.updateOuterTrees(playerZ, highDetail, centerTrailX);
     this.updateSideSilhouettes(playerZ, highDetail, centerTrailX);
+    this.updateOverheadCanopy(playerZ, highDetail, centerTrailX);
 
     return tLimit;
   }
