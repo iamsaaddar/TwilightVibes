@@ -58,7 +58,18 @@ export class ForestSimulation {
         input: this.input,
         lighting: this.lighting,
         hud: this.hud,
-        getMoodKey: () => this.currentMood
+        getMoodKey: () => this.currentMood,
+        onTransformationGate: (portal) => {
+          if (this.hud && typeof this.hud.showTransformationGate === 'function') {
+            this.hud.showTransformationGate(
+              portal,
+              () => this.envManager && this.envManager.exitTransformationGate(portal && portal.retreatEntry),
+              () => this.skipToJunction()
+            );
+          } else if (this.envManager) {
+            this.envManager.exitTransformationGate(portal && portal.retreatEntry);
+          }
+        }
       });
 
       await this.envManager.initializeDefault('forest', this.highDetail);
@@ -79,6 +90,7 @@ export class ForestSimulation {
 
       this.ready = true;
       window.skipToJunction = () => this.skipToJunction();
+      window.skipToMountainEnd = () => this.skipToMountainEnd();
       window.dispatchEvent(new Event('forest-ready'));
     }).catch((err) => {
       const msg = err instanceof Error ? err.message : 'Failed to load forest assets.';
@@ -207,6 +219,17 @@ export class ForestSimulation {
       this.highDetail
     );
     this.player.update(0, 0);
+    return true;
+  }
+
+  async skipToMountainEnd() {
+    if (!this.ready || !this.envManager || !this.postProcessing) return false;
+    await this.envManager.prepareEnvironment('uphill-path');
+    this.envManager.activateCachedImmediate(
+      'uphill-path',
+      { s: 105.0, lookS: 118.0 },
+      this.highDetail
+    );
     return true;
   }
 

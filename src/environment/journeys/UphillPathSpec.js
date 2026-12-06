@@ -9,17 +9,46 @@ function smoothstep(x, min, max) {
   return t * t * (3 - 2 * t);
 }
 
-// Independent mountain-climbing switchback corridor heading roughly toward -Z (from z = +4 to z = -108)
-export const UPHILL_Z_MIN = -120;
+// Independent mountain-climbing switchback corridor heading roughly toward -Z (from z = +4 to z = -120)
+export const UPHILL_Z_MIN = -134;
 export const UPHILL_Z_MAX = 14;
 export const UPHILL_START_Z = 4;
-export const UPHILL_END_Z = -108;
+export const UPHILL_END_Z = -120;
 export const UPHILL_ENTRY_SPAWN_S = 4.5;
 export const UPHILL_RETURN_PORTAL_S = 1.1;
 
+const CURVE_PIVOT_D = 106.0;
+const CURVE_PIVOT_X = (() => {
+  const ramp = smoothstep(CURVE_PIVOT_D, 8.0, 26.0);
+  return (
+    ramp * (
+      Math.sin(CURVE_PIVOT_D * 0.068) * 5.6
+      - Math.sin(CURVE_PIVOT_D * 0.032) * 3.1
+      + Math.sin(CURVE_PIVOT_D * 0.145) * 0.55
+    )
+  );
+})();
+const CURVE_PIVOT_SLOPE = (() => {
+  const eps = 0.25;
+  const f = (d) => {
+    const ramp = smoothstep(d, 8.0, 26.0);
+    return (
+      ramp * (
+        Math.sin(d * 0.068) * 5.6
+        - Math.sin(d * 0.032) * 3.1
+        + Math.sin(d * 0.145) * 0.55
+      )
+    );
+  };
+  return (f(CURVE_PIVOT_D + eps) - f(CURVE_PIVOT_D - eps)) / (2 * eps);
+})();
+
 export function getUphillCenterX(z) {
-  // Dramatic mountain switchback bends so the steep climb rises visibly ahead of the player
+  // Dramatic mountain switchback bends easing straight into the summit cave wall
   const d = Math.max(0, UPHILL_START_Z - z);
+  if (d > CURVE_PIVOT_D) {
+    return CURVE_PIVOT_X + CURVE_PIVOT_SLOPE * (d - CURVE_PIVOT_D);
+  }
   const ramp = smoothstep(d, 8.0, 26.0);
   return (
     ramp * (
@@ -51,20 +80,23 @@ export function getUphillTrailElevation(z) {
   const mainPitchSpan = clamp((s - 22.0) / 78.0, 0, 1);
   const mainClimb = (mainPitchSpan * 0.55 + mainPitchSpan * mainPitchSpan * (3 - 2 * mainPitchSpan) * 0.45) * 34.5;
 
-  // 98..112m: summit crest easing onto a high rocky ridge overlook (~41m total elevation!)
-  const summitEase = smoothstep(s, 96.0, 110.0) * 2.1;
+  // 98..112m: summit crest easing onto a level rocky clearing in front of the cave wall
+  const summitEase = smoothstep(s, 96.0, 111.0) * 2.1;
 
-  // Natural terraced rock-step shelves along the steep mountain face
-  const rockShelves = getUphillRockiness(s) * Math.sin(s * 0.52) * 0.22;
+  // Natural terraced rock-step shelves along the steep mountain face, leveling cleanly inside the cave
+  const caveFlatFade = 1.0 - smoothstep(s, 108.0, 115.0);
+  const rockShelves = getUphillRockiness(s) * caveFlatFade * Math.sin(s * 0.52) * 0.22;
 
   return gentleEntry + lowerClimb + mainClimb + summitEase + rockShelves;
 }
 
 export function getUphillTrailHalfWidth(z) {
   const s = getUphillProgressS(z);
-  const summitFlare = smoothstep(s, 102.0, 114.0) * 1.25;
+  // Widen gently into a summit clearing (s ~ 104..115m), then narrow cleanly into the stone cave opening
+  const summitFlare = smoothstep(s, 102.0, 112.0) * 0.95;
+  const caveNarrow = smoothstep(s, 114.5, 119.5) * 1.24;
   const rockNarrow = getUphillRockiness(s) * 0.16;
-  return 1.52 - rockNarrow + summitFlare;
+  return clamp(1.52 - rockNarrow + summitFlare - caveNarrow, 1.05, 2.5);
 }
 
 function buildPolylineSamples() {
@@ -90,7 +122,11 @@ function buildPolylineSamples() {
 }
 
 export const UPHILL_PATH = buildPolylineSamples();
-export const UPHILL_WALKABLE_LENGTH = UPHILL_PATH.length - 1.5;
+export const UPHILL_CAVE_MOUTH_S = Math.max(108.0, UPHILL_PATH.length - 9.2);
+export const UPHILL_CAVE_RETREAT_S = UPHILL_CAVE_MOUTH_S - 4.4;
+export const UPHILL_CAVE_TRIGGER_S = UPHILL_CAVE_MOUTH_S + 4.4;
+export const UPHILL_CAVE_END_S = UPHILL_PATH.length - 0.6;
+export const UPHILL_WALKABLE_LENGTH = UPHILL_CAVE_TRIGGER_S + 1.4;
 
 export function sampleUphillAtS(s) {
   const pts = UPHILL_PATH.pts;
@@ -193,7 +229,7 @@ export function getUphillTerrainHeight(x, z) {
   const rock = getUphillRockiness(s);
   const trailY = getUphillTrailElevation(z);
 
-  // Subtle worn footpath channel along the rocky trail bed
+  // Subtle worn footpath channel along the rocky trail bed (flattens slightly inside the cave floor)
   const groove = (1.0 - smoothstep(d, 0.0, halfW * 0.92)) * -0.05;
 
   // Steep canyon/ridge slopes framing both sides of the mountain-climbing trail
@@ -203,5 +239,8 @@ export function getUphillTerrainHeight(x, z) {
     smoothstep(d, halfW + 0.25, halfW + 4.2) *
     (Math.sin(x * 0.26 + z * 0.19) * 0.65 + Math.cos(x * 0.52 - z * 0.34) * 0.35);
 
-  return trailY + groove + nearWall + highRidge + cragNoise;
+  // Behind the cave back wall (z < UPHILL_END_Z), mountain ridge rises steeply to seal the summit wall
+  const backWall = smoothstep(s, UPHILL_START_Z - UPHILL_END_Z + 0.5, UPHILL_START_Z - UPHILL_END_Z + 8.5) * 11.5;
+
+  return trailY + groove + nearWall + highRidge + cragNoise + backWall;
 }

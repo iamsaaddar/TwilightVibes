@@ -13,6 +13,16 @@ export class HUD {
     this.hudBottom = document.getElementById('hud-bottom');
     this.restoreHudBtn = document.getElementById('restore-hud-btn');
 
+    this.transformOverlay = document.getElementById('transformation-overlay');
+    this.transformBadge = document.getElementById('transform-badge');
+    this.transformTitle = document.getElementById('transform-title');
+    this.transformDesc = document.getElementById('transform-desc');
+    this.transformEnterBtn = document.getElementById('transform-enter-btn');
+    this.transformJunctionBtn = document.getElementById('transform-junction-btn');
+    this._onTransformConfirm = null;
+    this._onTransformJunction = null;
+    this._transformKeyHandler = null;
+
     window.toggleHUD = () => this.toggle();
   }
 
@@ -65,6 +75,68 @@ export class HUD {
     if (this.qualityLabel) {
       this.qualityLabel.textContent = highDetail ? 'High' : 'Perf';
     }
+  }
+
+  syncWalkButton(isWalking) {
+    const icon = document.getElementById('play-icon');
+    const text = document.getElementById('play-text');
+    if (icon) icon.textContent = isWalking ? '❚❚' : '▶';
+    if (text) text.textContent = isWalking ? 'Pause Walk' : 'Resume Walk';
+  }
+
+  showTransformationGate(portal, onConfirm, onJumpJunction) {
+    if (!this.transformOverlay) return;
+    if (this.transformBadge && portal && portal.badge) {
+      this.transformBadge.textContent = portal.badge;
+    }
+    if (this.transformTitle && portal && portal.title) {
+      this.transformTitle.textContent = portal.title;
+    }
+    if (this.transformDesc && portal && portal.description) {
+      this.transformDesc.textContent = portal.description;
+    }
+    if (this.transformEnterBtn && portal && portal.primaryLabel) {
+      this.transformEnterBtn.textContent = portal.primaryLabel;
+    }
+
+    this._onTransformConfirm = onConfirm || null;
+    this._onTransformJunction = onJumpJunction || null;
+
+    this.transformOverlay.classList.remove('hidden');
+    this.transformOverlay.style.pointerEvents = 'auto';
+    requestAnimationFrame(() => {
+      if (this.transformOverlay) {
+        this.transformOverlay.style.opacity = '1';
+      }
+    });
+
+    if (this._transformKeyHandler) {
+      window.removeEventListener('keydown', this._transformKeyHandler);
+    }
+    this._transformKeyHandler = (e) => {
+      if (e.code === 'Enter' && !e.repeat) {
+        e.preventDefault();
+        if (this._onTransformConfirm) this._onTransformConfirm();
+      }
+    };
+    window.addEventListener('keydown', this._transformKeyHandler);
+  }
+
+  hideTransformationGate() {
+    if (this._transformKeyHandler) {
+      window.removeEventListener('keydown', this._transformKeyHandler);
+      this._transformKeyHandler = null;
+    }
+    this._onTransformConfirm = null;
+    this._onTransformJunction = null;
+    if (!this.transformOverlay) return;
+    this.transformOverlay.style.pointerEvents = 'none';
+    this.transformOverlay.style.opacity = '0';
+    setTimeout(() => {
+      if (this.transformOverlay && this.transformOverlay.style.opacity === '0') {
+        this.transformOverlay.classList.add('hidden');
+      }
+    }, 350);
   }
 
   toggle() {
@@ -179,6 +251,16 @@ export class HUD {
     const skipBtn = document.getElementById('skip-junction-btn');
     if (skipBtn) {
       skipBtn.addEventListener('click', () => sim.skipToJunction());
+    }
+    if (this.transformEnterBtn) {
+      this.transformEnterBtn.addEventListener('click', () => {
+        if (this._onTransformConfirm) this._onTransformConfirm();
+      });
+    }
+    if (this.transformJunctionBtn) {
+      this.transformJunctionBtn.addEventListener('click', () => {
+        if (this._onTransformJunction) this._onTransformJunction();
+      });
     }
     document.getElementById('quality-btn').addEventListener('click', () => sim.toggleQuality());
     document.getElementById('toggle-hud-btn').addEventListener('click', () => this.toggle());

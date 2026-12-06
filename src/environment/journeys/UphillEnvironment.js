@@ -11,6 +11,10 @@ import {
   getUphillTrailHalfWidth,
   projectToUphillPath,
   sampleUphillAtS,
+  UPHILL_CAVE_END_S,
+  UPHILL_CAVE_MOUTH_S,
+  UPHILL_CAVE_RETREAT_S,
+  UPHILL_CAVE_TRIGGER_S,
   UPHILL_END_Z,
   UPHILL_ENTRY_SPAWN_S,
   UPHILL_PATH,
@@ -161,11 +165,15 @@ export class UphillEnvironment {
     this.windUniforms = [];
     this.mistMat = null;
     this.mistPlanes = [];
+    this.caveMistMat = null;
+    this.caveMistPlanes = [];
+    this.caveLight = null;
     this.drizzlePoints = null;
     this._silhouetteMats = [];
     this._dummy = new THREE.Object3D();
     this._disposables = [];
     this._localTextures = [];
+    this._caveSpec = null;
   }
 
   init() {
@@ -177,6 +185,7 @@ export class UphillEnvironment {
 
     this.buildTerrain();
     this.buildTrailAndRocks();
+    this.buildSummitWallAndCave();
     this.buildForestBoundary();
     this.buildSideBackdropCurtains();
     this.buildAtmosphere();
@@ -232,6 +241,10 @@ export class UphillEnvironment {
     this.windUniforms = [];
     this.mistPlanes = [];
     this.mistMat = null;
+    this.caveMistPlanes = [];
+    this.caveMistMat = null;
+    this.caveLight = null;
+    this._caveSpec = null;
     this.drizzlePoints = null;
     this.root.visible = false;
     this.state = ENV_STATE.UNINITIALIZED;
@@ -245,15 +258,17 @@ export class UphillEnvironment {
     return getUphillTerrainHeight(x, z);
   }
 
-  getEntrySpawn() {
-    const sample = sampleUphillAtS(UPHILL_ENTRY_SPAWN_S);
-    const look = sampleUphillAtS(UPHILL_ENTRY_SPAWN_S + 8.0);
+  getEntrySpawn(entry = null) {
+    const startS = entry && typeof entry.s === 'number' ? entry.s : UPHILL_ENTRY_SPAWN_S;
+    const lookTargetS = entry && typeof entry.lookS === 'number' ? entry.lookS : startS + 6.5;
+    const sample = sampleUphillAtS(startS);
+    const look = sampleUphillAtS(Math.min(UPHILL_PATH.length, lookTargetS));
     const y = getUphillTerrainHeight(sample.x, sample.z) + SIMULATION_DEFAULTS.playerHeight;
     const dx = look.x - sample.x;
     const dz = look.z - sample.z;
     const horiz = Math.hypot(dx, dz) || 1;
     const yaw = Math.atan2(-dx, -dz);
-    const pitch = Math.min(0.24, Math.max(-0.02, Math.atan2(look.y - sample.y, horiz) * 0.65));
+    const pitch = Math.min(0.24, Math.max(-0.04, Math.atan2(look.y - sample.y, horiz) * 0.65));
     return {
       position: { x: sample.x, y, z: sample.z },
       yaw,
@@ -269,6 +284,18 @@ export class UphillEnvironment {
         targetId: 'forest',
         entryPoint: 'return',
         entry: { branchId: 'left', s: 7.8 }
+      };
+    }
+    if (proj.s >= UPHILL_CAVE_TRIGGER_S && proj.dist <= 2.0) {
+      return {
+        type: 'transformation-gate',
+        sourceId: this.id,
+        targetId: null,
+        badge: 'SUMMIT CAVERN · TRANSFORMATION POINT',
+        title: 'Beyond the Mountain Cave',
+        description: 'You have crossed through the vegetation wall and entered the mountain cave threshold. The separate destination realm will load exclusively into memory from this gate.',
+        primaryLabel: 'Step Back Out to Summit Ridge',
+        retreatEntry: { s: UPHILL_CAVE_RETREAT_S, lookS: UPHILL_CAVE_MOUTH_S + 1.5 }
       };
     }
     return null;
@@ -633,7 +660,7 @@ export class UphillEnvironment {
     const slabItems = [];
     const boulderItems = [];
 
-    for (let s = 15.5; s <= UPHILL_PATH.length - 1.0; s += 0.75) {
+    for (let s = 15.5; s <= UPHILL_CAVE_END_S - 0.5; s += 0.75) {
       const sample = sampleUphillAtS(s);
       const ahead = sampleUphillAtS(Math.min(UPHILL_PATH.length, s + 1.2));
       const slopePitch = Math.atan2(ahead.y - sample.y, Math.max(0.2, Math.hypot(ahead.x - sample.x, ahead.z - sample.z)));
@@ -641,9 +668,10 @@ export class UphillEnvironment {
       const rockiness = sample.rockiness;
       const nx = -sample.tz;
       const nz = sample.tx;
+      const insideCave = s >= UPHILL_CAVE_MOUTH_S - 0.5;
 
-      // Natural rock steps & flat climbing flagstones embedded into the steep trail
-      if (rand() < 0.42 + rockiness * 0.56) {
+      // Natural rock steps & flat climbing flagstones embedded into the steep trail and cave floor
+      if (!insideCave && rand() < 0.42 + rockiness * 0.56) {
         const count = rand() < 0.55 * rockiness ? 2 : 1;
         for (let k = 0; k < count; k++) {
           const lat = (rand() - 0.5) * sample.halfW * 1.2;
@@ -664,44 +692,26 @@ export class UphillEnvironment {
       }
 
       // Flanking cliff boulders & rocky trail shoulders framing both sides of the mountain climb
-      for (const side of [-1, 1]) {
-        if (rand() < 0.36 + rockiness * 0.62) {
-          const edgeOffset = sample.halfW + 0.38 + rand() * (1.5 + rockiness * 3.8);
-          const bx = sample.x + nx * side * edgeOffset;
-          const bz = sample.z + nz * side * edgeOffset;
-          const sc = 0.65 + rockiness * 1.15 + rand() * 0.85;
-          boulderItems.push({
-            x: bx,
-            z: bz,
-            sx: sc * (0.9 + rand() * 0.5),
-            sy: sc * (0.68 + rand() * 0.55),
-            sz: sc * (0.9 + rand() * 0.5),
-            rotX: (rand() - 0.5) * 0.35,
-            rotY: rand() * Math.PI * 2,
-            rotZ: (rand() - 0.5) * 0.35
-          });
+      if (!insideCave) {
+        for (const side of [-1, 1]) {
+          if (rand() < 0.36 + rockiness * 0.62) {
+            const edgeOffset = sample.halfW + 0.45 + rand() * (1.5 + rockiness * 3.8);
+            const bx = sample.x + nx * side * edgeOffset;
+            const bz = sample.z + nz * side * edgeOffset;
+            const sc = 0.65 + rockiness * 1.15 + rand() * 0.85;
+            boulderItems.push({
+              x: bx,
+              z: bz,
+              sx: sc * (0.9 + rand() * 0.5),
+              sy: sc * (0.68 + rand() * 0.55),
+              sz: sc * (0.9 + rand() * 0.5),
+              rotX: (rand() - 0.5) * 0.35,
+              rotY: rand() * Math.PI * 2,
+              rotZ: (rand() - 0.5) * 0.35
+            });
+          }
         }
       }
-    }
-
-    // Summit overlook rock crags
-    const summit = sampleUphillAtS(UPHILL_PATH.length - 1.5);
-    for (let a = 0; a < 12; a++) {
-      const ang = Math.PI + (a / 11) * Math.PI;
-      const rad = summit.halfW + 0.7 + rand() * 1.8;
-      const bx = summit.x + Math.cos(ang) * rad;
-      const bz = summit.z + Math.sin(ang) * rad;
-      const sc = 0.9 + rand() * 1.1;
-      boulderItems.push({
-        x: bx,
-        z: bz,
-        sx: sc * 1.15,
-        sy: sc * 0.78,
-        sz: sc,
-        rotX: (rand() - 0.5) * 0.25,
-        rotY: rand() * Math.PI * 2,
-        rotZ: (rand() - 0.5) * 0.25
-      });
     }
 
     const rockGeo = createBoulderGeometry();
@@ -790,6 +800,377 @@ export class UphillEnvironment {
     };
   }
 
+  buildSummitWallAndCave() {
+    const g = this.textures;
+    const rand = createSeededRandom(64219);
+    const mouth = sampleUphillAtS(UPHILL_CAVE_MOUTH_S);
+    const floorY = getUphillTerrainHeight(mouth.x, mouth.z);
+    const caveYaw = Math.atan2(-mouth.tx, -mouth.tz);
+
+    const caveLength = 8.4;
+    this._caveSpec = {
+      x: mouth.x,
+      y: floorY,
+      z: mouth.z,
+      tx: mouth.tx,
+      tz: mouth.tz,
+      yaw: caveYaw,
+      length: caveLength
+    };
+
+    const caveGroup = new THREE.Group();
+    caveGroup.name = 'SummitCaveStructure';
+    caveGroup.position.set(mouth.x, floorY, mouth.z);
+    caveGroup.rotation.y = caveYaw;
+    this.root.add(caveGroup);
+
+    const zFront = 0.55;
+    const zBack = -caveLength;
+    const zSegs = 22;
+    const tSegs = 20;
+
+    // 1. Inner stone cavern tunnel vault (normals face INWARD toward tunnel centerline)
+    const innerPos = [];
+    const innerUvs = [];
+    const innerCols = [];
+    const innerIdx = [];
+
+    for (let iz = 0; iz <= zSegs; iz++) {
+      const tz = iz / zSegs;
+      const lz = zFront + (zBack - zFront) * tz;
+      const taper = 1.0 - tz * 0.14;
+      const halfSpan = 1.62 * taper;
+      const archH = 2.96 * taper;
+
+      for (let it = 0; it <= tSegs; it++) {
+        const tt = it / tSegs;
+        const theta = tt * Math.PI;
+        const crag =
+          Math.sin(lz * 1.4 + theta * 3.0) * 0.11
+          + Math.cos(lz * 2.7 - theta * 5.0) * 0.055;
+        const rMod = 1.0 + crag * Math.sin(theta * 0.9 + 0.15);
+
+        const lx = Math.cos(theta) * halfSpan * rMod;
+        const ly = Math.sin(theta) * archH * rMod - 0.18;
+
+        innerPos.push(lx, ly, lz);
+        innerUvs.push(tt * 2.2, tz * 2.8);
+
+        // Darken progressively deeper into the tunnel for realistic cave shadow depth
+        const depthDark = THREE.MathUtils.lerp(0.68, 0.22, smoothstep(tz, 0.05, 0.85));
+        const rimShade = 0.82 + 0.18 * Math.sin(theta);
+        innerCols.push(depthDark * rimShade * 0.9, depthDark * rimShade * 0.96, depthDark * rimShade);
+
+        if (iz > 0 && it > 0) {
+          const row = tSegs + 1;
+          const a = (iz - 1) * row + (it - 1);
+          const b = iz * row + (it - 1);
+          const c = (iz - 1) * row + it;
+          const d = iz * row + it;
+          // Inward-facing winding: (c - a) x (b - a) points into the cave interior
+          innerIdx.push(a, c, b, c, d, b);
+        }
+      }
+    }
+
+    const caveInnerGeo = new THREE.BufferGeometry();
+    caveInnerGeo.setAttribute('position', new THREE.Float32BufferAttribute(innerPos, 3));
+    caveInnerGeo.setAttribute('uv', new THREE.Float32BufferAttribute(innerUvs, 2));
+    caveInnerGeo.setAttribute('color', new THREE.Float32BufferAttribute(innerCols, 3));
+    caveInnerGeo.setIndex(innerIdx);
+    caveInnerGeo.computeVertexNormals();
+    caveInnerGeo.computeBoundingSphere();
+
+    const caveInnerMat = new THREE.MeshStandardMaterial({
+      map: g['rock-map'],
+      normalMap: g['rock-nor'],
+      normalScale: new THREE.Vector2(1.35, 1.35),
+      roughnessMap: g['rock-rough'],
+      roughness: 0.78,
+      metalness: 0.06,
+      vertexColors: true,
+      color: 0x9aa4aa
+    });
+    const caveInnerMesh = new THREE.Mesh(caveInnerGeo, caveInnerMat);
+    caveInnerMesh.receiveShadow = true;
+    caveInnerMesh.castShadow = true;
+    caveGroup.add(caveInnerMesh);
+
+    // 2. Outer rocky mountain cliff mound housing the cave (normals face OUTWARD)
+    const outerPos = [];
+    const outerUvs = [];
+    const outerCols = [];
+    const outerIdx = [];
+
+    for (let iz = 0; iz <= zSegs; iz++) {
+      const tz = iz / zSegs;
+      const lz = (zFront + 0.1) + (zBack - 0.6 - (zFront + 0.1)) * tz;
+      const halfSpan = THREE.MathUtils.lerp(3.2, 4.9, smoothstep(tz, 0.0, 0.75));
+      const archH = THREE.MathUtils.lerp(4.0, 5.8, smoothstep(tz, 0.0, 0.75));
+
+      for (let it = 0; it <= tSegs; it++) {
+        const tt = it / tSegs;
+        const theta = tt * Math.PI;
+        const crag =
+          Math.sin(lz * 0.85 + theta * 4.0) * 0.16
+          + Math.cos(lz * 1.9 - theta * 6.0) * 0.08;
+        const lx = Math.cos(theta) * halfSpan * (1.0 + crag * 0.65);
+        const ly = Math.sin(theta) * archH * (1.0 + crag * 0.55) - 0.65;
+
+        outerPos.push(lx, ly, lz);
+        outerUvs.push(tt * 3.0, tz * 3.0);
+
+        const mossFactor = smoothstep(Math.sin(theta), 0.35, 0.95) * 0.38;
+        const r = THREE.MathUtils.lerp(0.56, 0.36, mossFactor);
+        const gg = THREE.MathUtils.lerp(0.58, 0.50, mossFactor);
+        const b = THREE.MathUtils.lerp(0.60, 0.39, mossFactor);
+        outerCols.push(r, gg, b);
+
+        if (iz > 0 && it > 0) {
+          const row = tSegs + 1;
+          const a = (iz - 1) * row + (it - 1);
+          const b = iz * row + (it - 1);
+          const c = (iz - 1) * row + it;
+          const d = iz * row + it;
+          // Outward-facing winding: (b - a) x (c - a) points outward
+          outerIdx.push(a, b, c, b, d, c);
+        }
+      }
+    }
+
+    const caveOuterGeo = new THREE.BufferGeometry();
+    caveOuterGeo.setAttribute('position', new THREE.Float32BufferAttribute(outerPos, 3));
+    caveOuterGeo.setAttribute('uv', new THREE.Float32BufferAttribute(outerUvs, 2));
+    caveOuterGeo.setAttribute('color', new THREE.Float32BufferAttribute(outerCols, 3));
+    caveOuterGeo.setIndex(outerIdx);
+    caveOuterGeo.computeVertexNormals();
+    caveOuterGeo.computeBoundingSphere();
+
+    const caveOuterMat = new THREE.MeshStandardMaterial({
+      map: g['rock-map'],
+      normalMap: g['rock-nor'],
+      normalScale: new THREE.Vector2(1.25, 1.25),
+      roughnessMap: g['rock-rough'],
+      roughness: 0.92,
+      metalness: 0.04,
+      vertexColors: true,
+      color: 0xffffff
+    });
+    const caveOuterMesh = new THREE.Mesh(caveOuterGeo, caveOuterMat);
+    caveOuterMesh.castShadow = true;
+    caveOuterMesh.receiveShadow = true;
+    caveGroup.add(caveOuterMesh);
+
+    // 3. Front stone portal lip connecting inner arch to outer cliff shell (faces +Z toward player)
+    const lipPos = [];
+    const lipUvs = [];
+    const lipIdx = [];
+    for (let it = 0; it <= tSegs; it++) {
+      const tt = it / tSegs;
+      const theta = tt * Math.PI;
+      const cragIn = Math.sin(zFront * 1.4 + theta * 3.0) * 0.11 + Math.cos(zFront * 2.7 - theta * 5.0) * 0.055;
+      const rModIn = 1.0 + cragIn * Math.sin(theta * 0.9 + 0.15);
+      const inX = Math.cos(theta) * 1.62 * rModIn;
+      const inY = Math.sin(theta) * 2.96 * rModIn - 0.18;
+
+      const cragOut = Math.sin((zFront + 0.1) * 0.85 + theta * 4.0) * 0.16 + Math.cos((zFront + 0.1) * 1.9 - theta * 6.0) * 0.08;
+      const outX = Math.cos(theta) * 3.2 * (1.0 + cragOut * 0.65);
+      const outY = Math.sin(theta) * 4.0 * (1.0 + cragOut * 0.55) - 0.65;
+
+      lipPos.push(inX, inY, zFront, outX, outY, zFront + 0.1);
+      lipUvs.push(tt * 2.5, 0, tt * 2.5, 1);
+
+      if (it > 0) {
+        const prev = (it - 1) * 2;
+        const curr = it * 2;
+        lipIdx.push(prev, prev + 1, curr, prev + 1, curr + 1, curr);
+      }
+    }
+
+    const lipGeo = new THREE.BufferGeometry();
+    lipGeo.setAttribute('position', new THREE.Float32BufferAttribute(lipPos, 3));
+    lipGeo.setAttribute('uv', new THREE.Float32BufferAttribute(lipUvs, 2));
+    lipGeo.setIndex(lipIdx);
+    lipGeo.computeVertexNormals();
+    lipGeo.computeBoundingSphere();
+
+    const lipMesh = new THREE.Mesh(lipGeo, caveOuterMat);
+    lipMesh.castShadow = true;
+    lipMesh.receiveShadow = true;
+    caveGroup.add(lipMesh);
+
+    // 4. Deep back cavern rock closure wall at zBack so zero outside sky peeks through
+    const backWallGeo = new THREE.CircleGeometry(3.4, 18);
+    backWallGeo.computeBoundingSphere();
+    const backWallMat = new THREE.MeshStandardMaterial({
+      map: g['rock-map'],
+      normalMap: g['rock-nor'],
+      roughness: 0.95,
+      color: 0x10161a
+    });
+    const backWallMesh = new THREE.Mesh(backWallGeo, backWallMat);
+    backWallMesh.position.set(0, 1.3, zBack + 0.15);
+    caveGroup.add(backWallMesh);
+
+    // 5. Layered jagged arch framing stones & buttress rocks flanking the cave mouth
+    const archRockGeo = createBoulderGeometry();
+    const archRocks = [];
+    for (let i = 0; i <= 14; i++) {
+      const tt = i / 14;
+      const theta = tt * Math.PI;
+      const ringR = 1.95 + (i % 2) * 0.32;
+      const rx = Math.cos(theta) * ringR * 1.08;
+      const ry = Math.sin(theta) * 3.12 - 0.1;
+      const rz = zFront + 0.12 - (i % 3) * 0.24;
+      const sc = i === 0 || i === 14 ? 1.45 : 0.88 + rand() * 0.42;
+      archRocks.push({
+        x: rx,
+        y: ry,
+        z: rz,
+        sx: sc * 1.15,
+        sy: sc * 0.85,
+        sz: sc * 0.95,
+        rotX: (rand() - 0.5) * 0.4,
+        rotY: rand() * Math.PI * 2,
+        rotZ: theta - Math.PI * 0.5 + (rand() - 0.5) * 0.35
+      });
+    }
+    // Side rock buttress cheeks pinning the cave mouth into the canyon walls
+    for (const side of [-1, 1]) {
+      for (let k = 0; k < 4; k++) {
+        archRocks.push({
+          x: side * (2.6 + k * 0.85),
+          y: 0.35 + k * 0.55,
+          z: zFront + 0.45 - k * 0.7,
+          sx: 1.45 + rand() * 0.55,
+          sy: 1.15 + rand() * 0.55,
+          sz: 1.35 + rand() * 0.45,
+          rotX: (rand() - 0.5) * 0.3,
+          rotY: rand() * Math.PI * 2,
+          rotZ: (rand() - 0.5) * 0.3
+        });
+      }
+    }
+
+    const archRockInst = new THREE.InstancedMesh(archRockGeo, caveOuterMat, archRocks.length);
+    archRockInst.castShadow = true;
+    archRockInst.receiveShadow = true;
+    const d = this._dummy;
+    const col = new THREE.Color();
+    archRocks.forEach((it, idx) => {
+      d.position.set(it.x, it.y, it.z);
+      d.rotation.set(it.rotX, it.rotY, it.rotZ);
+      d.scale.set(it.sx, it.sy, it.sz);
+      d.updateMatrix();
+      archRockInst.setMatrixAt(idx, d.matrix);
+      col.setHSL(0.32 + (idx % 3) * 0.08, 0.09, 0.58 + (idx % 4) * 0.06);
+      archRockInst.setColorAt(idx, col);
+    });
+    archRockInst.instanceMatrix.needsUpdate = true;
+    archRockInst.instanceColor.needsUpdate = true;
+    archRockInst.frustumCulled = false;
+    caveGroup.add(archRockInst);
+
+    // 6. Gnarled tree roots gripping over the cave brow
+    const rootMat = new THREE.MeshStandardMaterial({
+      map: g['bark-map'],
+      normalMap: g['bark-nor'],
+      roughnessMap: g['bark-rough'],
+      roughness: 0.94,
+      metalness: 0.0,
+      color: 0x9aa39b
+    });
+    const rootCurves = [
+      [new THREE.Vector3(-0.9, 4.1, -0.4), new THREE.Vector3(-1.45, 3.2, 0.45), new THREE.Vector3(-1.95, 2.05, 0.65), new THREE.Vector3(-2.35, 0.65, 0.55)],
+      [new THREE.Vector3(0.85, 4.2, -0.5), new THREE.Vector3(1.5, 3.3, 0.42), new THREE.Vector3(2.05, 1.95, 0.62), new THREE.Vector3(2.45, 0.55, 0.52)],
+      [new THREE.Vector3(-0.2, 3.85, 0.1), new THREE.Vector3(-0.65, 3.15, 0.62), new THREE.Vector3(-1.25, 2.55, 0.68)],
+      [new THREE.Vector3(0.35, 3.9, 0.0), new THREE.Vector3(0.85, 3.22, 0.58), new THREE.Vector3(1.42, 2.6, 0.66)]
+    ];
+    rootCurves.forEach((pts, idx) => {
+      const curve = new THREE.CatmullRomCurve3(pts);
+      const rGeo = new THREE.TubeGeometry(curve, 14, idx < 2 ? 0.12 : 0.075, 6, false);
+      rGeo.computeBoundingSphere();
+      const rMesh = new THREE.Mesh(rGeo, rootMat);
+      rMesh.castShadow = true;
+      rMesh.receiveShadow = true;
+      caveGroup.add(rMesh);
+      this._disposables.push(rGeo);
+    });
+
+    // 7. Draped overhanging ferns & foliage crowning the cave entrance brow
+    const browFernGeo = createFernGeometry();
+    const browFernMat = new THREE.MeshStandardMaterial({
+      map: g['fern-map'],
+      alphaMap: g['fern-alpha'],
+      alphaTest: 0.38,
+      side: THREE.DoubleSide,
+      roughness: 0.78,
+      color: 0xc2d8c4
+    });
+    this.injectWind(browFernMat, 1.1, 0.1);
+    const browFernCount = 12;
+    const browFerns = new THREE.InstancedMesh(browFernGeo, browFernMat, browFernCount);
+    for (let i = 0; i < browFernCount; i++) {
+      const tt = i / (browFernCount - 1);
+      const theta = 0.28 * Math.PI + tt * 0.44 * Math.PI;
+      const fx = Math.cos(theta) * 2.25;
+      const fy = Math.sin(theta) * 3.32 - 0.15;
+      d.position.set(fx, fy, zFront + 0.15 + (i % 2) * 0.18);
+      d.rotation.set(0.45 + (i % 3) * 0.12, (tt - 0.5) * 1.1, (i % 2 === 0 ? 1 : -1) * 0.25);
+      d.scale.setScalar(0.75 + (i % 3) * 0.18);
+      d.updateMatrix();
+      browFerns.setMatrixAt(i, d.matrix);
+    }
+    browFerns.instanceMatrix.needsUpdate = true;
+    browFerns.frustumCulled = false;
+    caveGroup.add(browFerns);
+
+    // 8. Soft swirling threshold mist veil inside the cave tunnel + subtle cavern rim light
+    const mistCanvas = document.createElement('canvas');
+    mistCanvas.width = mistCanvas.height = 256;
+    const mctx = mistCanvas.getContext('2d');
+    const mg = mctx.createRadialGradient(128, 128, 10, 128, 128, 128);
+    mg.addColorStop(0, 'rgba(175, 212, 224, 0.36)');
+    mg.addColorStop(0.48, 'rgba(130, 178, 198, 0.18)');
+    mg.addColorStop(1, 'rgba(70, 110, 130, 0)');
+    mctx.fillStyle = mg;
+    mctx.fillRect(0, 0, 256, 256);
+    const caveMistTex = new THREE.CanvasTexture(mistCanvas);
+    this._localTextures.push(caveMistTex);
+
+    this.caveMistMat = new THREE.MeshBasicMaterial({
+      map: caveMistTex,
+      transparent: true,
+      opacity: 0.48,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    const caveMistGeo = new THREE.PlaneGeometry(3.8, 3.2);
+    this.caveMistPlanes = [];
+    const mistZOffsets = [-3.9, -5.3, -6.7];
+    mistZOffsets.forEach((mz, idx) => {
+      const mp = new THREE.Mesh(caveMistGeo, this.caveMistMat);
+      mp.position.set(0, 1.35, mz);
+      mp.userData = { baseX: 0, phase: idx * 1.7 };
+      caveGroup.add(mp);
+      this.caveMistPlanes.push(mp);
+    });
+
+    // Single lightweight rim light inside the cave mouth to catch wet rock relief
+    this.caveLight = new THREE.PointLight(0x88b4c8, 0.85, 11.5, 2.0);
+    this.caveLight.position.set(0, 2.15, -1.6);
+    caveGroup.add(this.caveLight);
+
+    this._disposables.push(
+      caveInnerGeo, caveInnerMat,
+      caveOuterGeo, caveOuterMat,
+      lipGeo, backWallGeo, backWallMat,
+      archRockGeo, rootMat,
+      browFernGeo, browFernMat,
+      this.caveMistMat, caveMistGeo
+    );
+  }
+
   buildForestBoundary() {
     const rand = createSeededRandom(31973);
     const g = this.textures;
@@ -814,38 +1195,50 @@ export class UphillEnvironment {
       return proj.dist - proj.halfW;
     };
 
+    const mouth = sampleUphillAtS(UPHILL_CAVE_MOUTH_S);
+    const insideCaveCorridor = (x, z, pad = 2.6) => {
+      const dx = x - mouth.x;
+      const dz = z - mouth.z;
+      const along = dx * mouth.tx + dz * mouth.tz;
+      const across = Math.abs(-dx * mouth.tz + dz * mouth.tx);
+      return along >= -1.0 && along <= 10.2 && across < pad;
+    };
+
     for (let z = UPHILL_START_Z + 7; z >= UPHILL_END_Z - 6; z -= 1.35) {
       const cx = getUphillCenterX(z);
       const halfW = getUphillTrailHalfWidth(z);
       const s = getUphillProgressS(z);
       const rockiness = getUphillRockiness(s);
+      const pastMouth = s >= UPHILL_CAVE_MOUTH_S - 0.5;
 
       for (const side of [-1, 1]) {
-        const fernX = cx + side * (halfW + 0.44 + rand() * 1.05);
-        const fernZ = z + (rand() - 0.5) * 0.8;
-        if (clearanceFromTrail(fernX, fernZ) >= 0.34 && rand() < (0.86 - rockiness * 0.26)) {
-          fernItems.push({
-            x: fernX,
-            z: fernZ,
-            scale: 0.65 + rand() * 0.72,
-            rotY: rand() * Math.PI * 2
-          });
+        if (!pastMouth) {
+          const fernX = cx + side * (halfW + 0.44 + rand() * 1.05);
+          const fernZ = z + (rand() - 0.5) * 0.8;
+          if (clearanceFromTrail(fernX, fernZ) >= 0.34 && rand() < (0.86 - rockiness * 0.26)) {
+            fernItems.push({
+              x: fernX,
+              z: fernZ,
+              scale: 0.65 + rand() * 0.72,
+              rotY: rand() * Math.PI * 2
+            });
+          }
+
+          const bushX = cx + side * (halfW + 0.95 + rand() * 2.2);
+          const bushZ = z + (rand() - 0.5) * 0.9;
+          if (clearanceFromTrail(bushX, bushZ) >= 0.72 && rand() < 0.72) {
+            bushItems.push({
+              x: bushX,
+              z: bushZ,
+              scale: 0.78 + rand() * 0.62,
+              rotY: rand() * Math.PI * 2
+            });
+          }
         }
 
-        const bushX = cx + side * (halfW + 0.95 + rand() * 2.2);
-        const bushZ = z + (rand() - 0.5) * 0.9;
-        if (clearanceFromTrail(bushX, bushZ) >= 0.72 && rand() < 0.72) {
-          bushItems.push({
-            x: bushX,
-            z: bushZ,
-            scale: 0.78 + rand() * 0.62,
-            rotY: rand() * Math.PI * 2
-          });
-        }
-
-        const sapX = cx + side * (halfW + 1.85 + rand() * 4.5);
+        const sapX = cx + side * (halfW + (pastMouth ? 2.1 : 1.85) + rand() * 4.5);
         const sapZ = z + (rand() - 0.5) * 1.1;
-        if (clearanceFromTrail(sapX, sapZ) >= 1.55 && !hasNearby(saplingItems, sapX, sapZ, 1.9 * 1.9) && rand() < 0.56) {
+        if (!insideCaveCorridor(sapX, sapZ, 2.5) && clearanceFromTrail(sapX, sapZ) >= 1.55 && !hasNearby(saplingItems, sapX, sapZ, 1.9 * 1.9) && rand() < 0.58) {
           saplingItems.push({
             x: sapX,
             z: sapZ,
@@ -858,7 +1251,7 @@ export class UphillEnvironment {
         for (const bandDist of depthBands) {
           const tx = cx + side * (halfW + bandDist);
           const tz = z + (rand() - 0.5) * 1.2;
-          if (clearanceFromTrail(tx, tz) >= 2.35 && !hasNearby(treeItems, tx, tz, 2.7 * 2.7) && rand() < 0.68) {
+          if (!insideCaveCorridor(tx, tz, 3.0) && clearanceFromTrail(tx, tz) >= 2.35 && !hasNearby(treeItems, tx, tz, 2.7 * 2.7) && rand() < 0.7) {
             treeItems.push({
               x: tx,
               z: tz,
@@ -868,7 +1261,7 @@ export class UphillEnvironment {
           }
         }
 
-        if (rand() < 0.09) {
+        if (!pastMouth && rand() < 0.09) {
           const lx = cx + side * (halfW + 2.6 + rand() * 5.0);
           const lz = z + (rand() - 0.5) * 0.8;
           if (clearanceFromTrail(lx, lz) >= 2.2) {
@@ -883,14 +1276,70 @@ export class UphillEnvironment {
       }
     }
 
-    const summit = sampleUphillAtS(UPHILL_PATH.length);
-    for (let a = 0; a < 9; a++) {
-      const ang = Math.PI * 1.08 + (a / 8) * Math.PI * 0.84;
-      const rad = summit.halfW + 3.6 + rand() * 3.5;
-      const tx = summit.x + Math.cos(ang) * rad;
-      const tz = summit.z + Math.sin(ang) * rad;
-      if (clearanceFromTrail(tx, tz) >= 2.4 && !hasNearby(treeItems, tx, tz, 2.6 * 2.6)) {
-        treeItems.push({ x: tx, z: tz, scale: 0.82 + rand() * 0.58, rotY: rand() * Math.PI * 2 });
+    // Dense wall of trees, saplings, bushes, and ferns framing the cave mouth and sealing the summit ridge behind it
+    const nxMouth = -mouth.tz;
+    const nzMouth = mouth.tx;
+    for (const side of [-1, 1]) {
+      // Dense bushes & ferns pressed closely against left/right stone cheeks of the cave entrance
+      for (let b = 0; b < 9; b++) {
+        const across = side * (2.25 + b * 0.72 + rand() * 0.45);
+        const along = -1.2 + rand() * 3.4;
+        const bx = mouth.x + nxMouth * across + mouth.tx * along;
+        const bz = mouth.z + nzMouth * across + mouth.tz * along;
+        if (!insideCaveCorridor(bx, bz, 2.05)) {
+          bushItems.push({ x: bx, z: bz, scale: 0.92 + rand() * 0.65, rotY: rand() * Math.PI * 2 });
+          if (b < 6) {
+            fernItems.push({ x: bx - mouth.tx * 0.55, z: bz - mouth.tz * 0.55, scale: 0.78 + rand() * 0.5, rotY: rand() * Math.PI * 2 });
+          }
+        }
+      }
+      // Flanking wall of saplings & mature firs sweeping out from the cave cheeks
+      for (let f = 0; f < 6; f++) {
+        const across = side * (3.15 + f * 1.15);
+        const along = 0.6 + rand() * 3.8;
+        const fx = mouth.x + nxMouth * across + mouth.tx * along;
+        const fz = mouth.z + nzMouth * across + mouth.tz * along;
+        if (!hasNearby(saplingItems, fx, fz, 1.5 * 1.5)) {
+          saplingItems.push({ x: fx, z: fz, scale: 0.75 + rand() * 0.55, rotY: rand() * Math.PI * 2 });
+        }
+      }
+    }
+
+    // Towering conifer wall arching behind and above the cave roof so the summit terminates in deep forest
+    for (let row = 0; row < 3; row++) {
+      const alongBack = 4.8 + row * 4.4;
+      const span = 18.0 + row * 4.0;
+      const step = 2.6;
+      for (let across = -span; across <= span; across += step) {
+        const tx = mouth.x + nxMouth * across + mouth.tx * (alongBack + (rand() - 0.5) * 1.6);
+        const tz = mouth.z + nzMouth * across + mouth.tz * (alongBack + (rand() - 0.5) * 1.6);
+        const onCaveRoof = row === 0 && Math.abs(across) < 3.6;
+        if (onCaveRoof) {
+          // Trees rooted naturally atop the curved outer rocky cave bluff
+          const archCurve = Math.sqrt(Math.max(0.12, 1.0 - Math.pow(across / 4.4, 2)));
+          const roofY = mouth.y + archCurve * 4.55 - 0.52;
+          treeItems.push({
+            x: tx,
+            yOverride: roofY,
+            z: tz,
+            scale: 0.72 + rand() * 0.48,
+            rotY: rand() * Math.PI * 2
+          });
+          bushItems.push({
+            x: tx - mouth.tx * 0.9,
+            yOverride: roofY - 0.2,
+            z: tz - mouth.tz * 0.9,
+            scale: 0.85 + rand() * 0.45,
+            rotY: rand() * Math.PI * 2
+          });
+        } else if (!hasNearby(treeItems, tx, tz, 2.35 * 2.35)) {
+          treeItems.push({
+            x: tx,
+            z: tz,
+            scale: 0.82 + rand() * 0.68,
+            rotY: rand() * Math.PI * 2
+          });
+        }
       }
     }
 
@@ -973,7 +1422,9 @@ export class UphillEnvironment {
       trunks.receiveShadow = true;
       crowns.castShadow = true;
       treeItems.forEach((it, i) => {
-        const y = getUphillTerrainHeight(it.x, it.z) - 0.25;
+        const y = typeof it.yOverride === 'number'
+          ? it.yOverride
+          : getUphillTerrainHeight(it.x, it.z) - 0.25;
         d.position.set(it.x, y, it.z);
         d.rotation.set(0, it.rotY, 0);
         d.scale.set(it.scale, it.scale * (0.92 + (i % 3) * 0.08), it.scale);
@@ -1021,7 +1472,9 @@ export class UphillEnvironment {
       bushes.receiveShadow = true;
       bushes.customDepthMaterial = bushDepthMat;
       bushItems.forEach((it, i) => {
-        const y = getUphillTerrainHeight(it.x, it.z) - 0.04;
+        const y = typeof it.yOverride === 'number'
+          ? it.yOverride
+          : getUphillTerrainHeight(it.x, it.z) - 0.04;
         d.position.set(it.x, y, it.z);
         d.rotation.set(0, it.rotY, 0);
         d.scale.setScalar(it.scale);
@@ -1259,6 +1712,40 @@ export class UphillEnvironment {
       this.root.add(curtainMesh);
       this._disposables.push(cGeo);
     }
+
+    // 3. Curved summit back-wall forest silhouette curtain closing the horizon behind the cave & tree wall
+    const backSegs = 28;
+    const backPos = [];
+    const backUvs = [];
+    const backIdx = [];
+    const backCx = getUphillCenterX(zEnd);
+    const backHalfW = getUphillTrailHalfWidth(zEnd) + 22.5;
+    for (let i = 0; i <= backSegs; i++) {
+      const t = i / backSegs;
+      const wx = backCx + (t - 0.5) * 2 * backHalfW;
+      const curveBulge = Math.sin(t * Math.PI) * 5.0;
+      const wz = zEnd - curveBulge;
+      const wy = getUphillTerrainHeight(wx, wz) - 2.0;
+
+      backPos.push(wx, wy, wz);
+      backPos.push(wx, wy + curtainHeight + 4, wz);
+      const u = t * 4.5;
+      backUvs.push(u, 0, u, 1);
+
+      if (i > 0) {
+        const a = (i - 1) * 2;
+        backIdx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+      }
+    }
+    const backGeo = new THREE.BufferGeometry();
+    backGeo.setAttribute('position', new THREE.Float32BufferAttribute(backPos, 3));
+    backGeo.setAttribute('uv', new THREE.Float32BufferAttribute(backUvs, 2));
+    backGeo.setIndex(backIdx);
+    backGeo.computeBoundingSphere();
+    const backCurtainMesh = new THREE.Mesh(backGeo, curtainMat);
+    backCurtainMesh.frustumCulled = false;
+    this.root.add(backCurtainMesh);
+    this._disposables.push(backGeo);
   }
 
   buildAtmosphere() {
@@ -1353,6 +1840,12 @@ export class UphillEnvironment {
       if (cameraPos) m.lookAt(cameraPos);
     }
 
+    for (let i = 0; i < this.caveMistPlanes.length; i++) {
+      const m = this.caveMistPlanes[i];
+      m.position.x = m.userData.baseX + Math.sin(elapsed * 0.55 + m.userData.phase) * 0.35;
+      m.rotation.z = Math.sin(elapsed * 0.3 + m.userData.phase) * 0.14;
+    }
+
     if (this.drizzlePoints) {
       const pa = this.drizzlePoints.geometry.attributes.position;
       const pyBase = (playerPos.y || 0) - SIMULATION_DEFAULTS.playerHeight;
@@ -1369,6 +1862,14 @@ export class UphillEnvironment {
   setMood(mood) {
     if (this.mistMat) {
       this.mistMat.opacity = mood.mistOpacity;
+    }
+    if (this.caveMistMat) {
+      this.caveMistMat.opacity = Math.min(0.62, Math.max(0.32, mood.mistOpacity * 0.72));
+    }
+    if (this.caveLight && mood && mood.dirColor !== undefined) {
+      const c = new THREE.Color(mood.dirColor);
+      c.lerp(new THREE.Color(0x9ed4e6), 0.55);
+      this.caveLight.color.copy(c);
     }
     if (this._silhouetteMats.length > 0 && mood && mood.fog !== undefined) {
       const c = new THREE.Color(0xffffff);

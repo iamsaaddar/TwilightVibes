@@ -42,12 +42,12 @@ export class UphillNavigation {
     // Keep true 3D hiking speed comfortable on steep ~30-deg pitches
     const adjustedStep = Math.max(0, stepDist) / Math.hypot(1, slope * 0.7);
 
-    const stopS = UPHILL_WALKABLE_LENGTH - 0.5;
+    const stopS = UPHILL_WALKABLE_LENGTH - 0.1;
     const nextS = Math.min(stopS, this.autoWalkS + adjustedStep);
     this.autoWalkS = nextS;
 
     const target = sampleUphillAtS(nextS);
-    const look = sampleUphillAtS(Math.min(UPHILL_WALKABLE_LENGTH, nextS + 6.5));
+    const look = sampleUphillAtS(Math.min(UPHILL_WALKABLE_LENGTH + 1.5, nextS + 5.5));
 
     const blend = Math.min(1, dt * 4.5 + 0.2);
     const nextX = pos.x + (target.x - pos.x) * blend;
@@ -60,10 +60,10 @@ export class UphillNavigation {
       ? Math.atan2(-ldx, -ldz)
       : Math.atan2(-target.tx, -target.tz);
 
-    // Look clearly upward along the steep mountain climbing face
+    // Look clearly upward on steep pitches, then level straight into the summit cave mouth
     const dy = look.y - target.y;
     const targetPitch = horiz > 0.2
-      ? Math.min(0.36, Math.max(-0.04, Math.atan2(dy, horiz) * 0.72))
+      ? Math.min(0.36, Math.max(-0.02, Math.atan2(dy, horiz) * 0.72))
       : 0.0;
 
     const distToTarget = Math.hypot(target.x - nextX, target.z - nextZ);
@@ -83,7 +83,7 @@ export class UphillNavigation {
 
   constrainPosition(nextPos) {
     const proj = projectToUphillPath(nextPos.x, nextPos.z, UPHILL_WALKABLE_LENGTH);
-    const allowedR = Math.max(0.92, proj.halfW * 0.84);
+    const allowedR = Math.max(0.84, proj.halfW * 0.82);
     if (proj.dist <= allowedR) {
       return nextPos;
     }
