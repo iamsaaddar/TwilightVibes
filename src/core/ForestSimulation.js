@@ -2,11 +2,11 @@ import { MOOD_PRESETS } from '../config/moods.js';
 import { SIMULATION_DEFAULTS } from '../config/settings.js';
 import { ForestAudioEngine } from '../audio/ForestAudioEngine.js';
 import { InputController } from '../controls/InputController.js';
-import { EnvironmentBuilder } from '../environment/EnvironmentBuilder.js';
 import { JUNCTION_X, JUNCTION_Z, PLAZA_CENTER_Z } from '../environment/forest/ForestRoutes.js';
 import { getTrailCenterX } from '../environment/Trails.js';
 import { Lighting } from '../rendering/Lighting.js';
 import { PostProcessing } from '../rendering/PostProcessing.js';
+import { EnvironmentManager } from '../world/EnvironmentManager.js';
 import { JourneyProgress } from '../world/JourneyProgress.js';
 import { PlayerController } from './PlayerController.js';
 import { SceneManager } from './SceneManager.js';
@@ -28,7 +28,7 @@ export class ForestSimulation {
     this.journey = new JourneyProgress();
     this.journey.reset(this.player.playerPos);
 
-    this.environment = null;
+    this.envManager = null;
     this.postProcessing = null;
     this.webglSupported = this.sceneManager.webglSupported;
 
@@ -46,17 +46,22 @@ export class ForestSimulation {
       return;
     }
 
-    this.sceneManager.loadAssets(this.hud).then((ok) => {
+    this.sceneManager.loadAssets(this.hud).then(async (ok) => {
       if (!ok || !this.sceneManager.renderer) return;
 
-      this.environment = new EnvironmentBuilder(
-        this.sceneManager.scene,
-        this.sceneManager.renderer,
-        this.sceneManager.textures,
-        this.currentMood
-      );
-      this.environment.build();
-      this.player.setJunctionNavigation(this.environment.junctionNav);
+      this.envManager = new EnvironmentManager({
+        scene: this.sceneManager.scene,
+        renderer: this.sceneManager.renderer,
+        textures: this.sceneManager.textures,
+        camera: this.sceneManager.camera,
+        player: this.player,
+        input: this.input,
+        lighting: this.lighting,
+        hud: this.hud,
+        getMoodKey: () => this.currentMood
+      });
+
+      await this.envManager.initializeDefault('forest', this.highDetail);
 
       this.postProcessing = new PostProcessing(
         this.sceneManager.scene,
@@ -73,7 +78,6 @@ export class ForestSimulation {
       this.sceneManager.bindResize(() => this.postProcessing.resize());
 
       this.ready = true;
-      this.environment.updateInstances(this.player.playerPos, this.highDetail, this.sceneManager.camera);
       window.skipToJunction = () => this.skipToJunction();
       window.dispatchEvent(new Event('forest-ready'));
     }).catch((err) => {
@@ -82,6 +86,10 @@ export class ForestSimulation {
         this.hud.setErrorState(`Asset error: ${msg}`);
       }
     });
+  }
+
+  get environment() {
+    return this.envManager ? this.envManager.activeEnv : null;
   }
 
   get camera() {
@@ -130,7 +138,7 @@ export class ForestSimulation {
     const m = MOOD_PRESETS[key];
     this.sceneManager.applyMood(m);
     this.lighting.applyMood(m);
-    if (this.environment) this.environment.setMood(m);
+    if (this.envManager) this.envManager.setMood(m);
     if (this.hud) this.hud.setStatusSubtitle(m.label);
     else {
       const el = document.getElementById('status-subtitle');
@@ -151,11 +159,24 @@ export class ForestSimulation {
   }
 
   skipToJunction() {
-    if (!this.ready || !this.environment || !this.postProcessing) return false;
+    if (!this.ready || !this.envManager || !this.postProcessing) return false;
+
+    if (!this.environment || this.environment.id !== 'forest') {
+      const ok = this.envManager.activateCachedImmediate('forest', null, this.highDetail);
+      if (!ok) {
+        this.envManager.initializeDefault('forest', this.highDetail).then(() => {
+          this.skipToJunction();
+        });
+        return true;
+      }
+    }
+
+    const forest = this.environment;
+    if (!forest) return false;
 
     const z = JUNCTION_Z + 9.5;
     const x = getTrailCenterX(z);
-    const y = this.environment.getTerrainHeight(x, z) + SIMULATION_DEFAULTS.playerHeight;
+    const y = forest.getTerrainHeight(x, z) + SIMULATION_DEFAULTS.playerHeight;
 
     this.player.playerPos.set(x, y, z);
     const yaw = Math.atan2(-(JUNCTION_X - x), -(PLAZA_CENTER_Z - z));
@@ -165,8 +186,8 @@ export class ForestSimulation {
     this.player.lookPitch = -0.04;
     this.input.keys = {};
 
-    if (this.environment.junctionNav) {
-      this.environment.junctionNav.reset();
+    if (forest.junctionNav) {
+      forest.junctionNav.reset();
     }
 
     this.journey.distance = Math.max(0, -z);
@@ -174,11 +195,11 @@ export class ForestSimulation {
     this.journey.progress = Math.min(1, this.journey.distance / this.journey.targetDistance);
     this.journey.completed = this.journey.distance >= this.journey.targetDistance;
 
-    this.environment.terrain.lastSnappedZ = null;
-    this.environment.trails.lastTrailBuildZ = null;
+    if (forest.terrain) forest.terrain.lastSnappedZ = null;
+    if (forest.trails) forest.trails.lastTrailBuildZ = null;
 
     this.lighting.updatePosition(this.player.playerPos);
-    this.environment.update(
+    forest.update(
       this.player.playerPos,
       this.sceneManager.camera,
       0.016,
@@ -190,13 +211,14 @@ export class ForestSimulation {
   }
 
   update(dt, elapsed) {
-    if (!this.ready || !this.environment || !this.postProcessing) return;
+    if (!this.ready || !this.envManager || !this.postProcessing) return;
 
-    this.environment.updateWind(elapsed);
     this.player.update(dt, elapsed);
-    this.journey.update(this.player.playerPos);
+    if (this.environment && this.environment.id === 'forest') {
+      this.journey.update(this.player.playerPos);
+    }
     this.lighting.updatePosition(this.player.playerPos);
-    this.environment.update(
+    this.envManager.update(
       this.player.playerPos,
       this.sceneManager.camera,
       dt,

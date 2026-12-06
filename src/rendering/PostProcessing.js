@@ -96,7 +96,7 @@ export class PostProcessing {
     // God-ray sun position + smooth off-screen guard
     if (this.godRaysPass) {
       const sunWorld = this._sunWorld.set(
-        playerPos.x + 10, 26, playerPos.z - 14
+        playerPos.x + 10, (playerPos.y || 0) + 26, playerPos.z - 14
       );
       sunWorld.project(this.camera);
       const visibility = THREE.MathUtils.smoothstep(-sunWorld.z, -1.1, -0.8);

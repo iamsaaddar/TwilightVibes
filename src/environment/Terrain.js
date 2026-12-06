@@ -39,12 +39,7 @@ export class Terrain {
     const segsX = 80;
     const segsZ = 104;
 
-    const repeatX = width * 0.1;
-    const repeatY = length * 0.1;
-    g['ground-map'].repeat.set(repeatX, repeatY);
-    g['ground-nor'].repeat.set(repeatX, repeatY);
-    g['ground-rough'].repeat.set(repeatX, repeatY);
-    g['ground-height'].repeat.set(repeatX, repeatY);
+    this.syncTextureRepeats();
 
     this.groundMat = new THREE.MeshStandardMaterial({
       map: g['ground-map'],
@@ -116,5 +111,30 @@ export class Terrain {
     pos.needsUpdate = true;
     col.needsUpdate = true;
     this.groundMesh.geometry.computeVertexNormals();
+  }
+
+  syncTextureRepeats() {
+    const g = this.textures;
+    const repeatX = 70 * 0.1;
+    const repeatY = 104 * 0.1;
+    ['ground-map', 'ground-nor', 'ground-rough', 'ground-height'].forEach((k) => {
+      const t = g[k];
+      if (t) {
+        t.repeat.set(repeatX, repeatY);
+      }
+    });
+  }
+
+  dispose() {
+    if (this.groundMesh) {
+      this.scene.remove(this.groundMesh);
+      if (this.groundMesh.geometry) this.groundMesh.geometry.dispose();
+      this.groundMesh = null;
+    }
+    if (this.groundMat) {
+      this.groundMat.dispose();
+      this.groundMat = null;
+    }
+    this.lastSnappedZ = null;
   }
 }

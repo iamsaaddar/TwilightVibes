@@ -84,6 +84,7 @@ export class Vegetation {
     this.fernItems = [];
     this.grassItems = [];
     this.rockItems = [];
+    this._grassTex = null;
     this._dummy = new THREE.Object3D();
   }
 
@@ -163,6 +164,7 @@ export class Vegetation {
     });
 
     const grassTex = this.createGrassTexture();
+    this._grassTex = grassTex;
     const grassMat = new THREE.MeshStandardMaterial({
       map: grassTex.map,
       alphaMap: grassTex.alpha,
@@ -585,5 +587,39 @@ export class Vegetation {
     this.fernInstanced.instanceMatrix.needsUpdate = true;
     this.grassInstanced.instanceMatrix.needsUpdate = true;
     this.rockInstanced.instanceMatrix.needsUpdate = true;
+  }
+
+  dispose() {
+    const meshes = [
+      this.saplingTrunks,
+      this.saplingFoliage,
+      this.fernInstanced,
+      this.grassInstanced,
+      this.rockInstanced
+    ];
+    const disposed = new Set();
+    for (const m of meshes) {
+      if (!m) continue;
+      this.scene.remove(m);
+      if (m.geometry && !disposed.has(m.geometry)) {
+        m.geometry.dispose();
+        disposed.add(m.geometry);
+      }
+      if (m.material && !disposed.has(m.material)) {
+        m.material.dispose();
+        disposed.add(m.material);
+      }
+    }
+    if (this._grassTex) {
+      if (this._grassTex.map) this._grassTex.map.dispose();
+      if (this._grassTex.alpha) this._grassTex.alpha.dispose();
+      this._grassTex = null;
+    }
+    this.saplingTrunks = null;
+    this.saplingFoliage = null;
+    this.fernInstanced = null;
+    this.grassInstanced = null;
+    this.rockInstanced = null;
+    this.windUniforms = [];
   }
 }

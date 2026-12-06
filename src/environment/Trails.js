@@ -221,4 +221,24 @@ export class Trails {
     }
     return forks;
   }
+
+  dispose() {
+    if (this.trailMesh) {
+      this.scene.remove(this.trailMesh);
+      this.trailMesh = null;
+    }
+    if (this.trailGeo) {
+      this.trailGeo.dispose();
+      this.trailGeo = null;
+    }
+    if (this.trailMat) {
+      this.trailMat.dispose();
+      this.trailMat = null;
+    }
+    if (this.trailTexture) {
+      this.trailTexture.dispose();
+      this.trailTexture = null;
+    }
+    this.lastTrailBuildZ = null;
+  }
 }

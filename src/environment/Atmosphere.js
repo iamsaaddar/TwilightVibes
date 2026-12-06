@@ -9,6 +9,8 @@ export class Atmosphere {
     this.initialMood = initialMood;
     this.mistMat = null;
     this.mistPlanes = [];
+    this._mistTex = null;
+    this._mistGeo = null;
     this.drizzlePoints = null;
     this.motePoints = null;
   }
@@ -25,6 +27,7 @@ export class Atmosphere {
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 256, 256);
     const mistTex = new THREE.CanvasTexture(canvas);
+    this._mistTex = mistTex;
 
     this.mistMat = new THREE.MeshBasicMaterial({
       map: mistTex,
@@ -35,6 +38,7 @@ export class Atmosphere {
     });
     this.mistPlanes = [];
     const mg = new THREE.PlaneGeometry(20, 9);
+    this._mistGeo = mg;
     for (let i = 0; i < 36; i++) {
       const m = new THREE.Mesh(mg, this.mistMat);
       const z = -44 + (i / 36) * 86;
@@ -152,5 +156,32 @@ export class Atmosphere {
       this.motePoints.geometry.boundingSphere.center.set(0, 4, playerPos.z);
       this.motePoints.geometry.boundingSphere.radius = 26;
     }
+  }
+
+  dispose() {
+    for (const m of this.mistPlanes) {
+      this.scene.remove(m);
+    }
+    this.mistPlanes = [];
+    if (this._mistGeo) {
+      this._mistGeo.dispose();
+      this._mistGeo = null;
+    }
+    if (this.mistMat) {
+      this.mistMat.dispose();
+      this.mistMat = null;
+    }
+    if (this._mistTex) {
+      this._mistTex.dispose();
+      this._mistTex = null;
+    }
+    for (const pts of [this.drizzlePoints, this.motePoints]) {
+      if (!pts) continue;
+      this.scene.remove(pts);
+      if (pts.geometry) pts.geometry.dispose();
+      if (pts.material) pts.material.dispose();
+    }
+    this.drizzlePoints = null;
+    this.motePoints = null;
   }
 }

@@ -1,0 +1,86 @@
+import {
+  projectToUphillPath,
+  sampleUphillAtS,
+  UPHILL_WALKABLE_LENGTH
+} from './UphillPathSpec.js';
+
+function lerpAngle(current, target, alpha) {
+  let diff = (target - current) % (Math.PI * 2);
+  if (diff > Math.PI) diff -= Math.PI * 2;
+  if (diff < -Math.PI) diff += Math.PI * 2;
+  return current + diff * alpha;
+}
+
+export class UphillNavigation {
+  constructor() {
+    this.autoWalkS = 0;
+    this.hasSyncedAutoWalk = false;
+    this.arrivedAtSummit = false;
+  }
+
+  reset() {
+    this.autoWalkS = 0;
+    this.hasSyncedAutoWalk = false;
+    this.arrivedAtSummit = false;
+  }
+
+  shouldControlAutoWalk() {
+    return true;
+  }
+
+  getAutoWalkStep(pos, stepDist, dt) {
+    const proj = projectToUphillPath(pos.x, pos.z, UPHILL_WALKABLE_LENGTH);
+    if (!this.hasSyncedAutoWalk || proj.dist > 1.6) {
+      this.autoWalkS = proj.s;
+      this.hasSyncedAutoWalk = true;
+    }
+
+    const stopS = UPHILL_WALKABLE_LENGTH - 0.5;
+    const nextS = Math.min(stopS, this.autoWalkS + Math.max(0, stepDist));
+    this.autoWalkS = nextS;
+
+    const target = sampleUphillAtS(nextS);
+    const look = sampleUphillAtS(Math.min(UPHILL_WALKABLE_LENGTH, nextS + 6.0));
+
+    const blend = Math.min(1, dt * 4.5 + 0.2);
+    const nextX = pos.x + (target.x - pos.x) * blend;
+    const nextZ = pos.z + (target.z - pos.z) * blend;
+
+    const ldx = look.x - nextX;
+    const ldz = look.z - nextZ;
+    const horiz = Math.hypot(ldx, ldz);
+    const targetYaw = horiz > 0.05
+      ? Math.atan2(-ldx, -ldz)
+      : Math.atan2(-target.tx, -target.tz);
+
+    // Subtle natural upward gaze along the incline while climbing uphill
+    const dy = look.y - target.y;
+    const targetPitch = horiz > 0.2 ? Math.min(0.22, Math.max(-0.04, Math.atan2(dy, horiz) * 0.65)) : 0.0;
+
+    const distToTarget = Math.hypot(target.x - nextX, target.z - nextZ);
+    const arrived = nextS >= stopS - 0.05 && distToTarget <= 0.14;
+    this.arrivedAtSummit = arrived;
+
+    return {
+      x: nextX,
+      z: nextZ,
+      targetYaw,
+      targetPitch,
+      arrived,
+      moved: Math.hypot(nextX - pos.x, nextZ - pos.z),
+      lerpAngle
+    };
+  }
+
+  constrainPosition(nextPos) {
+    const proj = projectToUphillPath(nextPos.x, nextPos.z, UPHILL_WALKABLE_LENGTH);
+    const allowedR = Math.max(0.95, proj.halfW * 0.84);
+    if (proj.dist <= allowedR) {
+      return nextPos;
+    }
+    const scale = allowedR / proj.dist;
+    nextPos.x = proj.x + (nextPos.x - proj.x) * scale;
+    nextPos.z = proj.z + (nextPos.z - proj.z) * scale;
+    return nextPos;
+  }
+}

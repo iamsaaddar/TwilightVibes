@@ -1,0 +1,1027 @@
+import { MOOD_PRESETS } from '../../config/moods.js';
+import { SIMULATION_DEFAULTS } from '../../config/settings.js';
+import { ENV_STATE } from '../../world/JourneyRegistry.js';
+import { createCrossCardGeometry } from '../Vegetation.js';
+import { UphillNavigation } from './UphillNavigation.js';
+import {
+  getUphillCenterX,
+  getUphillProgressS,
+  getUphillRockiness,
+  getUphillTerrainHeight,
+  getUphillTrailHalfWidth,
+  projectToUphillPath,
+  sampleUphillAtS,
+  UPHILL_END_Z,
+  UPHILL_ENTRY_SPAWN_S,
+  UPHILL_PATH,
+  UPHILL_RETURN_PORTAL_S,
+  UPHILL_START_Z,
+  UPHILL_Z_MAX,
+  UPHILL_Z_MIN
+} from './UphillPathSpec.js';
+
+const THREE = window.THREE;
+
+function createSeededRandom(seed = 82419) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+function smoothstep(x, min, max) {
+  if (x <= min) return 0;
+  if (x >= max) return 1;
+  const t = (x - min) / (max - min);
+  return t * t * (3 - 2 * t);
+}
+
+function createUnderstoryBushGeometry() {
+  const pos = [];
+  const nor = [];
+  const uv = [];
+  const quads = 5;
+  for (let q = 0; q < quads; q++) {
+    const ang = (q / quads) * Math.PI * 2 + 0.3;
+    const tilt = q < 3 ? 0.38 : 0.82;
+    const w = q < 3 ? 1.55 : 1.7;
+    const h = q < 3 ? 1.35 : 1.1;
+    const plane = new THREE.PlaneGeometry(w, h, 1, 1);
+    plane.translate(0, h * 0.45, 0);
+    const p = plane.attributes.position;
+    const cosT = Math.cos(tilt);
+    const sinT = Math.sin(tilt);
+    const cosA = Math.cos(ang);
+    const sinA = Math.sin(ang);
+    for (let i = 0; i < p.count; i++) {
+      const lx = p.getX(i);
+      const ly = p.getY(i);
+      const ty = ly * cosT;
+      const tz = ly * sinT + 0.06;
+      p.setXYZ(i, lx * cosA - tz * sinA, ty - 0.04, lx * sinA + tz * cosA);
+    }
+    const u = plane.attributes.uv;
+    if (q % 2 === 1) {
+      for (let i = 0; i < u.array.length; i += 2) u.array[i] = 1 - u.array[i];
+    }
+    plane.computeVertexNormals();
+    const np = plane.toNonIndexed();
+    pos.push(...np.attributes.position.array);
+    nor.push(...np.attributes.normal.array);
+    uv.push(...np.attributes.uv.array);
+    plane.dispose();
+    np.dispose();
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.computeBoundingSphere();
+  return g;
+}
+
+function createFernGeometry() {
+  const pos = [];
+  const nor = [];
+  const uv = [];
+  const quads = 3;
+  const size = 1.3;
+  for (let q = 0; q < quads; q++) {
+    const ang = (q / quads) * Math.PI * 2;
+    const p = new THREE.PlaneGeometry(size, size, 1, 1);
+    p.translate(0, size * 0.48, 0);
+    const arr = p.attributes.position;
+    for (let i = 0; i < arr.count; i++) {
+      const x = arr.getX(i);
+      const y = arr.getY(i);
+      const z = arr.getZ(i);
+      const ty = y * Math.cos(0.18);
+      const tz = y * Math.sin(0.18) + z;
+      arr.setXYZ(i, x * Math.cos(ang) - tz * Math.sin(ang), ty, x * Math.sin(ang) + tz * Math.cos(ang));
+    }
+    p.computeVertexNormals();
+    const n = p.toNonIndexed();
+    pos.push(...n.attributes.position.array);
+    nor.push(...n.attributes.normal.array);
+    uv.push(...n.attributes.uv.array);
+    p.dispose();
+    n.dispose();
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.computeBoundingSphere();
+  return g;
+}
+
+function createBoulderGeometry() {
+  const geo = new THREE.IcosahedronGeometry(0.55, 1);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const vx = pos.getX(i);
+    const vy = pos.getY(i);
+    const vz = pos.getZ(i);
+    const len = Math.hypot(vx, vy, vz) || 1;
+    const nx = vx / len;
+    const ny = vy / len;
+    const nz = vz / len;
+    const ridge = Math.sin(nx * 4.8 + ny * 3.1) * Math.cos(nz * 4.2 - nx * 2.4) * 0.18;
+    const bump = Math.sin(nx * 8.2 - nz * 6.0) * 0.07;
+    const radial = 1.0 + ridge + bump;
+    let py = vy * radial * 0.62;
+    if (py < -0.2) py = -0.2 + (py + 0.2) * 0.25;
+    pos.setXYZ(i, vx * radial, py, vz * radial);
+  }
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+export class UphillEnvironment {
+  constructor(scene, renderer, textures, initialMood = SIMULATION_DEFAULTS.currentMood) {
+    this.id = 'uphill-path';
+    this.title = 'Rocky Ridge Ascent';
+    this.scene = scene;
+    this.renderer = renderer;
+    this.textures = textures;
+    this.initialMood = initialMood;
+    this.state = ENV_STATE.UNINITIALIZED;
+
+    this.root = new THREE.Group();
+    this.root.name = 'UphillPathEnvironment';
+    this.root.visible = false;
+
+    this.navigation = new UphillNavigation();
+    this.windUniforms = [];
+    this.mistMat = null;
+    this.mistPlanes = [];
+    this.drizzlePoints = null;
+    this._dummy = new THREE.Object3D();
+    this._disposables = [];
+    this._localTextures = [];
+  }
+
+  init() {
+    if (this.state !== ENV_STATE.UNINITIALIZED) return;
+    if (!this.root.parent) {
+      this.scene.add(this.root);
+    }
+    this.root.visible = false;
+
+    this.buildTerrain();
+    this.buildTrailAndRocks();
+    this.buildForestBoundary();
+    this.buildAtmosphere();
+
+    this.state = ENV_STATE.INITIALIZED;
+  }
+
+  build() {
+    this.init();
+    this.activate();
+  }
+
+  activate() {
+    if (this.state === ENV_STATE.UNINITIALIZED) {
+      this.init();
+    }
+    if (!this.root.parent) {
+      this.scene.add(this.root);
+    }
+    // Uphill terrain uses world-scaled UVs directly in geometry, so ensure shared ground maps are 1:1
+    ['ground-map', 'ground-nor', 'ground-rough'].forEach((k) => {
+      const t = this.textures[k];
+      if (t) {
+        t.repeat.set(1, 1);
+        t.offset.set(0, 0);
+      }
+    });
+    this.root.visible = true;
+    this.state = ENV_STATE.ACTIVE;
+  }
+
+  deactivate() {
+    if (this.state === ENV_STATE.UNINITIALIZED) return;
+    this.root.visible = false;
+    this.state = ENV_STATE.INITIALIZED;
+  }
+
+  dispose() {
+    if (this.state === ENV_STATE.UNINITIALIZED) return;
+    this.scene.remove(this.root);
+    while (this.root.children.length > 0) {
+      this.root.remove(this.root.children[0]);
+    }
+    for (const item of this._disposables) {
+      if (item && typeof item.dispose === 'function') item.dispose();
+    }
+    for (const tex of this._localTextures) {
+      if (tex && typeof tex.dispose === 'function') tex.dispose();
+    }
+    this._disposables = [];
+    this._localTextures = [];
+    this.windUniforms = [];
+    this.mistPlanes = [];
+    this.mistMat = null;
+    this.drizzlePoints = null;
+    this.root.visible = false;
+    this.state = ENV_STATE.UNINITIALIZED;
+  }
+
+  getNavigation() {
+    return this.navigation;
+  }
+
+  getTerrainHeight(x, z) {
+    return getUphillTerrainHeight(x, z);
+  }
+
+  getEntrySpawn() {
+    const sample = sampleUphillAtS(UPHILL_ENTRY_SPAWN_S);
+    const look = sampleUphillAtS(UPHILL_ENTRY_SPAWN_S + 8.0);
+    const y = getUphillTerrainHeight(sample.x, sample.z) + SIMULATION_DEFAULTS.playerHeight;
+    const dx = look.x - sample.x;
+    const dz = look.z - sample.z;
+    const horiz = Math.hypot(dx, dz) || 1;
+    const yaw = Math.atan2(-dx, -dz);
+    const pitch = Math.min(0.14, Math.max(-0.02, Math.atan2(look.y - sample.y, horiz) * 0.6));
+    return {
+      position: { x: sample.x, y, z: sample.z },
+      yaw,
+      pitch
+    };
+  }
+
+  checkPortalTrigger(playerPos) {
+    if (!playerPos) return null;
+    const proj = projectToUphillPath(playerPos.x, playerPos.z, UPHILL_PATH.length);
+    if (proj.s <= UPHILL_RETURN_PORTAL_S && proj.dist <= 2.4) {
+      return {
+        targetId: 'forest',
+        entryPoint: 'return',
+        entry: { branchId: 'left', s: 7.8 }
+      };
+    }
+    return null;
+  }
+
+  buildTerrain() {
+    const g = this.textures;
+    const width = 62;
+    const xSegs = 56;
+    const zSegs = 138;
+
+    const positions = [];
+    const uvs = [];
+    const colors = [];
+    const indices = [];
+
+    for (let iz = 0; iz <= zSegs; iz++) {
+      const tz = iz / zSegs;
+      const wz = UPHILL_Z_MAX + (UPHILL_Z_MIN - UPHILL_Z_MAX) * tz;
+      const cx = getUphillCenterX(wz);
+      const s = getUphillProgressS(wz);
+      const halfW = getUphillTrailHalfWidth(wz);
+      const rockiness = getUphillRockiness(s);
+
+      for (let ix = 0; ix <= xSegs; ix++) {
+        const tx = ix / xSegs;
+        const lx = (tx - 0.5) * width;
+        const wx = cx + lx;
+        const wy = getUphillTerrainHeight(wx, wz);
+
+        positions.push(wx, wy, wz);
+        uvs.push(wx * 0.1, -wz * 0.1);
+
+        const d = Math.abs(wx - cx);
+        const onTrail = 1.0 - smoothstep(d, halfW * 0.45, halfW + 0.9);
+        const sideBank = smoothstep(d, halfW + 0.5, halfW + 8.5);
+
+        // Woodland floor tint -> slate/granite rocky blend on upper ascent
+        const forestR = 0.50;
+        const forestG = 0.62 - rockiness * 0.08;
+        const forestB = 0.54 - rockiness * 0.04;
+
+        const dirtR = 0.34 + rockiness * 0.14;
+        const dirtG = 0.32 + rockiness * 0.16;
+        const dirtB = 0.28 + rockiness * 0.20;
+
+        let r = THREE.MathUtils.lerp(forestR, dirtR, onTrail);
+        let gg = THREE.MathUtils.lerp(forestG, dirtG, onTrail);
+        let b = THREE.MathUtils.lerp(forestB, dirtB, onTrail);
+
+        // Exposed rocky slopes higher up
+        const rockySlope = rockiness * sideBank * 0.42;
+        r = THREE.MathUtils.lerp(r, 0.44, rockySlope);
+        gg = THREE.MathUtils.lerp(gg, 0.47, rockySlope);
+        b = THREE.MathUtils.lerp(b, 0.49, rockySlope);
+
+        colors.push(r, gg, b);
+
+        if (iz > 0 && ix > 0) {
+          const row = xSegs + 1;
+          const a = (iz - 1) * row + (ix - 1);
+          const bIdx = a + 1;
+          const c = iz * row + (ix - 1);
+          const dIdx = c + 1;
+          indices.push(a, c, bIdx, bIdx, c, dIdx);
+        }
+      }
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    geo.computeBoundingSphere();
+
+    const mat = new THREE.MeshStandardMaterial({
+      map: g['ground-map'],
+      normalMap: g['ground-nor'],
+      roughnessMap: g['ground-rough'],
+      roughness: 0.9,
+      metalness: 0.03,
+      vertexColors: true,
+      color: 0xffffff
+    });
+    mat.normalScale.set(0.95, 0.95);
+
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    this.root.add(mesh);
+    this._disposables.push(geo, mat);
+  }
+
+  createTrailTexture() {
+    const size = 512;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext('2d');
+
+    const img = this.textures['ground-map'] && this.textures['ground-map'].image;
+    if (img && img.width > 0) {
+      ctx.drawImage(img, 0, 0, size, size);
+    } else {
+      ctx.fillStyle = '#3a2e22';
+      ctx.fillRect(0, 0, size, size);
+    }
+
+    for (let i = 0; i < 110; i++) {
+      const x = Math.random() * size;
+      const y = Math.random() * size;
+      const r = 3 + Math.random() * 14;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      const tone = i % 2 === 0 ? '20,14,10' : '86,88,92';
+      g.addColorStop(0, `rgba(${tone},${0.14 + Math.random() * 0.18})`);
+      g.addColorStop(1, `rgba(${tone},0)`);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.globalCompositeOperation = 'destination-in';
+    const grad = ctx.createLinearGradient(0, 0, size, 0);
+    grad.addColorStop(0.0, 'rgba(255,255,255,0)');
+    grad.addColorStop(0.18, 'rgba(255,255,255,0.55)');
+    grad.addColorStop(0.42, 'rgba(255,255,255,0.95)');
+    grad.addColorStop(0.58, 'rgba(255,255,255,0.95)');
+    grad.addColorStop(0.82, 'rgba(255,255,255,0.55)');
+    grad.addColorStop(1.0, 'rgba(255,255,255,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+    ctx.globalCompositeOperation = 'source-over';
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+    tex.encoding = THREE.sRGBEncoding;
+    this._localTextures.push(tex);
+    return tex;
+  }
+
+  buildTrailAndRocks() {
+    const rand = createSeededRandom(55107);
+    const g = this.textures;
+    const trailTex = this.createTrailTexture();
+
+    const positions = [];
+    const uvs = [];
+    const colors = [];
+    const indices = [];
+    const pts = UPHILL_PATH.pts;
+
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      const next = pts[Math.min(pts.length - 1, i + 1)];
+      const prev = pts[Math.max(0, i - 1)];
+      const dx = next.x - prev.x;
+      const dz = next.z - prev.z;
+      const len = Math.hypot(dx, dz) || 1;
+      const nx = -dz / len;
+      const nz = dx / len;
+
+      const lx = p.x + nx * p.halfW;
+      const lz = p.z + nz * p.halfW;
+      const ly = getUphillTerrainHeight(lx, lz) + 0.055;
+
+      const rx = p.x - nx * p.halfW;
+      const rz = p.z - nz * p.halfW;
+      const ry = getUphillTerrainHeight(rx, rz) + 0.055;
+
+      positions.push(lx, ly, lz, rx, ry, rz);
+      const v = p.s / 2.5;
+      uvs.push(0, v, 1, v);
+
+      // Tint trail from damp brown forest soil (lower) to slate rocky gravel (uphill)
+      const rock = p.rockiness;
+      const cr = THREE.MathUtils.lerp(0.88, 1.05, rock);
+      const cg = THREE.MathUtils.lerp(0.84, 1.05, rock);
+      const cb = THREE.MathUtils.lerp(0.80, 1.08, rock);
+      colors.push(cr, cg, cb, cr, cg, cb);
+
+      if (i > 0) {
+        const a = (i - 1) * 2;
+        indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+      }
+    }
+
+    const trailGeo = new THREE.BufferGeometry();
+    trailGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    trailGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    trailGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    trailGeo.setIndex(indices);
+    trailGeo.computeVertexNormals();
+    trailGeo.computeBoundingSphere();
+
+    const trailMat = new THREE.MeshStandardMaterial({
+      map: trailTex,
+      transparent: true,
+      opacity: 0.84,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+      roughness: 0.94,
+      metalness: 0.02,
+      vertexColors: true,
+      side: THREE.DoubleSide
+    });
+
+    const trailMesh = new THREE.Mesh(trailGeo, trailMat);
+    trailMesh.receiveShadow = true;
+    trailMesh.frustumCulled = false;
+    this.root.add(trailMesh);
+    this._disposables.push(trailGeo, trailMat);
+
+    // 2. Embedded flat trail flagstones + rugged side rock outcrops along the rocky uphill stretch
+    const slabItems = [];
+    const boulderItems = [];
+
+    for (let s = 18.0; s <= UPHILL_PATH.length - 1.0; s += 1.05) {
+      const sample = sampleUphillAtS(s);
+      const rockiness = sample.rockiness;
+      const nx = -sample.tz;
+      const nz = sample.tx;
+
+      // Flat stepping stones embedded right in the rocky trail surface
+      if (rand() < 0.35 + rockiness * 0.58) {
+        const count = rand() < 0.45 * rockiness ? 2 : 1;
+        for (let k = 0; k < count; k++) {
+          const lat = (rand() - 0.5) * sample.halfW * 1.25;
+          const sx = sample.x + nx * lat;
+          const sz = sample.z + nz * lat;
+          const scaleXZ = 0.45 + rand() * 0.55;
+          slabItems.push({
+            x: sx,
+            z: sz,
+            sx: scaleXZ,
+            sy: 0.14 + rand() * 0.1,
+            sz: scaleXZ * (0.8 + rand() * 0.4),
+            rotY: rand() * Math.PI * 2
+          });
+        }
+      }
+
+      // Rugged rock clusters framing the rocky edges and side slopes
+      for (const side of [-1, 1]) {
+        if (rand() < 0.25 + rockiness * 0.72) {
+          const edgeOffset = sample.halfW + 0.35 + rand() * (1.2 + rockiness * 2.6);
+          const bx = sample.x + nx * side * edgeOffset;
+          const bz = sample.z + nz * side * edgeOffset;
+          const sc = 0.52 + rockiness * 0.75 + rand() * 0.65;
+          boulderItems.push({
+            x: bx,
+            z: bz,
+            sx: sc * (0.9 + rand() * 0.4),
+            sy: sc * (0.55 + rand() * 0.42),
+            sz: sc * (0.9 + rand() * 0.4),
+            rotX: (rand() - 0.5) * 0.3,
+            rotY: rand() * Math.PI * 2,
+            rotZ: (rand() - 0.5) * 0.3
+          });
+        }
+      }
+    }
+
+    // Extra summit overlook boulders framing the ridge crest
+    const summit = sampleUphillAtS(UPHILL_PATH.length - 1.5);
+    for (let a = 0; a < 10; a++) {
+      const ang = Math.PI + (a / 9) * Math.PI;
+      const rad = summit.halfW + 0.6 + rand() * 1.6;
+      const bx = summit.x + Math.cos(ang) * rad;
+      const bz = summit.z + Math.sin(ang) * rad;
+      const sc = 0.75 + rand() * 0.85;
+      boulderItems.push({
+        x: bx,
+        z: bz,
+        sx: sc * 1.1,
+        sy: sc * 0.68,
+        sz: sc,
+        rotX: (rand() - 0.5) * 0.2,
+        rotY: rand() * Math.PI * 2,
+        rotZ: (rand() - 0.5) * 0.2
+      });
+    }
+
+    const rockGeo = createBoulderGeometry();
+    const rockMat = new THREE.MeshStandardMaterial({
+      map: g['rock-map'],
+      normalMap: g['rock-nor'],
+      normalScale: new THREE.Vector2(1.15, 1.15),
+      roughnessMap: g['rock-rough'],
+      roughness: 0.9,
+      metalness: 0.04
+    });
+    this._disposables.push(rockGeo, rockMat);
+
+    const d = this._dummy;
+    const col = new THREE.Color();
+
+    if (slabItems.length > 0) {
+      const slabs = new THREE.InstancedMesh(rockGeo, rockMat, slabItems.length);
+      slabs.receiveShadow = true;
+      slabItems.forEach((it, i) => {
+        const y = getUphillTerrainHeight(it.x, it.z) - 0.01;
+        d.position.set(it.x, y, it.z);
+        d.rotation.set(0.05, it.rotY, -0.04);
+        d.scale.set(it.sx, it.sy, it.sz);
+        d.updateMatrix();
+        slabs.setMatrixAt(i, d.matrix);
+        col.setHSL(0.58, 0.05, 0.66 + (i % 5) * 0.05);
+        slabs.setColorAt(i, col);
+      });
+      slabs.instanceMatrix.needsUpdate = true;
+      slabs.instanceColor.needsUpdate = true;
+      slabs.frustumCulled = false;
+      this.root.add(slabs);
+    }
+
+    if (boulderItems.length > 0) {
+      const boulders = new THREE.InstancedMesh(rockGeo, rockMat, boulderItems.length);
+      boulders.castShadow = true;
+      boulders.receiveShadow = true;
+      boulderItems.forEach((it, i) => {
+        const y = getUphillTerrainHeight(it.x, it.z) - 0.08;
+        d.position.set(it.x, y, it.z);
+        d.rotation.set(it.rotX, it.rotY, it.rotZ);
+        d.scale.set(it.sx, it.sy, it.sz);
+        d.updateMatrix();
+        boulders.setMatrixAt(i, d.matrix);
+        col.setHSL(0.28 + (i % 3) * 0.08, 0.07, 0.72 + (i % 4) * 0.06);
+        boulders.setColorAt(i, col);
+      });
+      boulders.instanceMatrix.needsUpdate = true;
+      boulders.instanceColor.needsUpdate = true;
+      boulders.frustumCulled = false;
+      this.root.add(boulders);
+    }
+  }
+
+  injectWind(material, heightDiv = 1.2, strength = 0.14) {
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = { value: 0 };
+      shader.uniforms.uWindDir = { value: new THREE.Vector2(0.7, 0.3) };
+      this.windUniforms.push(shader.uniforms);
+
+      shader.vertexShader = `
+        uniform float uTime;
+        uniform vec2 uWindDir;
+      ` + shader.vertexShader;
+
+      shader.vertexShader = shader.vertexShader.replace(
+        `#include <begin_vertex>`,
+        `
+        #include <begin_vertex>
+        float windHeight = clamp(position.y / ${heightDiv.toFixed(2)}, 0.0, 1.0);
+        #ifdef USE_INSTANCING
+          vec2 worldXZ = (instanceMatrix * vec4(position, 1.0)).xz;
+        #else
+          vec2 worldXZ = position.xz;
+        #endif
+        float t = uTime * 0.9;
+        float wave = sin(dot(worldXZ, uWindDir) * 2.1 + t) * 0.5
+                   + sin(dot(worldXZ, uWindDir * 3.7) + t * 1.8) * 0.18;
+        transformed.x += uWindDir.x * wave * pow(windHeight, 2.0) * ${strength.toFixed(3)};
+        transformed.z += uWindDir.y * wave * pow(windHeight, 2.0) * ${strength.toFixed(3)};
+        transformed.y -= abs(wave) * pow(windHeight, 2.0) * 0.015;
+        `
+      );
+    };
+  }
+
+  buildForestBoundary() {
+    const rand = createSeededRandom(31973);
+    const g = this.textures;
+
+    const treeItems = [];
+    const saplingItems = [];
+    const bushItems = [];
+    const fernItems = [];
+    const logItems = [];
+
+    const hasNearby = (list, x, z, minSepSq) => {
+      for (let i = 0; i < list.length; i++) {
+        const dx = list[i].x - x;
+        const dz = list[i].z - z;
+        if (dx * dx + dz * dz < minSepSq) return true;
+      }
+      return false;
+    };
+
+    const clearanceFromTrail = (x, z) => {
+      const proj = projectToUphillPath(x, z, UPHILL_PATH.length);
+      return proj.dist - proj.halfW;
+    };
+
+    // Populate dense clear-bordered forest walls on BOTH sides from z = +11 down to -118
+    for (let z = UPHILL_START_Z + 7; z >= UPHILL_END_Z - 6; z -= 1.35) {
+      const cx = getUphillCenterX(z);
+      const halfW = getUphillTrailHalfWidth(z);
+      const s = getUphillProgressS(z);
+      const rockiness = getUphillRockiness(s);
+
+      for (const side of [-1, 1]) {
+        // 1. Border sword ferns & understory bushes hugging both trail edges cleanly
+        const fernX = cx + side * (halfW + 0.42 + rand() * 0.95);
+        const fernZ = z + (rand() - 0.5) * 0.8;
+        if (clearanceFromTrail(fernX, fernZ) >= 0.34 && rand() < (0.85 - rockiness * 0.25)) {
+          fernItems.push({
+            x: fernX,
+            z: fernZ,
+            scale: 0.65 + rand() * 0.72,
+            rotY: rand() * Math.PI * 2
+          });
+        }
+
+        const bushX = cx + side * (halfW + 0.95 + rand() * 2.1);
+        const bushZ = z + (rand() - 0.5) * 0.9;
+        if (clearanceFromTrail(bushX, bushZ) >= 0.72 && rand() < 0.72) {
+          bushItems.push({
+            x: bushX,
+            z: bushZ,
+            scale: 0.78 + rand() * 0.62,
+            rotY: rand() * Math.PI * 2
+          });
+        }
+
+        // 2. Saplings forming mid-canopy border on both sides
+        const sapX = cx + side * (halfW + 1.85 + rand() * 4.5);
+        const sapZ = z + (rand() - 0.5) * 1.1;
+        if (clearanceFromTrail(sapX, sapZ) >= 1.55 && !hasNearby(saplingItems, sapX, sapZ, 1.9 * 1.9) && rand() < 0.56) {
+          saplingItems.push({
+            x: sapX,
+            z: sapZ,
+            scale: 0.6 + rand() * 0.55,
+            rotY: rand() * Math.PI * 2
+          });
+        }
+
+        // 3. Tall Douglas firs creating dense forest boundary on both flanks (multiple depth bands)
+        const depthBands = [2.6 + rand() * 3.8, 6.8 + rand() * 6.5, 13.5 + rand() * 9.0];
+        for (const bandDist of depthBands) {
+          const tx = cx + side * (halfW + bandDist);
+          const tz = z + (rand() - 0.5) * 1.2;
+          if (clearanceFromTrail(tx, tz) >= 2.35 && !hasNearby(treeItems, tx, tz, 2.7 * 2.7) && rand() < 0.68) {
+            treeItems.push({
+              x: tx,
+              z: tz,
+              scale: 0.75 + rand() * 0.75,
+              rotY: rand() * Math.PI * 2
+            });
+          }
+        }
+
+        // 4. Occasional fallen logs resting on the wooded slopes beside the path
+        if (rand() < 0.09) {
+          const lx = cx + side * (halfW + 2.6 + rand() * 5.0);
+          const lz = z + (rand() - 0.5) * 0.8;
+          if (clearanceFromTrail(lx, lz) >= 2.2) {
+            logItems.push({
+              x: lx,
+              z: lz,
+              scale: 0.72 + rand() * 0.48,
+              rotY: rand() * Math.PI
+            });
+          }
+        }
+      }
+    }
+
+    // Arc of framing firs behind the summit ridge overlook
+    const summit = sampleUphillAtS(UPHILL_PATH.length);
+    for (let a = 0; a < 9; a++) {
+      const ang = Math.PI * 1.08 + (a / 8) * Math.PI * 0.84;
+      const rad = summit.halfW + 3.6 + rand() * 3.5;
+      const tx = summit.x + Math.cos(ang) * rad;
+      const tz = summit.z + Math.sin(ang) * rad;
+      if (clearanceFromTrail(tx, tz) >= 2.4 && !hasNearby(treeItems, tx, tz, 2.6 * 2.6)) {
+        treeItems.push({ x: tx, z: tz, scale: 0.82 + rand() * 0.58, rotY: rand() * Math.PI * 2 });
+      }
+    }
+
+    const barkMat = new THREE.MeshStandardMaterial({
+      map: g['bark-map'],
+      normalMap: g['bark-nor'],
+      normalScale: new THREE.Vector2(1.1, 1.1),
+      roughnessMap: g['bark-rough'],
+      roughness: 0.95,
+      metalness: 0.0
+    });
+    const firMat = new THREE.MeshStandardMaterial({
+      map: g['fir-map'],
+      alphaMap: g['fir-alpha'],
+      alphaTest: 0.42,
+      side: THREE.DoubleSide,
+      roughness: 0.72,
+      metalness: 0.04,
+      color: 0xdfe8e0
+    });
+    const bushMat = new THREE.MeshStandardMaterial({
+      map: g['fir-map'],
+      alphaMap: g['fir-alpha'],
+      alphaTest: 0.38,
+      side: THREE.DoubleSide,
+      roughness: 0.76,
+      metalness: 0.03,
+      color: 0xd3e4d2
+    });
+    const bushDepthMat = new THREE.MeshDepthMaterial({
+      depthPacking: THREE.RGBADepthPacking,
+      alphaMap: g['fir-alpha'],
+      alphaTest: 0.38,
+      side: THREE.DoubleSide
+    });
+    const fernMat = new THREE.MeshStandardMaterial({
+      map: g['fern-map'],
+      alphaMap: g['fern-alpha'],
+      alphaTest: 0.4,
+      side: THREE.DoubleSide,
+      roughness: 0.75,
+      metalness: 0.03,
+      color: 0xd8e6d8
+    });
+
+    this.injectWind(bushMat, 1.4, 0.1);
+    this.injectWind(bushDepthMat, 1.4, 0.1);
+    this.injectWind(fernMat, 1.2, 0.14);
+
+    const trunkGeo = new THREE.CylinderGeometry(0.14, 0.52, 26, 10);
+    trunkGeo.translate(0, 13, 0);
+    trunkGeo.computeBoundingSphere();
+    const crownGeo = createCrossCardGeometry(3.5, 4.5, 6);
+    crownGeo.computeBoundingSphere();
+
+    const sapTrunkGeo = new THREE.CylinderGeometry(0.05, 0.14, 8, 6);
+    sapTrunkGeo.translate(0, 4, 0);
+    sapTrunkGeo.computeBoundingSphere();
+    const sapCrownGeo = createCrossCardGeometry(1.8, 2.5, 4, 2, 7);
+    sapCrownGeo.computeBoundingSphere();
+
+    const bushGeo = createUnderstoryBushGeometry();
+    const fernGeo = createFernGeometry();
+    const logGeo = new THREE.CylinderGeometry(0.2, 0.28, 4.4, 8);
+    logGeo.rotateZ(Math.PI / 2);
+    logGeo.computeBoundingSphere();
+
+    this._disposables.push(
+      barkMat, firMat, bushMat, bushDepthMat, fernMat,
+      trunkGeo, crownGeo, sapTrunkGeo, sapCrownGeo, bushGeo, fernGeo, logGeo
+    );
+
+    const d = this._dummy;
+    const col = new THREE.Color();
+
+    if (treeItems.length > 0) {
+      const trunks = new THREE.InstancedMesh(trunkGeo, barkMat, treeItems.length);
+      const crowns = new THREE.InstancedMesh(crownGeo, firMat, treeItems.length);
+      trunks.castShadow = true;
+      trunks.receiveShadow = true;
+      crowns.castShadow = true;
+      treeItems.forEach((it, i) => {
+        const y = getUphillTerrainHeight(it.x, it.z) - 0.25;
+        d.position.set(it.x, y, it.z);
+        d.rotation.set(0, it.rotY, 0);
+        d.scale.set(it.scale, it.scale * (0.92 + (i % 3) * 0.08), it.scale);
+        d.updateMatrix();
+        trunks.setMatrixAt(i, d.matrix);
+        crowns.setMatrixAt(i, d.matrix);
+        col.setHSL(0.28 + (i % 5) * 0.015, 0.22, 0.6 + (i % 4) * 0.05);
+        crowns.setColorAt(i, col);
+      });
+      trunks.instanceMatrix.needsUpdate = true;
+      crowns.instanceMatrix.needsUpdate = true;
+      crowns.instanceColor.needsUpdate = true;
+      trunks.frustumCulled = false;
+      crowns.frustumCulled = false;
+      this.root.add(trunks, crowns);
+    }
+
+    if (saplingItems.length > 0) {
+      const sTrunks = new THREE.InstancedMesh(sapTrunkGeo, barkMat, saplingItems.length);
+      const sCrowns = new THREE.InstancedMesh(sapCrownGeo, firMat, saplingItems.length);
+      sTrunks.castShadow = true;
+      sCrowns.castShadow = true;
+      saplingItems.forEach((it, i) => {
+        const y = getUphillTerrainHeight(it.x, it.z) - 0.08;
+        d.position.set(it.x, y, it.z);
+        d.rotation.set(0, it.rotY, 0);
+        d.scale.setScalar(it.scale);
+        d.updateMatrix();
+        sTrunks.setMatrixAt(i, d.matrix);
+        sCrowns.setMatrixAt(i, d.matrix);
+        col.setHSL(0.28 + (i % 4) * 0.018, 0.24, 0.58 + (i % 3) * 0.06);
+        sCrowns.setColorAt(i, col);
+      });
+      sTrunks.instanceMatrix.needsUpdate = true;
+      sCrowns.instanceMatrix.needsUpdate = true;
+      sCrowns.instanceColor.needsUpdate = true;
+      sTrunks.frustumCulled = false;
+      sCrowns.frustumCulled = false;
+      this.root.add(sTrunks, sCrowns);
+    }
+
+    if (bushItems.length > 0) {
+      const bushes = new THREE.InstancedMesh(bushGeo, bushMat, bushItems.length);
+      bushes.castShadow = true;
+      bushes.receiveShadow = true;
+      bushes.customDepthMaterial = bushDepthMat;
+      bushItems.forEach((it, i) => {
+        const y = getUphillTerrainHeight(it.x, it.z) - 0.04;
+        d.position.set(it.x, y, it.z);
+        d.rotation.set(0, it.rotY, 0);
+        d.scale.setScalar(it.scale);
+        d.updateMatrix();
+        bushes.setMatrixAt(i, d.matrix);
+        col.setHSL(0.27 + (i % 6) * 0.012, 0.24, 0.58 + (i % 5) * 0.06);
+        bushes.setColorAt(i, col);
+      });
+      bushes.instanceMatrix.needsUpdate = true;
+      bushes.instanceColor.needsUpdate = true;
+      bushes.frustumCulled = false;
+      this.root.add(bushes);
+    }
+
+    if (fernItems.length > 0) {
+      const ferns = new THREE.InstancedMesh(fernGeo, fernMat, fernItems.length);
+      ferns.receiveShadow = true;
+      fernItems.forEach((it, i) => {
+        const y = getUphillTerrainHeight(it.x, it.z) - 0.02;
+        d.position.set(it.x, y, it.z);
+        d.rotation.set(0, it.rotY, 0);
+        d.scale.setScalar(it.scale);
+        d.updateMatrix();
+        ferns.setMatrixAt(i, d.matrix);
+        col.setHSL(0.26 + (i % 5) * 0.015, 0.24, 0.72 + (i % 4) * 0.06);
+        ferns.setColorAt(i, col);
+      });
+      ferns.instanceMatrix.needsUpdate = true;
+      ferns.instanceColor.needsUpdate = true;
+      ferns.frustumCulled = false;
+      this.root.add(ferns);
+    }
+
+    if (logItems.length > 0) {
+      const logs = new THREE.InstancedMesh(logGeo, barkMat, logItems.length);
+      logs.castShadow = true;
+      logs.receiveShadow = true;
+      logItems.forEach((it, i) => {
+        const y = getUphillTerrainHeight(it.x, it.z) + 0.12;
+        d.position.set(it.x, y, it.z);
+        d.rotation.set(0.06, it.rotY, 0.05);
+        d.scale.setScalar(it.scale);
+        d.updateMatrix();
+        logs.setMatrixAt(i, d.matrix);
+      });
+      logs.instanceMatrix.needsUpdate = true;
+      logs.frustumCulled = false;
+      this.root.add(logs);
+    }
+  }
+
+  buildAtmosphere() {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    const h = 128;
+    const grad = ctx.createRadialGradient(h, h, 10, h, h, h);
+    grad.addColorStop(0, 'rgba(190,212,225,0.22)');
+    grad.addColorStop(0.45, 'rgba(160,188,205,0.10)');
+    grad.addColorStop(1, 'rgba(130,160,180,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 256);
+    const mistTex = new THREE.CanvasTexture(canvas);
+    this._localTextures.push(mistTex);
+
+    this.mistMat = new THREE.MeshBasicMaterial({
+      map: mistTex,
+      transparent: true,
+      opacity: MOOD_PRESETS[this.initialMood].mistOpacity,
+      depthWrite: false,
+      blending: THREE.NormalBlending
+    });
+
+    const mg = new THREE.PlaneGeometry(20, 9);
+    this._disposables.push(this.mistMat, mg);
+    this.mistPlanes = [];
+
+    for (let i = 0; i < 24; i++) {
+      const m = new THREE.Mesh(mg, this.mistMat);
+      const z = UPHILL_START_Z - (i / 24) * 116;
+      const x = getUphillCenterX(z) + (Math.random() - 0.5) * 18;
+      const y = getUphillTerrainHeight(x, z) + 1.4 + Math.random() * 2.2;
+      m.position.set(x, y, z);
+      m.userData = { baseX: x, phase: Math.random() * Math.PI * 2 };
+      this.root.add(m);
+      this.mistPlanes.push(m);
+    }
+
+    const pCount = 380;
+    const pGeo = new THREE.BufferGeometry();
+    const pPos = new Float32Array(pCount * 3);
+    for (let i = 0; i < pCount; i++) {
+      pPos[i * 3] = (Math.random() - 0.5) * 30;
+      pPos[i * 3 + 1] = Math.random() * 12;
+      pPos[i * 3 + 2] = (Math.random() - 0.5) * 48;
+    }
+    pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+    pGeo.computeBoundingSphere();
+    const pMat = new THREE.PointsMaterial({
+      color: 0xa8c7d8,
+      size: 0.05,
+      transparent: true,
+      opacity: 0.3,
+      depthWrite: false
+    });
+    this.drizzlePoints = new THREE.Points(pGeo, pMat);
+    this.drizzlePoints.frustumCulled = false;
+    this.root.add(this.drizzlePoints);
+    this._disposables.push(pGeo, pMat);
+  }
+
+  updateWind(elapsed) {
+    if (this.state !== ENV_STATE.ACTIVE) return;
+    for (let i = 0; i < this.windUniforms.length; i++) {
+      this.windUniforms[i].uTime.value = elapsed;
+    }
+  }
+
+  update(playerPos, camera, dt, elapsed) {
+    if (this.state !== ENV_STATE.ACTIVE) return;
+    const cameraPos = camera && camera.position ? camera.position : camera;
+
+    for (let i = 0; i < this.mistPlanes.length; i++) {
+      const m = this.mistPlanes[i];
+      m.position.x = m.userData.baseX + Math.sin(elapsed * 0.25 + m.userData.phase) * 1.8;
+      if (cameraPos) m.lookAt(cameraPos);
+    }
+
+    if (this.drizzlePoints) {
+      const pa = this.drizzlePoints.geometry.attributes.position;
+      const pyBase = (playerPos.y || 0) - SIMULATION_DEFAULTS.playerHeight;
+      this.drizzlePoints.position.set(playerPos.x, pyBase, playerPos.z);
+      for (let i = 0; i < pa.count; i++) {
+        let py = pa.getY(i) - dt * 2.6;
+        if (py < 0) py = 12;
+        pa.setY(i, py);
+      }
+      pa.needsUpdate = true;
+    }
+  }
+
+  setMood(mood) {
+    if (this.mistMat) {
+      this.mistMat.opacity = mood.mistOpacity;
+    }
+  }
+
+  getTerrainHeightAt(x, z) {
+    return getUphillTerrainHeight(x, z);
+  }
+}

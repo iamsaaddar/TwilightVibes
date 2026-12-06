@@ -85,6 +85,8 @@ export const BRANCH_LIST = [
   JUNCTION_ROUTES.branches.right
 ];
 
+export const FIRST_PATHWAY_PORTAL_S = 11.5;
+
 export function sampleBranchAtDistance(branch, s) {
   const pts = branch.pts;
   const clampedS = clamp(s, 0, branch.length);
@@ -110,6 +112,12 @@ export function sampleBranchAtDistance(branch, s) {
   }
   const last = pts[pts.length - 1];
   return { x: last.x, z: last.z, s: branch.length, tx: 0, tz: -1 };
+}
+
+export function projectOntoBranch(branchId, x, z) {
+  const br = JUNCTION_ROUTES.branches[branchId];
+  if (!br) return null;
+  return nearestPointOnPolyline(x, z, br.pts, br.walkableLength);
 }
 
 function nearestPointOnPolyline(x, z, pts, maxS = Infinity) {

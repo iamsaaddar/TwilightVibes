@@ -6,6 +6,7 @@ export class HUD {
     this.loadingLabel = document.getElementById('loading-label');
     this.startBtn = document.getElementById('start-btn');
     this.indicator = document.getElementById('audio-indicator');
+    this.locationTitle = document.getElementById('location-title');
     this.statusSubtitle = document.getElementById('status-subtitle');
     this.qualityLabel = document.getElementById('quality-label');
     this.hudTop = document.getElementById('hud-top');
@@ -45,6 +46,12 @@ export class HUD {
     if (this.startBtn) {
       this.startBtn.disabled = true;
       this.startBtn.textContent = '3D Renderer Unavailable';
+    }
+  }
+
+  setLocationTitle(text) {
+    if (this.locationTitle && text) {
+      this.locationTitle.textContent = text;
     }
   }
 

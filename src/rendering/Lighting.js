@@ -40,8 +40,9 @@ export class Lighting {
   }
 
   updatePosition(playerPos) {
-    this.dirLight.position.set(playerPos.x + 10, 26, playerPos.z - 14);
-    this.dirLight.target.position.set(playerPos.x, 0, playerPos.z - 10);
+    const py = playerPos.y || 0;
+    this.dirLight.position.set(playerPos.x + 10, py + 26, playerPos.z - 14);
+    this.dirLight.target.position.set(playerPos.x, py, playerPos.z - 10);
     this.dirLight.target.updateMatrixWorld();
   }
 }

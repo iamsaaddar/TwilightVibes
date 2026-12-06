@@ -189,4 +189,24 @@ export class Trees {
     this.updateBounds(this.logInstanced, getTrailCenterX(playerZ), 1, playerZ, 58);
     this.logInstanced.instanceMatrix.needsUpdate = true;
   }
+
+  dispose() {
+    const meshes = [this.trunkInstanced, this.foliageInstanced, this.logInstanced];
+    const disposed = new Set();
+    for (const m of meshes) {
+      if (!m) continue;
+      this.scene.remove(m);
+      if (m.geometry && !disposed.has(m.geometry)) {
+        m.geometry.dispose();
+        disposed.add(m.geometry);
+      }
+      if (m.material && !disposed.has(m.material)) {
+        m.material.dispose();
+        disposed.add(m.material);
+      }
+    }
+    this.trunkInstanced = null;
+    this.foliageInstanced = null;
+    this.logInstanced = null;
+  }
 }
