@@ -1,4 +1,5 @@
 import { WORLD_SETTINGS } from '../config/settings.js';
+import { resolveJunctionExclusionX } from './forest/ForestRoutes.js';
 import { getTerrainHeight } from './Terrain.js';
 import { getTrailCenterX } from './Trails.js';
 import { createCrossCardGeometry } from './Vegetation.js';
@@ -89,8 +90,9 @@ export class Trees {
       const trailX = getTrailCenterX(z);
       const side = Math.random() > 0.5 ? 1 : -1;
       const offset = 1.6 + Math.pow(Math.random(), 0.85) * 22;
+      const rawX = trailX + side * offset;
       this.treeItems.push({
-        x: trailX + side * offset,
+        x: resolveJunctionExclusionX(rawX, z, 3.2),
         z,
         scale: 0.7 + Math.random() * 0.9,
         rotY: Math.random() * Math.PI * 2
@@ -102,8 +104,9 @@ export class Trees {
       const z = -WORLD_SETTINGS.frontExtent + Math.random() * this.chunkLength;
       const tx = getTrailCenterX(z);
       const side = Math.random() > 0.5 ? 1 : -1;
+      const rawX = tx + side * (1.8 + Math.random() * 18);
       this.logItems.push({
-        x: tx + side * (1.8 + Math.random() * 18),
+        x: resolveJunctionExclusionX(rawX, z, 2.6),
         z,
         scale: 0.65 + Math.random() * 0.7,
         rotY: Math.random() * Math.PI
@@ -138,7 +141,8 @@ export class Trees {
         while (it.z < front) it.z += this.chunkLength;
         const tx = getTrailCenterX(it.z);
         const side = it.x >= prevTrailX ? 1 : -1;
-        it.x = tx + side * (1.6 + Math.pow(Math.random(), 0.85) * 22);
+        const rawX = tx + side * (1.6 + Math.pow(Math.random(), 0.85) * 22);
+        it.x = resolveJunctionExclusionX(rawX, it.z, 3.2);
       }
       const y = getTerrainHeight(it.x, it.z) - 0.2;
       d.position.set(it.x, y, it.z);
@@ -171,7 +175,8 @@ export class Trees {
         while (it.z < front) it.z += this.chunkLength;
         const tx = getTrailCenterX(it.z);
         const side = Math.random() > 0.5 ? 1 : -1;
-        it.x = tx + side * (1.8 + Math.random() * 18);
+        const rawX = tx + side * (1.8 + Math.random() * 18);
+        it.x = resolveJunctionExclusionX(rawX, it.z, 2.6);
       }
       const y = getTerrainHeight(it.x, it.z) + 0.1;
       d.position.set(it.x, y, it.z);

@@ -11,7 +11,7 @@ export class InputController {
     this.keys = {};
   }
 
-  bind(domElement, onToggleHud = null) {
+  bind(domElement, onToggleHud = null, onSkipJunction = null) {
     const down = (x, y) => {
       this.isDragging = true;
       this.prevMouse = { x, y };
@@ -45,6 +45,8 @@ export class InputController {
       if (e.code === 'KeyH') {
         if (onToggleHud) onToggleHud();
         else if (window.toggleHUD) window.toggleHUD();
+      } else if (e.code === 'KeyJ' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (onSkipJunction) onSkipJunction();
       }
     });
     addEventListener('keyup', e => {

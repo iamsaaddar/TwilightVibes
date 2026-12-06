@@ -3,6 +3,8 @@ import { SIMULATION_DEFAULTS } from '../config/settings.js';
 import { ForestAudioEngine } from '../audio/ForestAudioEngine.js';
 import { InputController } from '../controls/InputController.js';
 import { EnvironmentBuilder } from '../environment/EnvironmentBuilder.js';
+import { JUNCTION_X, JUNCTION_Z, PLAZA_CENTER_Z } from '../environment/forest/ForestRoutes.js';
+import { getTrailCenterX } from '../environment/Trails.js';
 import { Lighting } from '../rendering/Lighting.js';
 import { PostProcessing } from '../rendering/PostProcessing.js';
 import { JourneyProgress } from '../world/JourneyProgress.js';
@@ -54,6 +56,7 @@ export class ForestSimulation {
         this.currentMood
       );
       this.environment.build();
+      this.player.setJunctionNavigation(this.environment.junctionNav);
 
       this.postProcessing = new PostProcessing(
         this.sceneManager.scene,
@@ -64,12 +67,14 @@ export class ForestSimulation {
 
       this.input.bind(
         this.sceneManager.renderer.domElement,
-        () => (this.hud ? this.hud.toggle() : window.toggleHUD && window.toggleHUD())
+        () => (this.hud ? this.hud.toggle() : window.toggleHUD && window.toggleHUD()),
+        () => this.skipToJunction()
       );
       this.sceneManager.bindResize(() => this.postProcessing.resize());
 
       this.ready = true;
       this.environment.updateInstances(this.player.playerPos, this.highDetail, this.sceneManager.camera);
+      window.skipToJunction = () => this.skipToJunction();
       window.dispatchEvent(new Event('forest-ready'));
     }).catch((err) => {
       const msg = err instanceof Error ? err.message : 'Failed to load forest assets.';
@@ -143,6 +148,45 @@ export class ForestSimulation {
       const el = document.getElementById('quality-label');
       if (el) el.textContent = this.highDetail ? 'High' : 'Perf';
     }
+  }
+
+  skipToJunction() {
+    if (!this.ready || !this.environment || !this.postProcessing) return false;
+
+    const z = JUNCTION_Z + 9.5;
+    const x = getTrailCenterX(z);
+    const y = this.environment.getTerrainHeight(x, z) + SIMULATION_DEFAULTS.playerHeight;
+
+    this.player.playerPos.set(x, y, z);
+    const yaw = Math.atan2(-(JUNCTION_X - x), -(PLAZA_CENTER_Z - z));
+    this.input.targetYaw = yaw;
+    this.player.lookYaw = yaw;
+    this.input.targetPitch = -0.04;
+    this.player.lookPitch = -0.04;
+    this.input.keys = {};
+
+    if (this.environment.junctionNav) {
+      this.environment.junctionNav.reset();
+    }
+
+    this.journey.distance = Math.max(0, -z);
+    this.journey.lastZ = z;
+    this.journey.progress = Math.min(1, this.journey.distance / this.journey.targetDistance);
+    this.journey.completed = this.journey.distance >= this.journey.targetDistance;
+
+    this.environment.terrain.lastSnappedZ = null;
+    this.environment.trails.lastTrailBuildZ = null;
+
+    this.lighting.updatePosition(this.player.playerPos);
+    this.environment.update(
+      this.player.playerPos,
+      this.sceneManager.camera,
+      0.016,
+      0,
+      this.highDetail
+    );
+    this.player.update(0, 0);
+    return true;
   }
 
   update(dt, elapsed) {

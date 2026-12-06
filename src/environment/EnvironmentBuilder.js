@@ -1,4 +1,6 @@
 import { Atmosphere } from './Atmosphere.js';
+import { Junction } from './forest/Junction.js';
+import { JunctionNavigation } from './forest/JunctionNavigation.js';
 import { getTerrainHeight, Terrain } from './Terrain.js';
 import { getTrailCenterX, Trails } from './Trails.js';
 import { Trees } from './Trees.js';
@@ -11,6 +13,8 @@ export class EnvironmentBuilder {
     this.vegetation = new Vegetation(scene, textures);
     this.atmosphere = new Atmosphere(scene, initialMood);
     this.trails = new Trails(scene, renderer, textures, getTerrainHeight);
+    this.junction = new Junction(scene, textures, this.trails, initialMood);
+    this.junctionNav = new JunctionNavigation();
   }
 
   build() {
@@ -19,11 +23,13 @@ export class EnvironmentBuilder {
     this.vegetation.build();
     this.atmosphere.build();
     this.trails.build();
+    this.junction.build();
   }
 
   updateWind(elapsed) {
     this.trees.updateWind(elapsed);
     this.vegetation.updateWind(elapsed);
+    this.junction.updateWind(elapsed);
   }
 
   updateInstances(playerPos, highDetail) {
@@ -38,11 +44,13 @@ export class EnvironmentBuilder {
     this.terrain.update(playerPos.z);
     this.updateInstances(playerPos.z, highDetail);
     this.trails.update(playerPos.z);
+    this.junction.update(playerPos.z, cameraPos);
     this.atmosphere.update(playerPos, cameraPos, dt, elapsed);
   }
 
   setMood(mood) {
     this.atmosphere.setMistOpacity(mood.mistOpacity);
+    this.junction.setMood(mood);
   }
 
   getTrailCenterX(z) {

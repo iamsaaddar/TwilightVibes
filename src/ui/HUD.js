@@ -169,6 +169,10 @@ export class HUD {
       this.indicator.classList.toggle('bg-rose-400', m);
     });
 
+    const skipBtn = document.getElementById('skip-junction-btn');
+    if (skipBtn) {
+      skipBtn.addEventListener('click', () => sim.skipToJunction());
+    }
     document.getElementById('quality-btn').addEventListener('click', () => sim.toggleQuality());
     document.getElementById('toggle-hud-btn').addEventListener('click', () => this.toggle());
     this.restoreHudBtn.addEventListener('click', () => this.toggle());

@@ -20,21 +20,46 @@ export class PlayerController {
 
     this.walkCycle = 0;
     this.lastStepHalfCycle = 0;
+    this.junctionNav = null;
 
     this.camera.position.copy(this.playerPos);
   }
 
+  setJunctionNavigation(junctionNav) {
+    this.junctionNav = junctionNav;
+  }
+
   update(dt, elapsed) {
+    const prevX = this.playerPos.x;
+    const prevZ = this.playerPos.z;
     let fwd = 0, str = 0;
+    let spd = 0;
+
     if (this.isAutoWalk) {
       if (this.isWalking) fwd = 1.95 * this.walkSpeed;
-      const tx = getTrailCenterX(this.playerPos.z);
-      this.playerPos.x = THREE.MathUtils.lerp(this.playerPos.x, tx, dt * 2.5);
-      if (!this.input.isDragging) {
-        const ah = getTrailCenterX(this.playerPos.z - 8);
-        const cy = Math.atan2(-(ah - this.playerPos.x), 8) * 0.65;
-        this.input.targetYaw = THREE.MathUtils.lerp(this.input.targetYaw, cy, dt * 1.4);
-        this.input.targetPitch = THREE.MathUtils.lerp(this.input.targetPitch, 0.01, dt * 1.2);
+      if (this.junctionNav && this.junctionNav.shouldControlAutoWalk(this.playerPos)) {
+        const step = this.junctionNav.getAutoWalkStep(this.playerPos, fwd * dt, dt);
+        this.playerPos.x = step.x;
+        this.playerPos.z = step.z;
+        if (!this.input.isDragging) {
+          this.input.targetYaw = step.lerpAngle(this.input.targetYaw, step.targetYaw, Math.min(1, dt * 2.2));
+          this.input.targetPitch = THREE.MathUtils.lerp(this.input.targetPitch, 0.01, dt * 1.2);
+        }
+        const actualDist = Math.hypot(this.playerPos.x - prevX, this.playerPos.z - prevZ);
+        spd = step.arrived && actualDist < 0.004 ? 0 : (dt > 0 ? actualDist / dt : 0);
+      } else {
+        const tx = getTrailCenterX(this.playerPos.z);
+        this.playerPos.x = THREE.MathUtils.lerp(this.playerPos.x, tx, dt * 2.5);
+        if (!this.input.isDragging) {
+          const ah = getTrailCenterX(this.playerPos.z - 8);
+          const cy = Math.atan2(-(ah - this.playerPos.x), 8) * 0.65;
+          this.input.targetYaw = THREE.MathUtils.lerp(this.input.targetYaw, cy, dt * 1.4);
+          this.input.targetPitch = THREE.MathUtils.lerp(this.input.targetPitch, 0.01, dt * 1.2);
+        }
+        if (Math.abs(fwd) > 0.01) {
+          this.playerPos.z -= fwd * dt;
+        }
+        spd = fwd;
       }
     } else {
       const sp = 2.4 * this.walkSpeed;
@@ -42,21 +67,22 @@ export class PlayerController {
       if (this.input.keys['KeyS'] || this.input.keys['ArrowDown']) fwd -= sp * 0.7;
       if (this.input.keys['KeyA'] || this.input.keys['ArrowLeft']) str -= sp * 0.8;
       if (this.input.keys['KeyD'] || this.input.keys['ArrowRight']) str += sp * 0.8;
-    }
 
-    if (Math.abs(fwd) > 0.01 || Math.abs(str) > 0.01) {
-      if (this.isAutoWalk) {
-        this.playerPos.z -= fwd * dt;
-      } else {
+      if (Math.abs(fwd) > 0.01 || Math.abs(str) > 0.01) {
         const f = new THREE.Vector3(-Math.sin(this.lookYaw), 0, -Math.cos(this.lookYaw));
         const r = new THREE.Vector3(Math.cos(this.lookYaw), 0, -Math.sin(this.lookYaw));
         this.playerPos.addScaledVector(f, fwd * dt);
         this.playerPos.addScaledVector(r, str * dt);
       }
+
+      if (this.junctionNav) {
+        this.junctionNav.constrainPosition(this.playerPos);
+      }
+      const actualDist = Math.hypot(this.playerPos.x - prevX, this.playerPos.z - prevZ);
+      spd = dt > 0 ? actualDist / dt : 0;
     }
 
     const gy = getTerrainHeight(this.playerPos.x, this.playerPos.z);
-    const spd = Math.hypot(fwd, str);
     let by = 0, bx = 0, roll = 0;
     if (spd > 0.1) {
       const sf = 3.1 * (spd / 1.95);

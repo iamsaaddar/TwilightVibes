@@ -1,3 +1,5 @@
+import { isForkNearJunction, JUNCTION_Z } from './forest/ForestRoutes.js';
+
 const THREE = window.THREE;
 
 export function getTrailCenterX(z) {
@@ -103,21 +105,27 @@ export class Trails {
     const indices = [];
     let offset = 0;
 
-    this.addTrailSegment(
-      positions,
-      uvs,
-      indices,
-      offset,
-      centerZ + halfLen,
-      centerZ - halfLen,
-      z => getTrailCenterX(z),
-      () => mainWidth,
-      segs
-    );
-    offset += (segs + 1) * 2;
+    const zStart = centerZ + halfLen;
+    const zEnd = Math.max(centerZ - halfLen, JUNCTION_Z + 1.8);
+    if (zStart > zEnd + 0.5) {
+      const mainSegs = Math.max(12, Math.round(segs * (zStart - zEnd) / (halfLen * 2)));
+      this.addTrailSegment(
+        positions,
+        uvs,
+        indices,
+        offset,
+        zStart,
+        zEnd,
+        z => getTrailCenterX(z),
+        () => mainWidth,
+        mainSegs
+      );
+      offset += (mainSegs + 1) * 2;
+    }
 
     const forks = this.getForksInRange(centerZ - halfLen, centerZ + halfLen);
     for (const f of forks) {
+      if (isForkNearJunction(f.zStart, f.zEnd)) continue;
       const fSegs = Math.max(18, Math.floor(segs * (f.zEnd - f.zStart) / (halfLen * 2)));
       const len = f.zEnd - f.zStart;
       this.addTrailSegment(
@@ -134,6 +142,11 @@ export class Trails {
       offset += (fSegs + 1) * 2;
     }
 
+    if (positions.length === 0) {
+      this.trailMesh.visible = false;
+      return;
+    }
+    this.trailMesh.visible = true;
     this.trailGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     this.trailGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     this.trailGeo.setIndex(indices);
