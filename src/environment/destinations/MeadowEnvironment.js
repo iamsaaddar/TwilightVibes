@@ -178,6 +178,8 @@ export class MeadowEnvironment {
     this._flowerHighCounts = [];
     this._fernHighCount = 0;
     this._shrubHighCount = 0;
+    this._silhouetteMats = [];
+    this._lowerMistMat = null;
 
     this._dummy = new THREE.Object3D();
     this._disposables = [];
@@ -189,20 +191,20 @@ export class MeadowEnvironment {
   }
 
   getVisualSettings(moodKey) {
-    // Cool overcast Pacific Northwest woodland clearing — luminous open meadow framed by deep shadows
+    // Cool overcast Pacific Northwest woodland clearing — luminous open meadow framed by deep misted shadows
     if (moodKey === 'dawn') {
       return {
         sky: 0x42535a,
         fog: 0x4b5c61,
-        fogDensity: 0.0135,
+        fogDensity: 0.0156,
         dirColor: 0xe6e5d8,
         dirIntensity: 1.08,
         hemiSky: 0x8ea6aa,
-        hemiGround: 0x263222,
+        hemiGround: 0x243020,
         hemiIntensity: 0.96,
-        mistOpacity: 0.22,
+        mistOpacity: 0.27,
         shaftOpacity: 0.085,
-        cameraFar: 94,
+        cameraFar: 98,
         bloomStrength: 0.14,
         godRaysExposure: 0.14
       };
@@ -211,15 +213,15 @@ export class MeadowEnvironment {
       return {
         sky: 0x526369,
         fog: 0x5a6b6e,
-        fogDensity: 0.0098,
+        fogDensity: 0.0118,
         dirColor: 0xf4f1e3,
         dirIntensity: 1.28,
         hemiSky: 0xa7bcbc,
-        hemiGround: 0x303e29,
+        hemiGround: 0x2c3a26,
         hemiIntensity: 1.08,
-        mistOpacity: 0.16,
+        mistOpacity: 0.2,
         shaftOpacity: 0.105,
-        cameraFar: 94,
+        cameraFar: 98,
         bloomStrength: 0.15,
         godRaysExposure: 0.15
       };
@@ -228,15 +230,15 @@ export class MeadowEnvironment {
     return {
       sky: 0x47595f,
       fog: 0x4e6063,
-      fogDensity: 0.0112,
+      fogDensity: 0.0136,
       dirColor: 0xf0ede0,
       dirIntensity: 1.22,
       hemiSky: 0x99b0b0,
-      hemiGround: 0x2b3824,
+      hemiGround: 0x283522,
       hemiIntensity: 1.02,
-      mistOpacity: 0.18,
+      mistOpacity: 0.23,
       shaftOpacity: 0.095,
-      cameraFar: 94,
+      cameraFar: 98,
       bloomStrength: 0.15,
       godRaysExposure: 0.15
     };
@@ -312,6 +314,8 @@ export class MeadowEnvironment {
     this._flowerMeshes = [];
     this._fernMesh = null;
     this._shrubMesh = null;
+    this._silhouetteMats = [];
+    this._lowerMistMat = null;
     this.root.visible = false;
     this.state = ENV_STATE.UNINITIALIZED;
   }
@@ -387,8 +391,8 @@ export class MeadowEnvironment {
 
   buildTerrain() {
     const g = this.textures;
-    const size = 104;
-    const segs = 90;
+    const size = 116;
+    const segs = 98;
 
     const positions = [];
     const uvs = [];
@@ -408,23 +412,29 @@ export class MeadowEnvironment {
         uvs.push(wx * 0.23, wz * 0.23);
 
         const { r, rimR } = getMeadowRimInfo(wx, wz);
-        const insideWoods = smoothstep(r, rimR - 3.0, rimR + 4.5);
+        const rimSkirt = smoothstep(r, rimR - 3.6, rimR + 1.8);
+        const insideWoods = smoothstep(r, rimR - 1.8, rimR + 7.2);
+        const dapple = 0.5 + 0.5 * Math.sin(wx * 0.44 + wz * 0.29) * Math.cos(wx * 0.31 - wz * 0.41);
         const sunlitCrest = Math.exp(-((wx + 1.8) ** 2 + (wz + 4.2) ** 2) / 62.0);
-        const entryFootpath = smoothstep(wz, 18.0, 23.0) * (1.0 - smoothstep(Math.abs(wx), 0.75, 2.0));
+        const entryFootpath = smoothstep(wz, 18.0, 23.2) * (1.0 - smoothstep(Math.abs(wx), 0.75, 2.05));
 
-        // Muted olive meadow turf fading organically into darker mossy woodland earth under perimeter trees
-        let cr = THREE.MathUtils.lerp(0.62, 0.25, insideWoods);
-        let cg = THREE.MathUtils.lerp(0.68, 0.34, insideWoods);
-        let cb = THREE.MathUtils.lerp(0.49, 0.24, insideWoods);
+        // Muted olive meadow turf fading organically through dappled canopy shade into deep woodland floor shadow
+        let cr = THREE.MathUtils.lerp(0.64, 0.34, rimSkirt * (0.65 + dapple * 0.35));
+        let cg = THREE.MathUtils.lerp(0.70, 0.42, rimSkirt * (0.65 + dapple * 0.35));
+        let cb = THREE.MathUtils.lerp(0.50, 0.29, rimSkirt * (0.65 + dapple * 0.35));
 
-        cr = THREE.MathUtils.lerp(cr, 0.78, sunlitCrest * 0.42);
-        cg = THREE.MathUtils.lerp(cg, 0.82, sunlitCrest * 0.42);
-        cb = THREE.MathUtils.lerp(cb, 0.62, sunlitCrest * 0.35);
+        cr = THREE.MathUtils.lerp(cr, 0.13, insideWoods);
+        cg = THREE.MathUtils.lerp(cg, 0.20, insideWoods);
+        cb = THREE.MathUtils.lerp(cb, 0.14, insideWoods);
+
+        cr = THREE.MathUtils.lerp(cr, 0.79, sunlitCrest * 0.42);
+        cg = THREE.MathUtils.lerp(cg, 0.83, sunlitCrest * 0.42);
+        cb = THREE.MathUtils.lerp(cb, 0.63, sunlitCrest * 0.35);
 
         // Worn mossy dirt path at the south bush passage
-        cr = THREE.MathUtils.lerp(cr, 0.42, entryFootpath * 0.65);
-        cg = THREE.MathUtils.lerp(cg, 0.41, entryFootpath * 0.65);
-        cb = THREE.MathUtils.lerp(cb, 0.32, entryFootpath * 0.65);
+        cr = THREE.MathUtils.lerp(cr, 0.38, entryFootpath * 0.68);
+        cg = THREE.MathUtils.lerp(cg, 0.38, entryFootpath * 0.68);
+        cb = THREE.MathUtils.lerp(cb, 0.29, entryFootpath * 0.68);
 
         colors.push(cr, cg, cb);
 
@@ -701,7 +711,7 @@ export class MeadowEnvironment {
 
     const inReturnPassage = (x, z, pad = 2.0) => (
       z >= MEADOW_RETURN_PASSAGE_START_Z - 1.2 &&
-      z <= MEADOW_RETURN_PASSAGE_END_Z + 4.5 &&
+      z <= MEADOW_RETURN_PASSAGE_END_Z + 6.5 &&
       Math.abs(x) < pad
     );
 
@@ -811,7 +821,9 @@ export class MeadowEnvironment {
       d.scale.set(it.sx, it.sy, it.sz);
       d.updateMatrix();
       shrubMesh.setMatrixAt(i, d.matrix);
-      col.setHSL(0.27 + (i % 5) * 0.015, 0.22, 0.55 + (i % 4) * 0.07);
+      const { r, rimR } = getMeadowRimInfo(it.x, it.z);
+      const depthShade = THREE.MathUtils.clamp((r - rimR) / 6.2, 0, 1);
+      col.setHSL(0.27 + (i % 5) * 0.015, 0.22, 0.56 - depthShade * 0.2 + (i % 4) * 0.055);
       shrubMesh.setColorAt(i, col);
     });
     shrubMesh.instanceMatrix.needsUpdate = true;
@@ -822,10 +834,10 @@ export class MeadowEnvironment {
 
     // 3. Tier 2b & 3: Young irregular saplings + towering Pacific Northwest conifers (3 staggered rings)
     const sapItems = [];
-    for (let i = 0; i < 120; i++) {
-      const ang = (i / 120) * Math.PI * 2 + (rand() - 0.5) * 0.08;
+    for (let i = 0; i < 128; i++) {
+      const ang = (i / 128) * Math.PI * 2 + (rand() - 0.5) * 0.08;
       const rimR = getMeadowRimRadius(ang);
-      const r = rimR + 1.0 + rand() * 7.5;
+      const r = rimR + 0.9 + rand() * 7.6;
       const x = Math.cos(ang) * r;
       const z = Math.sin(ang) * r;
       if (inReturnPassage(x, z, 2.2)) continue;
@@ -835,7 +847,7 @@ export class MeadowEnvironment {
     const sapTrunkGeo = new THREE.CylinderGeometry(0.05, 0.15, 7.6, 6);
     sapTrunkGeo.translate(0, 3.8, 0);
     sapTrunkGeo.computeBoundingSphere();
-    const sapCrownGeo = createCrossCardGeometry(2.1, 2.8, 4, 1.8, 6.8);
+    const sapCrownGeo = createCrossCardGeometry(2.25, 2.95, 5, 1.35, 6.8);
     sapCrownGeo.computeBoundingSphere();
 
     const barkMat = new THREE.MeshStandardMaterial({
@@ -852,7 +864,7 @@ export class MeadowEnvironment {
       side: THREE.DoubleSide,
       roughness: 0.76,
       metalness: 0.03,
-      color: 0xcfe0ce
+      color: 0xc5d8c5
     });
     const firDepthMat = new THREE.MeshDepthMaterial({
       depthPacking: THREE.RGBADepthPacking,
@@ -871,7 +883,7 @@ export class MeadowEnvironment {
       d.updateMatrix();
       sapTrunks.setMatrixAt(i, d.matrix);
       sapCrowns.setMatrixAt(i, d.matrix);
-      col.setHSL(0.28 + (i % 4) * 0.015, 0.22, 0.48 + (i % 3) * 0.06);
+      col.setHSL(0.28 + (i % 4) * 0.015, 0.22, 0.42 + (i % 3) * 0.055);
       sapCrowns.setColorAt(i, col);
     });
     sapTrunks.instanceMatrix.needsUpdate = true;
@@ -883,9 +895,9 @@ export class MeadowEnvironment {
 
     const treeItems = [];
     const ringOffsets = [
-      { count: 48, minOff: 2.3, span: 3.4, minScale: 0.85 },
-      { count: 54, minOff: 6.0, span: 5.5, minScale: 0.98 },
-      { count: 48, minOff: 11.8, span: 7.5, minScale: 1.08 }
+      { count: 52, minOff: 2.2, span: 3.5, minScale: 0.86, ringIdx: 0 },
+      { count: 56, minOff: 6.0, span: 5.5, minScale: 0.98, ringIdx: 1 },
+      { count: 50, minOff: 11.8, span: 7.5, minScale: 1.08, ringIdx: 2 }
     ];
     ringOffsets.forEach((ring, rIdx) => {
       for (let i = 0; i < ring.count; i++) {
@@ -895,14 +907,20 @@ export class MeadowEnvironment {
         const x = Math.cos(ang) * r;
         const z = Math.sin(ang) * r;
         if (inReturnPassage(x, z, 2.55)) continue;
-        treeItems.push({ x, z, scale: ring.minScale + rand() * 0.55, rotY: rand() * Math.PI * 2 });
+        treeItems.push({
+          x,
+          z,
+          scale: ring.minScale + rand() * 0.55,
+          rotY: rand() * Math.PI * 2,
+          ringIdx: ring.ringIdx
+        });
       }
     });
 
     const treeTrunkGeo = new THREE.CylinderGeometry(0.22, 0.48, 25, 7);
     treeTrunkGeo.translate(0, 12.5, 0);
     treeTrunkGeo.computeBoundingSphere();
-    const treeCrownGeo = createCrossCardGeometry(4.4, 4.9, 6, 3.8, 22.8);
+    const treeCrownGeo = createCrossCardGeometry(4.65, 5.15, 7, 2.45, 22.8);
     treeCrownGeo.computeBoundingSphere();
 
     const treeTrunks = new THREE.InstancedMesh(treeTrunkGeo, barkMat, treeItems.length);
@@ -918,7 +936,9 @@ export class MeadowEnvironment {
       d.updateMatrix();
       treeTrunks.setMatrixAt(i, d.matrix);
       treeCrowns.setMatrixAt(i, d.matrix);
-      col.setHSL(0.28 + (i % 5) * 0.012, 0.2, 0.36 + (i % 4) * 0.055);
+      // Deepen outer tree rings progressively so foreground conifers separate cleanly into deep forest shadow
+      const ringDarken = it.ringIdx === 0 ? 0.38 : it.ringIdx === 1 ? 0.29 : 0.22;
+      col.setHSL(0.28 + (i % 5) * 0.012, 0.2, ringDarken + (i % 4) * 0.04);
       treeCrowns.setColorAt(i, col);
     });
     treeTrunks.instanceMatrix.needsUpdate = true;
@@ -993,45 +1013,8 @@ export class MeadowEnvironment {
     logMesh.frustumCulled = false;
     this.root.add(logMesh);
 
-    // 5. Tier 4: Deep conifer silhouette wall ring sealing the horizon cleanly behind trees
-    const curtainCanvas = document.createElement('canvas');
-    curtainCanvas.width = 512;
-    curtainCanvas.height = 256;
-    const cctx = curtainCanvas.getContext('2d');
-    const cGrad = cctx.createLinearGradient(0, 0, 0, 256);
-    cGrad.addColorStop(0.0, 'rgba(18,28,20,0.45)');
-    cGrad.addColorStop(0.35, 'rgba(15,24,16,0.92)');
-    cGrad.addColorStop(1.0, 'rgba(12,20,13,1.0)');
-    cctx.fillStyle = cGrad;
-    cctx.fillRect(0, 0, 512, 256);
-    for (let t = 0; t < 28; t++) {
-      const tx = (t / 28) * 512;
-      const tw = 12 + (t % 4) * 5;
-      cctx.fillStyle = t % 2 === 0 ? 'rgba(10,18,12,0.85)' : 'rgba(20,31,21,0.75)';
-      cctx.beginPath();
-      cctx.moveTo(tx - tw, 256);
-      cctx.lineTo(tx, 14 + (t % 5) * 14);
-      cctx.lineTo(tx + tw, 256);
-      cctx.closePath();
-      cctx.fill();
-    }
-    const curtainTex = new THREE.CanvasTexture(curtainCanvas);
-    curtainTex.wrapS = THREE.RepeatWrapping;
-    curtainTex.wrapT = THREE.ClampToEdgeWrapping;
-    curtainTex.repeat.set(8, 1);
-    curtainTex.encoding = THREE.sRGBEncoding;
-    this._localTextures.push(curtainTex);
-
-    const curtainGeo = new THREE.CylinderGeometry(45, 45, 32, 36, 1, true);
-    curtainGeo.translate(0, 14.5, 0);
-    const curtainMat = new THREE.MeshBasicMaterial({
-      map: curtainTex,
-      transparent: true,
-      side: THREE.BackSide,
-      depthWrite: false
-    });
-    const curtainMesh = new THREE.Mesh(curtainGeo, curtainMat);
-    this.root.add(curtainMesh);
+    // 5. Tier 4: Lightweight static tree-shadow layers & contoured fog-blended silhouette curtains
+    this.buildBoundaryShadowsAndCurtains(inReturnPassage);
 
     this._disposables.push(
       fernGeo, fernMat,
@@ -1039,44 +1022,436 @@ export class MeadowEnvironment {
       sapTrunkGeo, sapCrownGeo, barkMat, firMat, firDepthMat,
       treeTrunkGeo, treeCrownGeo,
       rockGeo, rockMat,
-      logGeo,
-      curtainGeo, curtainMat
+      logGeo
     );
   }
 
+  createTreeSilhouetteTexture() {
+    const w = 512;
+    const h = 256;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, w, h);
+
+    // Back-layer softer misty conifers for deep woodland layering
+    const farTrees = [
+      { cx: 26, top: 24, span: 48 },
+      { cx: 92, top: 14, span: 54 },
+      { cx: 162, top: 28, span: 50 },
+      { cx: 234, top: 10, span: 58 },
+      { cx: 306, top: 26, span: 52 },
+      { cx: 376, top: 16, span: 56 },
+      { cx: 448, top: 22, span: 54 },
+      { cx: 500, top: 30, span: 46 }
+    ];
+    for (const tr of farTrees) {
+      for (let t = 0; t < 10; t++) {
+        const frac = t / 9;
+        const yTop = tr.top + frac * (h - tr.top - 22);
+        const tierH = 22 + frac * 14;
+        const halfW = (0.18 + frac * 0.82) * tr.span * 0.58;
+        ctx.fillStyle = `rgba(22, 34, 27, ${(0.48 + frac * 0.28).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.moveTo(tr.cx, yTop);
+        ctx.lineTo(tr.cx - halfW, yTop + tierH);
+        ctx.lineTo(tr.cx - halfW * 0.25, yTop + tierH * 0.84);
+        ctx.lineTo(tr.cx + halfW * 0.25, yTop + tierH * 0.84);
+        ctx.lineTo(tr.cx + halfW, yTop + tierH);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    // Foreground overlapping dark spruce/fir silhouettes with irregular boughs & trunks
+    const nearTrees = [
+      { cx: 58, top: 18, span: 56 },
+      { cx: 128, top: 8, span: 62 },
+      { cx: 198, top: 22, span: 54 },
+      { cx: 270, top: 12, span: 64 },
+      { cx: 342, top: 24, span: 54 },
+      { cx: 414, top: 10, span: 60 },
+      { cx: 480, top: 20, span: 52 }
+    ];
+    for (const tr of nearTrees) {
+      const trunkGrad = ctx.createLinearGradient(0, tr.top + 18, 0, h);
+      trunkGrad.addColorStop(0, 'rgba(13, 22, 16, 0.72)');
+      trunkGrad.addColorStop(1, 'rgba(8, 15, 11, 0.96)');
+      ctx.fillStyle = trunkGrad;
+      ctx.fillRect(tr.cx - 4.5, tr.top + 16, 9, h - tr.top - 16);
+
+      const tiers = 11;
+      for (let t = 0; t < tiers; t++) {
+        const frac = t / (tiers - 1);
+        const yTop = tr.top + frac * (h - tr.top - 24);
+        const tierH = 24 + frac * 15;
+        const halfW = (0.16 + frac * 0.84) * tr.span * 0.62;
+        const alpha = 0.66 + frac * 0.3;
+        ctx.fillStyle = `rgba(11, 20, 15, ${alpha.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.moveTo(tr.cx, yTop);
+        ctx.lineTo(tr.cx - halfW * 0.68, yTop + tierH * 0.62);
+        ctx.lineTo(tr.cx - halfW, yTop + tierH);
+        ctx.lineTo(tr.cx - halfW * 0.22, yTop + tierH * 0.82);
+        ctx.lineTo(tr.cx + halfW * 0.22, yTop + tierH * 0.82);
+        ctx.lineTo(tr.cx + halfW, yTop + tierH);
+        ctx.lineTo(tr.cx + halfW * 0.68, yTop + tierH * 0.62);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    // Solid shadowed lower forest floor band so zero bright gaps appear between tree trunks
+    const floorGrad = ctx.createLinearGradient(0, h * 0.56, 0, h);
+    floorGrad.addColorStop(0, 'rgba(10, 18, 13, 0)');
+    floorGrad.addColorStop(0.55, 'rgba(10, 17, 13, 0.76)');
+    floorGrad.addColorStop(1, 'rgba(8, 14, 11, 0.98)');
+    ctx.fillStyle = floorGrad;
+    ctx.fillRect(0, h * 0.56, w, h * 0.44);
+
+    // Feathered top fade so upper silhouettes dissolve organically into Pacific Northwest fog
+    ctx.globalCompositeOperation = 'destination-in';
+    const topFade = ctx.createLinearGradient(0, 0, 0, h);
+    topFade.addColorStop(0.0, 'rgba(255,255,255,0)');
+    topFade.addColorStop(0.16, 'rgba(255,255,255,0.68)');
+    topFade.addColorStop(0.42, 'rgba(255,255,255,1)');
+    topFade.addColorStop(1.0, 'rgba(255,255,255,1)');
+    ctx.fillStyle = topFade;
+    ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = 'source-over';
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.encoding = THREE.sRGBEncoding;
+    this._localTextures.push(tex);
+    return tex;
+  }
+
+  createLowerUndergrowthShadowTexture() {
+    const size = 256;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, size, size);
+
+    // Dark layered woodland fern & shrub shadow mounds masking lower-trunk & shrub gaps
+    const mounds = [
+      { cx: 28, rX: 44, rY: 105, alpha: 0.84 },
+      { cx: 78, rX: 50, rY: 132, alpha: 0.9 },
+      { cx: 132, rX: 56, rY: 120, alpha: 0.88 },
+      { cx: 186, rX: 48, rY: 138, alpha: 0.92 },
+      { cx: 232, rX: 44, rY: 108, alpha: 0.84 }
+    ];
+    for (const m of mounds) {
+      const grad = ctx.createRadialGradient(m.cx, size - 18, 10, m.cx, size - 18, m.rY);
+      grad.addColorStop(0, `rgba(11, 20, 14, ${m.alpha})`);
+      grad.addColorStop(0.62, `rgba(15, 26, 18, ${(m.alpha * 0.82).toFixed(2)})`);
+      grad.addColorStop(1, 'rgba(18, 30, 21, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.ellipse(m.cx, size - 10, m.rX, m.rY, 0, Math.PI, Math.PI * 2);
+      ctx.fill();
+
+      // Subtle frond/bough spikes along upper shadow contour
+      for (let f = -3; f <= 3; f++) {
+        const fx = m.cx + f * 9;
+        const fy = size - m.rY * (0.72 - Math.abs(f) * 0.08);
+        ctx.fillStyle = 'rgba(12, 22, 15, 0.72)';
+        ctx.beginPath();
+        ctx.moveTo(fx - 7, size);
+        ctx.lineTo(fx, fy);
+        ctx.lineTo(fx + 7, size);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    const floorGrad = ctx.createLinearGradient(0, size * 0.65, 0, size);
+    floorGrad.addColorStop(0, 'rgba(9, 16, 11, 0)');
+    floorGrad.addColorStop(1, 'rgba(8, 14, 10, 0.95)');
+    ctx.fillStyle = floorGrad;
+    ctx.fillRect(0, size * 0.65, size, size * 0.35);
+
+    ctx.globalCompositeOperation = 'destination-in';
+    const edgeFade = ctx.createLinearGradient(0, 0, size, 0);
+    edgeFade.addColorStop(0.0, 'rgba(255,255,255,0)');
+    edgeFade.addColorStop(0.14, 'rgba(255,255,255,0.95)');
+    edgeFade.addColorStop(0.86, 'rgba(255,255,255,0.95)');
+    edgeFade.addColorStop(1.0, 'rgba(255,255,255,0)');
+    ctx.fillStyle = edgeFade;
+    ctx.fillRect(0, 0, size, size);
+    ctx.globalCompositeOperation = 'source-over';
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.encoding = THREE.sRGBEncoding;
+    this._localTextures.push(tex);
+    return tex;
+  }
+
+  buildBoundaryShadowsAndCurtains(inReturnPassage) {
+    const rand = createSeededRandom(55913);
+    const silTex = this.createTreeSilhouetteTexture();
+    const skirtTex = this.createLowerUndergrowthShadowTexture();
+    const d = this._dummy;
+    const col = new THREE.Color();
+
+    const visual = this.getVisualSettings(this.initialMood);
+    const fogColor = new THREE.Color(visual.fog);
+    const cardBaseTint = new THREE.Color(0xd2ddd4).lerp(fogColor, 0.42);
+    const curtainBaseTint = new THREE.Color(0xc5d2ca).lerp(fogColor, 0.55);
+
+    // A. Inner undergrowth & lower-trunk static shadow skirt (1 InstancedMesh draw call, fog: true)
+    // Bridges between 1.6m shrubs and 2.5m+ conifer boughs, hiding cross-card seams and horizon peeks
+    const skirtGeo = new THREE.PlaneGeometry(5.6, 5.8);
+    skirtGeo.translate(0, 2.55, 0);
+    skirtGeo.computeBoundingSphere();
+
+    const skirtMat = new THREE.MeshBasicMaterial({
+      map: skirtTex,
+      transparent: true,
+      alphaTest: 0.12,
+      opacity: 0.9,
+      depthWrite: true,
+      side: THREE.DoubleSide,
+      fog: true,
+      color: cardBaseTint.clone()
+    });
+    skirtMat.userData = { fogBlend: 0.42, baseHex: 0xd2ddd4 };
+    this._silhouetteMats.push(skirtMat);
+    this._disposables.push(skirtGeo, skirtMat);
+
+    const skirtItems = [];
+    for (let i = 0; i < 108; i++) {
+      const ang = (i / 108) * Math.PI * 2 + (rand() - 0.5) * 0.04;
+      const rimR = getMeadowRimRadius(ang);
+      const r = rimR + 2.8 + rand() * 3.8;
+      const x = Math.cos(ang) * r;
+      const z = Math.sin(ang) * r;
+      if (inReturnPassage(x, z, 2.25)) continue;
+      skirtItems.push({
+        x,
+        z,
+        sx: 0.85 + rand() * 0.45,
+        sy: 0.82 + rand() * 0.45,
+        rotY: Math.atan2(-z, -x) + Math.PI * 0.5 + (rand() - 0.5) * 0.52
+      });
+    }
+
+    if (skirtItems.length > 0) {
+      const skirtMesh = new THREE.InstancedMesh(skirtGeo, skirtMat, skirtItems.length);
+      skirtItems.forEach((it, i) => {
+        const y = getMeadowTerrainHeight(it.x, it.z) - 0.55;
+        d.position.set(it.x, y, it.z);
+        d.rotation.set(0, it.rotY, 0);
+        d.scale.set(it.sx, it.sy, 1);
+        d.updateMatrix();
+        skirtMesh.setMatrixAt(i, d.matrix);
+        col.setHSL(0.32 + (i % 4) * 0.015, 0.12, 0.78 + (i % 3) * 0.08);
+        skirtMesh.setColorAt(i, col);
+      });
+      skirtMesh.instanceMatrix.needsUpdate = true;
+      skirtMesh.instanceColor.needsUpdate = true;
+      skirtMesh.frustumCulled = false;
+      this.root.add(skirtMesh);
+    }
+
+    // B. Mid-depth static conifer shadow cards behind tree rings 1 & 2 (1 InstancedMesh draw call, fog: true)
+    const cardGeo = new THREE.PlaneGeometry(8.8, 24.5);
+    cardGeo.translate(0, 11.2, 0);
+    cardGeo.computeBoundingSphere();
+
+    const cardMat = new THREE.MeshBasicMaterial({
+      map: silTex,
+      transparent: true,
+      alphaTest: 0.12,
+      opacity: 0.9,
+      depthWrite: true,
+      side: THREE.DoubleSide,
+      fog: true,
+      color: cardBaseTint.clone()
+    });
+    cardMat.userData = { fogBlend: 0.42, baseHex: 0xd2ddd4 };
+    this._silhouetteMats.push(cardMat);
+    this._disposables.push(cardGeo, cardMat);
+
+    const cardItems = [];
+    const shadowBands = [
+      { count: 64, minOff: 6.8, span: 5.2, minScale: 0.84 },
+      { count: 56, minOff: 12.4, span: 5.8, minScale: 0.96 }
+    ];
+    shadowBands.forEach((band, bIdx) => {
+      for (let i = 0; i < band.count; i++) {
+        const ang = ((i + bIdx * 0.45) / band.count) * Math.PI * 2 + (rand() - 0.5) * 0.05;
+        const rimR = getMeadowRimRadius(ang);
+        const r = rimR + band.minOff + rand() * band.span;
+        const x = Math.cos(ang) * r;
+        const z = Math.sin(ang) * r;
+        if (inReturnPassage(x, z, 2.75)) continue;
+        const sc = band.minScale + rand() * 0.44;
+        cardItems.push({
+          x,
+          z,
+          sx: sc,
+          sy: sc * (0.9 + rand() * 0.28),
+          rotY: Math.atan2(-z, -x) + Math.PI * 0.5 + (rand() - 0.5) * 0.58
+        });
+      }
+    });
+
+    if (cardItems.length > 0) {
+      const shadowCards = new THREE.InstancedMesh(cardGeo, cardMat, cardItems.length);
+      cardItems.forEach((it, i) => {
+        const y = getMeadowTerrainHeight(it.x, it.z) - 1.25;
+        d.position.set(it.x, y, it.z);
+        d.rotation.set(0, it.rotY, 0);
+        d.scale.set(it.sx, it.sy, 1);
+        d.updateMatrix();
+        shadowCards.setMatrixAt(i, d.matrix);
+        col.setHSL(0.35 + (i % 5) * 0.012, 0.1, 0.74 + (i % 4) * 0.07);
+        shadowCards.setColorAt(i, col);
+      });
+      shadowCards.instanceMatrix.needsUpdate = true;
+      shadowCards.instanceColor.needsUpdate = true;
+      shadowCards.frustumCulled = false;
+      this.root.add(shadowCards);
+    }
+
+    // C. Dual contoured outer fog-blended silhouette curtains hugging the organic clearing rim
+    const curtainMat = new THREE.MeshBasicMaterial({
+      map: silTex,
+      transparent: true,
+      opacity: 0.94,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      fog: true,
+      color: curtainBaseTint.clone()
+    });
+    curtainMat.userData = { fogBlend: 0.55, baseHex: 0xc5d2ca };
+    this._silhouetteMats.push(curtainMat);
+    this._disposables.push(curtainMat);
+
+    const buildCurtainRing = (offsetRadius, waveAmp, height, uTurns, skipSouthPassage) => {
+      const segs = 112;
+      const positions = [];
+      const uvs = [];
+      const indices = [];
+
+      for (let i = 0; i <= segs; i++) {
+        const t = i / segs;
+        const ang = t * Math.PI * 2;
+        const rimR = getMeadowRimRadius(ang);
+        const r = rimR + offsetRadius + Math.sin(ang * 9.0 + offsetRadius) * waveAmp;
+        const wx = Math.cos(ang) * r;
+        const wz = Math.sin(ang) * r;
+        const wy = getMeadowTerrainHeight(wx, wz) - 2.1;
+
+        positions.push(wx, wy, wz);
+        positions.push(wx, wy + height, wz);
+        uvs.push(t * uTurns, 0, t * uTurns, 1);
+
+        if (i > 0) {
+          const prevT = (i - 1) / segs;
+          const prevAng = prevT * Math.PI * 2;
+          const midAng = (ang + prevAng) * 0.5;
+          const midR = getMeadowRimRadius(midAng) + offsetRadius;
+          const mx = Math.cos(midAng) * midR;
+          const mz = Math.sin(midAng) * midR;
+          if (skipSouthPassage && inReturnPassage(mx, mz, 2.75)) {
+            continue;
+          }
+          const b0 = (i - 1) * 2;
+          const t0 = b0 + 1;
+          const b1 = i * 2;
+          const t1 = b1 + 1;
+          indices.push(b0, b1, t0, t0, b1, t1);
+        }
+      }
+
+      const cGeo = new THREE.BufferGeometry();
+      cGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      cGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      cGeo.setIndex(indices);
+      cGeo.computeBoundingSphere();
+
+      const cMesh = new THREE.Mesh(cGeo, curtainMat);
+      cMesh.frustumCulled = false;
+      this.root.add(cMesh);
+      this._disposables.push(cGeo);
+    };
+
+    // Inner mid-far curtain (opens at south passage so the exit corridor stays inviting)
+    buildCurtainRing(17.8, 1.1, 26.5, 11, true);
+    // Outer deep-horizon curtain (~49m+ out, seals 360 degrees behind trees & exit tunnel in mist)
+    buildCurtainRing(24.5, 1.4, 32.0, 13, false);
+  }
+
   buildAtmosphere() {
-    // 1. Subtle distant inter-tree woodland mist
+    // 1. Two-tier distant inter-tree & woodland-rim mist separating front conifers from shadow silhouettes
     const mistCanvas = document.createElement('canvas');
     mistCanvas.width = mistCanvas.height = 256;
     const mctx = mistCanvas.getContext('2d');
     const mg = mctx.createRadialGradient(128, 128, 10, 128, 128, 128);
-    mg.addColorStop(0.0, 'rgba(198,210,198,0.24)');
-    mg.addColorStop(0.5, 'rgba(176,192,184,0.11)');
-    mg.addColorStop(1.0, 'rgba(140,160,154,0)');
+    mg.addColorStop(0.0, 'rgba(218,228,224,0.34)');
+    mg.addColorStop(0.45, 'rgba(196,210,206,0.18)');
+    mg.addColorStop(1.0, 'rgba(160,180,176,0)');
     mctx.fillStyle = mg;
     mctx.fillRect(0, 0, 256, 256);
     const mistTex = new THREE.CanvasTexture(mistCanvas);
     this._localTextures.push(mistTex);
 
     const visual = this.getVisualSettings(this.initialMood);
+    const mistTint = new THREE.Color(0xc8d6d2).lerp(new THREE.Color(visual.fog), 0.55);
+
     this.mistMat = new THREE.MeshBasicMaterial({
       map: mistTex,
+      color: mistTint.clone(),
       transparent: true,
       opacity: visual.mistOpacity,
-      depthWrite: false
+      depthWrite: false,
+      fog: true
+    });
+    this._lowerMistMat = new THREE.MeshBasicMaterial({
+      map: mistTex,
+      color: mistTint.clone(),
+      transparent: true,
+      opacity: visual.mistOpacity * 0.78,
+      depthWrite: false,
+      fog: true
     });
 
-    const mistGeo = new THREE.PlaneGeometry(18, 7.5);
+    const mistGeo = new THREE.PlaneGeometry(20, 8.2);
+    const lowerMistGeo = new THREE.PlaneGeometry(22, 5.4);
     this.mistPlanes = [];
+
+    // Mid-trunk inter-tree mist ribbons hovering between foreground 3D conifers and shadow silhouettes
     for (let i = 0; i < 24; i++) {
       const ang = (i / 24) * Math.PI * 2;
       const rimR = getMeadowRimRadius(ang);
-      const r = rimR + 2.5 + (i % 3) * 3.0;
+      const r = rimR + 3.2 + (i % 3) * 3.1;
       const mx = Math.cos(ang) * r;
       const mz = Math.sin(ang) * r;
       const mp = new THREE.Mesh(mistGeo, this.mistMat);
-      mp.position.set(mx, getMeadowTerrainHeight(mx, mz) + 2.6 + (i % 3) * 0.9, mz);
+      mp.position.set(mx, getMeadowTerrainHeight(mx, mz) + 2.7 + (i % 3) * 1.1, mz);
       mp.userData = { baseX: mx, baseZ: mz, phase: i * 0.7 };
+      this.root.add(mp);
+      this.mistPlanes.push(mp);
+    }
+
+    // Low woodland-rim mist hugging the shaded shrub/fern edge (skipping the walkable center of south passage)
+    for (let i = 0; i < 18; i++) {
+      const ang = ((i + 0.5) / 18) * Math.PI * 2;
+      const rimR = getMeadowRimRadius(ang);
+      const r = rimR + 1.4 + (i % 2) * 3.4;
+      const mx = Math.cos(ang) * r;
+      const mz = Math.sin(ang) * r;
+      if (mz > MEADOW_RETURN_PASSAGE_START_Z - 1.0 && Math.abs(mx) < 2.2) continue;
+      const mp = new THREE.Mesh(lowerMistGeo, this._lowerMistMat);
+      mp.position.set(mx, getMeadowTerrainHeight(mx, mz) + 1.25 + (i % 2) * 0.55, mz);
+      mp.userData = { baseX: mx, baseZ: mz, phase: i * 1.1 + 0.4 };
       this.root.add(mp);
       this.mistPlanes.push(mp);
     }
@@ -1155,7 +1530,10 @@ export class MeadowEnvironment {
     this.motePoints.frustumCulled = false;
     this.root.add(this.motePoints);
 
-    this._disposables.push(mistGeo, this.mistMat, shaftGeo, this.shaftMat, mGeo, moteMat);
+    this._disposables.push(
+      mistGeo, lowerMistGeo, this.mistMat, this._lowerMistMat,
+      shaftGeo, this.shaftMat, mGeo, moteMat
+    );
   }
 
   updateWind(elapsed) {
@@ -1205,11 +1583,27 @@ export class MeadowEnvironment {
   setMood(mood) {
     const key = mood && mood.sky === 0x2d3d47 ? 'overcast' : mood && mood.sky === 0x1e303a ? 'dawn' : 'twilight';
     const visual = this.getVisualSettings(key);
+    const fogColor = new THREE.Color(visual.fog);
+    const mistTint = new THREE.Color(0xc8d6d2).lerp(fogColor, 0.55);
+
     if (this.mistMat) {
       this.mistMat.opacity = visual.mistOpacity;
+      this.mistMat.color.copy(mistTint);
+    }
+    if (this._lowerMistMat) {
+      this._lowerMistMat.opacity = visual.mistOpacity * 0.78;
+      this._lowerMistMat.color.copy(mistTint);
     }
     if (this.shaftMat) {
       this.shaftMat.opacity = visual.shaftOpacity;
+    }
+    if (this._silhouetteMats.length > 0) {
+      for (const mat of this._silhouetteMats) {
+        if (!mat || !mat.color) continue;
+        const blend = mat.userData && typeof mat.userData.fogBlend === 'number' ? mat.userData.fogBlend : 0.45;
+        const baseHex = mat.userData && mat.userData.baseHex !== undefined ? mat.userData.baseHex : 0xd2ddd4;
+        mat.color.setHex(baseHex).lerp(fogColor, blend);
+      }
     }
   }
 }
