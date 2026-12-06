@@ -162,6 +162,7 @@ export class UphillEnvironment {
     this.mistMat = null;
     this.mistPlanes = [];
     this.drizzlePoints = null;
+    this._silhouetteMats = [];
     this._dummy = new THREE.Object3D();
     this._disposables = [];
     this._localTextures = [];
@@ -177,6 +178,7 @@ export class UphillEnvironment {
     this.buildTerrain();
     this.buildTrailAndRocks();
     this.buildForestBoundary();
+    this.buildSideBackdropCurtains();
     this.buildAtmosphere();
 
     this.state = ENV_STATE.INITIALIZED;
@@ -226,6 +228,7 @@ export class UphillEnvironment {
     }
     this._disposables = [];
     this._localTextures = [];
+    this._silhouetteMats = [];
     this.windUniforms = [];
     this.mistPlanes = [];
     this.mistMat = null;
@@ -294,8 +297,8 @@ export class UphillEnvironment {
 
   buildTerrain() {
     const g = this.textures;
-    const width = 62;
-    const xSegs = 66;
+    const width = 74;
+    const xSegs = 68;
     const zSegs = 160;
 
     // 1. Primary mountain rock terrain covering the entire corridor (crisp Poly Haven PBR rock maps)
@@ -1070,6 +1073,194 @@ export class UphillEnvironment {
     }
   }
 
+  createTreeSilhouetteTexture() {
+    const size = 256;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, size, size);
+
+    // Paint overlapping soft dark conifer silhouettes that fade smoothly into mist near the canopy crown
+    const trees = [
+      { cx: 28, top: 34, w: 46 },
+      { cx: 82, top: 18, w: 54 },
+      { cx: 138, top: 30, w: 48 },
+      { cx: 194, top: 14, w: 56 },
+      { cx: 240, top: 38, w: 44 }
+    ];
+
+    for (const tr of trees) {
+      // Trunk shadow
+      const trunkGrad = ctx.createLinearGradient(0, tr.top + 20, 0, size);
+      trunkGrad.addColorStop(0, 'rgba(14, 24, 29, 0.72)');
+      trunkGrad.addColorStop(1, 'rgba(9, 16, 20, 0.96)');
+      ctx.fillStyle = trunkGrad;
+      ctx.fillRect(tr.cx - 4, tr.top + 18, 8, size - tr.top - 18);
+
+      // Tiered fir boughs
+      const tiers = 9;
+      for (let t = 0; t < tiers; t++) {
+        const frac = t / (tiers - 1);
+        const yTop = tr.top + frac * (size - tr.top - 26);
+        const tierH = 26 + frac * 14;
+        const halfW = (0.22 + frac * 0.78) * tr.w * 0.62;
+        const alpha = 0.68 + frac * 0.28;
+        ctx.fillStyle = `rgba(12, 22, 27, ${alpha.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.moveTo(tr.cx, yTop);
+        ctx.lineTo(tr.cx - halfW, yTop + tierH);
+        ctx.lineTo(tr.cx + halfW, yTop + tierH);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    // Solid shadowed lower forest floor band so zero bright gaps appear near the ground
+    const floorGrad = ctx.createLinearGradient(0, size * 0.62, 0, size);
+    floorGrad.addColorStop(0, 'rgba(10, 18, 22, 0)');
+    floorGrad.addColorStop(1, 'rgba(8, 15, 19, 0.94)');
+    ctx.fillStyle = floorGrad;
+    ctx.fillRect(0, size * 0.62, size, size * 0.38);
+
+    // Feathered top fade so upper silhouettes dissolve organically into twilight/dawn fog
+    ctx.globalCompositeOperation = 'destination-in';
+    const topFade = ctx.createLinearGradient(0, 0, 0, size);
+    topFade.addColorStop(0.0, 'rgba(255,255,255,0)');
+    topFade.addColorStop(0.18, 'rgba(255,255,255,0.72)');
+    topFade.addColorStop(0.45, 'rgba(255,255,255,1)');
+    topFade.addColorStop(1.0, 'rgba(255,255,255,1)');
+    ctx.fillStyle = topFade;
+    ctx.fillRect(0, 0, size, size);
+    ctx.globalCompositeOperation = 'source-over';
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.encoding = THREE.sRGBEncoding;
+    this._localTextures.push(tex);
+    return tex;
+  }
+
+  buildSideBackdropCurtains() {
+    const rand = createSeededRandom(91457);
+    const silTex = this.createTreeSilhouetteTexture();
+
+    const mood = MOOD_PRESETS[this.initialMood] || MOOD_PRESETS.twilight;
+    const baseTint = new THREE.Color(0xffffff);
+    baseTint.lerp(new THREE.Color(mood.fog), 0.25);
+
+    // 1. Mid-depth static tree shadow cards (1 single InstancedMesh draw call, unlit + fogged)
+    const cardGeo = new THREE.PlaneGeometry(7.5, 22);
+    cardGeo.translate(0, 10.2, 0);
+    cardGeo.computeBoundingSphere();
+
+    const cardMat = new THREE.MeshBasicMaterial({
+      map: silTex,
+      transparent: true,
+      alphaTest: 0.14,
+      opacity: 0.88,
+      depthWrite: true,
+      side: THREE.DoubleSide,
+      fog: true,
+      color: baseTint.clone()
+    });
+    this._silhouetteMats.push(cardMat);
+    this._disposables.push(cardGeo, cardMat);
+
+    const cardItems = [];
+    for (let z = UPHILL_START_Z + 9; z >= UPHILL_END_Z - 10; z -= 2.3) {
+      const cx = getUphillCenterX(z);
+      const halfW = getUphillTrailHalfWidth(z);
+      for (const side of [-1, 1]) {
+        const dist = halfW + 10.5 + rand() * 8.5;
+        const sx = cx + side * dist;
+        const sz = z + (rand() - 0.5) * 1.4;
+        const sc = 0.82 + rand() * 0.45;
+        cardItems.push({
+          x: sx,
+          z: sz,
+          scaleX: sc,
+          scaleY: sc * (0.9 + rand() * 0.3),
+          // Angle roughly toward trail with subtle organic yaw variation
+          rotY: (side < 0 ? Math.PI * 0.5 : -Math.PI * 0.5) + (rand() - 0.5) * 0.55
+        });
+      }
+    }
+
+    if (cardItems.length > 0) {
+      const shadowCards = new THREE.InstancedMesh(cardGeo, cardMat, cardItems.length);
+      const d = this._dummy;
+      cardItems.forEach((it, i) => {
+        const y = getUphillTerrainHeight(it.x, it.z) - 1.2;
+        d.position.set(it.x, y, it.z);
+        d.rotation.set(0, it.rotY, 0);
+        d.scale.set(it.scaleX, it.scaleY, 1);
+        d.updateMatrix();
+        shadowCards.setMatrixAt(i, d.matrix);
+      });
+      shadowCards.instanceMatrix.needsUpdate = true;
+      shadowCards.frustumCulled = false;
+      this.root.add(shadowCards);
+    }
+
+    // 2. Continuous curved outer deep-woods silhouette curtains on BOTH sides (2 draw calls)
+    // Completely closes off sideways sky gaps behind the trees while dissolving into scene fog
+    const curtainMat = new THREE.MeshBasicMaterial({
+      map: silTex,
+      transparent: true,
+      opacity: 0.94,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      fog: true,
+      color: baseTint.clone()
+    });
+    this._silhouetteMats.push(curtainMat);
+    this._disposables.push(curtainMat);
+
+    const zStart = UPHILL_Z_MAX;
+    const zEnd = UPHILL_Z_MIN;
+    const segs = 68;
+    const curtainHeight = 25;
+
+    for (const side of [-1, 1]) {
+      const positions = [];
+      const uvs = [];
+      const indices = [];
+      const lateralOffset = 22.5;
+
+      for (let i = 0; i <= segs; i++) {
+        const t = i / segs;
+        const wz = zStart + (zEnd - zStart) * t;
+        const cx = getUphillCenterX(wz);
+        const halfW = getUphillTrailHalfWidth(wz);
+        const wx = cx + side * (halfW + lateralOffset);
+        const wy = getUphillTerrainHeight(wx, wz) - 2.0;
+
+        positions.push(wx, wy, wz);
+        positions.push(wx, wy + curtainHeight, wz);
+
+        const u = t * 9.5;
+        uvs.push(u, 0, u, 1);
+
+        if (i > 0) {
+          const a = (i - 1) * 2;
+          indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+        }
+      }
+
+      const cGeo = new THREE.BufferGeometry();
+      cGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      cGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      cGeo.setIndex(indices);
+      cGeo.computeBoundingSphere();
+
+      const curtainMesh = new THREE.Mesh(cGeo, curtainMat);
+      curtainMesh.frustumCulled = false;
+      this.root.add(curtainMesh);
+      this._disposables.push(cGeo);
+    }
+  }
+
   buildAtmosphere() {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 256;
@@ -1102,6 +1293,21 @@ export class UphillEnvironment {
       const x = getUphillCenterX(z) + (Math.random() - 0.5) * 18;
       const y = getUphillTerrainHeight(x, z) + 1.5 + Math.random() * 2.4;
       m.position.set(x, y, z);
+      m.userData = { baseX: x, phase: Math.random() * Math.PI * 2 };
+      this.root.add(m);
+      this.mistPlanes.push(m);
+    }
+
+    // Side-banked fog wisps nestled among the flanking trees and silhouette curtains
+    for (let i = 0; i < 28; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const z = UPHILL_START_Z + 4 - (i / 28) * 116;
+      const halfW = getUphillTrailHalfWidth(z);
+      const x = getUphillCenterX(z) + side * (halfW + 6.5 + (i % 3) * 3.2);
+      const y = getUphillTerrainHeight(x, z) + 1.8 + (i % 4) * 1.1;
+      const m = new THREE.Mesh(mg, this.mistMat);
+      m.position.set(x, y, z);
+      m.scale.set(1.25, 1.35, 1);
       m.userData = { baseX: x, phase: Math.random() * Math.PI * 2 };
       this.root.add(m);
       this.mistPlanes.push(m);
@@ -1163,6 +1369,13 @@ export class UphillEnvironment {
   setMood(mood) {
     if (this.mistMat) {
       this.mistMat.opacity = mood.mistOpacity;
+    }
+    if (this._silhouetteMats.length > 0 && mood && mood.fog !== undefined) {
+      const c = new THREE.Color(0xffffff);
+      c.lerp(new THREE.Color(mood.fog), 0.28);
+      for (const mat of this._silhouetteMats) {
+        if (mat && mat.color) mat.color.copy(c);
+      }
     }
   }
 }
