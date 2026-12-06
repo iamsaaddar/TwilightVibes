@@ -117,19 +117,45 @@ export class SceneManager {
       ['fir-map', ASSETS.firTwig.map, true],
       ['fir-alpha', ASSETS.firTwig.alpha],
       ['fern-map', ASSETS.fern.map, true],
-      ['fern-alpha', ASSETS.fern.alpha]
+      ['fern-alpha', ASSETS.fern.alpha],
+      ['shrub-map', ASSETS.shrub.map, true],
+      ['shrub-alpha', ASSETS.shrub.alpha],
+      ['grass-map', ASSETS.grass.map, true],
+      ['grass-alpha', ASSETS.grass.alpha],
+      ['nettle-map', ASSETS.nettle.map, true],
+      ['nettle-alpha', ASSETS.nettle.alpha],
+      ['moss-map', ASSETS.moss.map, true],
+      ['moss-alpha', ASSETS.moss.alpha],
+      ['rock-map', ASSETS.rock.map, true],
+      ['rock-nor', ASSETS.rock.normalMap],
+      ['rock-rough', ASSETS.rock.roughnessMap]
     ];
 
-    for (let i = 0; i < steps.length; i++) {
-      const [key, url, srgb] = steps[i];
-      const msg = `Loading ${key}… (${i + 1}/${steps.length})`;
-      if (hud) hud.setLoadingProgress(undefined, msg);
-      else if (label) label.textContent = msg;
-      this.textures[key] = await load(url, srgb);
-      const pct = Math.round(((i + 1) / steps.length) * 100);
-      if (hud) hud.setLoadingProgress(pct);
-      else if (bar) bar.style.width = `${pct}%`;
-    }
+    let completed = 0;
+    const total = steps.length;
+    const concurrency = 6;
+    let cursor = 0;
+
+    const worker = async () => {
+      while (cursor < total) {
+        const idx = cursor++;
+        const [key, url, srgb] = steps[idx];
+        const msg = `Loading ${key}… (${completed + 1}/${total})`;
+        if (hud) hud.setLoadingProgress(undefined, msg);
+        else if (label) label.textContent = msg;
+
+        this.textures[key] = await load(url, srgb);
+        completed++;
+        const pct = Math.round((completed / total) * 100);
+        if (hud) hud.setLoadingProgress(pct, `Loaded ${key} (${completed}/${total})`);
+        else {
+          if (bar) bar.style.width = `${pct}%`;
+          if (label) label.textContent = `Loaded ${key} (${completed}/${total})`;
+        }
+      }
+    };
+
+    await Promise.all(Array.from({ length: concurrency }, () => worker()));
 
     if (hud) hud.setLoadingProgress(100, 'Assets ready');
     else if (label) label.textContent = 'Assets ready';
