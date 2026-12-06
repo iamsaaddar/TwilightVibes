@@ -5,6 +5,7 @@ import { InputController } from '../controls/InputController.js';
 import { EnvironmentBuilder } from '../environment/EnvironmentBuilder.js';
 import { Lighting } from '../rendering/Lighting.js';
 import { PostProcessing } from '../rendering/PostProcessing.js';
+import { JourneyProgress } from '../world/JourneyProgress.js';
 import { PlayerController } from './PlayerController.js';
 import { SceneManager } from './SceneManager.js';
 
@@ -22,6 +23,8 @@ export class ForestSimulation {
     this.lighting = new Lighting(this.sceneManager.scene, this.currentMood);
     this.input = new InputController();
     this.player = new PlayerController(this.sceneManager.camera, this.input, this.audio);
+    this.journey = new JourneyProgress();
+    this.journey.reset(this.player.playerPos);
 
     this.environment = null;
     this.postProcessing = null;
@@ -112,6 +115,10 @@ export class ForestSimulation {
     this.player.walkSpeed = val;
   }
 
+  get journeyProgress() {
+    return this.journey.progress;
+  }
+
   setMood(key) {
     if (!MOOD_PRESETS[key]) return;
     this.currentMood = key;
@@ -143,6 +150,7 @@ export class ForestSimulation {
 
     this.environment.updateWind(elapsed);
     this.player.update(dt, elapsed);
+    this.journey.update(this.player.playerPos);
     this.lighting.updatePosition(this.player.playerPos);
     this.environment.update(
       this.player.playerPos,

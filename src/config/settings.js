@@ -21,21 +21,13 @@ export const WORLD_SETTINGS = {
   fernsPerChunk: 960,
   fernSpan: 68,
   fernRadius: 32,
-  shrubsPerChunk: 340,
-  shrubSpan: 72,
-  shrubRadius: 34,
-  nettlesPerChunk: 280,
-  nettleSpan: 64,
-  nettleRadius: 30,
-  mossPerChunk: 320,
-  mossSpan: 54,
-  mossRadius: 25,
   rocksPerChunk: 96,
   rockSpan: 76,
   rockRadius: 36,
   logsPerChunk: 50,
   frontExtent: 48,
-  backExtent: 42
+  backExtent: 42,
+  junctionTargetDistance: 292.5
 };
 
 export const CAMERA_SETTINGS = {
