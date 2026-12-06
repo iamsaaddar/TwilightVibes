@@ -35,12 +35,19 @@ export class UphillNavigation {
       this.hasSyncedAutoWalk = true;
     }
 
+    const cur = sampleUphillAtS(this.autoWalkS);
+    const ahead = sampleUphillAtS(Math.min(UPHILL_WALKABLE_LENGTH, this.autoWalkS + 3.0));
+    const aheadHoriz = Math.max(0.2, Math.hypot(ahead.x - cur.x, ahead.z - cur.z));
+    const slope = Math.max(0, (ahead.y - cur.y) / aheadHoriz);
+    // Keep true 3D hiking speed comfortable on steep ~30-deg pitches
+    const adjustedStep = Math.max(0, stepDist) / Math.hypot(1, slope * 0.7);
+
     const stopS = UPHILL_WALKABLE_LENGTH - 0.5;
-    const nextS = Math.min(stopS, this.autoWalkS + Math.max(0, stepDist));
+    const nextS = Math.min(stopS, this.autoWalkS + adjustedStep);
     this.autoWalkS = nextS;
 
     const target = sampleUphillAtS(nextS);
-    const look = sampleUphillAtS(Math.min(UPHILL_WALKABLE_LENGTH, nextS + 6.0));
+    const look = sampleUphillAtS(Math.min(UPHILL_WALKABLE_LENGTH, nextS + 6.5));
 
     const blend = Math.min(1, dt * 4.5 + 0.2);
     const nextX = pos.x + (target.x - pos.x) * blend;
@@ -53,9 +60,11 @@ export class UphillNavigation {
       ? Math.atan2(-ldx, -ldz)
       : Math.atan2(-target.tx, -target.tz);
 
-    // Subtle natural upward gaze along the incline while climbing uphill
+    // Look clearly upward along the steep mountain climbing face
     const dy = look.y - target.y;
-    const targetPitch = horiz > 0.2 ? Math.min(0.22, Math.max(-0.04, Math.atan2(dy, horiz) * 0.65)) : 0.0;
+    const targetPitch = horiz > 0.2
+      ? Math.min(0.36, Math.max(-0.04, Math.atan2(dy, horiz) * 0.72))
+      : 0.0;
 
     const distToTarget = Math.hypot(target.x - nextX, target.z - nextZ);
     const arrived = nextS >= stopS - 0.05 && distToTarget <= 0.14;
@@ -74,7 +83,7 @@ export class UphillNavigation {
 
   constrainPosition(nextPos) {
     const proj = projectToUphillPath(nextPos.x, nextPos.z, UPHILL_WALKABLE_LENGTH);
-    const allowedR = Math.max(0.95, proj.halfW * 0.84);
+    const allowedR = Math.max(0.92, proj.halfW * 0.84);
     if (proj.dist <= allowedR) {
       return nextPos;
     }

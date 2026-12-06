@@ -9,60 +9,68 @@ function smoothstep(x, min, max) {
   return t * t * (3 - 2 * t);
 }
 
-// Independent S-curving mountain trail heading roughly toward -Z (from z = +4 to z = -114)
-export const UPHILL_Z_MIN = -124;
+// Independent mountain-climbing switchback corridor heading roughly toward -Z (from z = +4 to z = -108)
+export const UPHILL_Z_MIN = -120;
 export const UPHILL_Z_MAX = 14;
 export const UPHILL_START_Z = 4;
-export const UPHILL_END_Z = -112;
-export const UPHILL_ENTRY_SPAWN_S = 4.6;
+export const UPHILL_END_Z = -108;
+export const UPHILL_ENTRY_SPAWN_S = 4.5;
 export const UPHILL_RETURN_PORTAL_S = 1.1;
 
 export function getUphillCenterX(z) {
-  // Smooth natural forest curve: gentle left bend into wider climb right, finishing on a scenic overlook
+  // Dramatic mountain switchback bends so the steep climb rises visibly ahead of the player
   const d = Math.max(0, UPHILL_START_Z - z);
+  const ramp = smoothstep(d, 8.0, 26.0);
   return (
-    Math.sin(d * 0.048) * 3.8
-    - Math.sin(d * 0.022) * 2.2
-    + Math.sin(d * 0.11) * 0.45
+    ramp * (
+      Math.sin(d * 0.068) * 5.6
+      - Math.sin(d * 0.032) * 3.1
+      + Math.sin(d * 0.145) * 0.55
+    )
   );
 }
 
-// Distance parameter along -Z from trail start (z = +4 -> s = 0)
 export function getUphillProgressS(z) {
   return Math.max(0, UPHILL_START_Z - z);
 }
 
 export function getUphillRockiness(s) {
-  // 0 in the opening woodland stretch (0..18m), ramps smoothly into rocky climb (18..40m -> 1.0)
-  return smoothstep(s, 17.0, 38.0);
+  // Woodland floor for first ~15m, then transitions rapidly into rocky mountain terrain
+  return smoothstep(s, 14.0, 30.0);
 }
 
 export function getUphillTrailElevation(z) {
   const s = getUphillProgressS(z);
-  // 0..20m: soft nearly-level woodland entry (gradual 0 -> 0.45m)
-  const gentleEntry = s * 0.022;
-  // 20..104m: sustained rocky uphill climb (~16 deg peak grade, rising ~18.5m total)
-  const climbSpan = clamp((s - 18.0) / 84.0, 0, 1);
-  // Smooth S-curve climb so the start eases into the incline and the summit levels into an overlook
-  const climbS = climbSpan * climbSpan * (3 - 2 * climbSpan);
-  // Additional crisp upper-slope rise between s = 32..98m
-  const midSlope = smoothstep(s, 22.0, 102.0) * 18.2;
-  // Slight undulating natural step shelves on the rocky section
-  const rockUndulation = getUphillRockiness(s) * Math.sin(s * 0.34) * 0.12;
-  return gentleEntry + climbS * 1.4 + midSlope + rockUndulation;
+  // 0..16m: gentle woodland entry (0 -> 0.55m)
+  const gentleEntry = Math.min(s, 18.0) * 0.032;
+
+  // 16..34m: steep rocky foothill kick-up (~15-24 deg)
+  const lowerClimb = smoothstep(s, 15.0, 36.0) * 5.2;
+
+  // 34..98m: sustained steep vertical mountain climb (~26-33 deg pitches, rising ~34m)
+  const mainPitchSpan = clamp((s - 22.0) / 78.0, 0, 1);
+  const mainClimb = (mainPitchSpan * 0.55 + mainPitchSpan * mainPitchSpan * (3 - 2 * mainPitchSpan) * 0.45) * 34.5;
+
+  // 98..112m: summit crest easing onto a high rocky ridge overlook (~41m total elevation!)
+  const summitEase = smoothstep(s, 96.0, 110.0) * 2.1;
+
+  // Natural terraced rock-step shelves along the steep mountain face
+  const rockShelves = getUphillRockiness(s) * Math.sin(s * 0.52) * 0.22;
+
+  return gentleEntry + lowerClimb + mainClimb + summitEase + rockShelves;
 }
 
 export function getUphillTrailHalfWidth(z) {
   const s = getUphillProgressS(z);
-  const summitFlare = smoothstep(s, 104.0, 114.0) * 1.1;
-  const rockNarrow = getUphillRockiness(s) * 0.12;
-  return 1.55 - rockNarrow + summitFlare;
+  const summitFlare = smoothstep(s, 102.0, 114.0) * 1.25;
+  const rockNarrow = getUphillRockiness(s) * 0.16;
+  return 1.52 - rockNarrow + summitFlare;
 }
 
 function buildPolylineSamples() {
   const pts = [];
   let totalS = 0;
-  const stepZ = 0.75;
+  const stepZ = 0.65;
   for (let z = UPHILL_START_Z; z >= UPHILL_END_Z; z -= stepZ) {
     const x = getUphillCenterX(z);
     if (pts.length > 0) {
@@ -185,15 +193,15 @@ export function getUphillTerrainHeight(x, z) {
   const rock = getUphillRockiness(s);
   const trailY = getUphillTrailElevation(z);
 
-  // Smooth worn path depression along center
-  const groove = (1.0 - smoothstep(d, 0.0, halfW * 0.95)) * -0.055;
+  // Subtle worn footpath channel along the rocky trail bed
+  const groove = (1.0 - smoothstep(d, 0.0, halfW * 0.92)) * -0.05;
 
-  // Flanking wooded slopes rise organically on BOTH sides of the trail to form a mountain corridor
-  const bankBlend = smoothstep(d, halfW + 0.3, halfW + 14.0);
-  const sideRise = bankBlend * (1.8 + rock * 3.1);
-  const sideNoise =
-    smoothstep(d, halfW + 0.15, halfW + 3.2) *
-    (Math.sin(x * 0.24 + z * 0.16) * 0.55 + Math.cos(x * 0.45 - z * 0.28) * 0.28);
+  // Steep canyon/ridge slopes framing both sides of the mountain-climbing trail
+  const nearWall = smoothstep(d, halfW + 0.15, halfW + 4.8) * (1.1 + rock * 2.2);
+  const highRidge = smoothstep(d, halfW + 2.5, halfW + 17.5) * (1.8 + rock * 5.8);
+  const cragNoise =
+    smoothstep(d, halfW + 0.25, halfW + 4.2) *
+    (Math.sin(x * 0.26 + z * 0.19) * 0.65 + Math.cos(x * 0.52 - z * 0.34) * 0.35);
 
-  return trailY + groove + sideRise + sideNoise;
+  return trailY + groove + nearWall + highRidge + cragNoise;
 }

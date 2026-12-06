@@ -98,7 +98,7 @@ function createFernGeometry() {
       const z = arr.getZ(i);
       const ty = y * Math.cos(0.18);
       const tz = y * Math.sin(0.18) + z;
-      arr.setXYZ(i, x * Math.cos(ang) - tz * Math.sin(ang), ty, x * Math.sin(ang) + tz * Math.cos(ang));
+      arr.setXYZ(i, x * Math.cos(ang) - tz * Math.sin(ang), ty, x * Math.sin(ang) + tz * cosA(ang));
     }
     p.computeVertexNormals();
     const n = p.toNonIndexed();
@@ -116,8 +116,12 @@ function createFernGeometry() {
   return g;
 }
 
+function cosA(ang) {
+  return Math.cos(ang);
+}
+
 function createBoulderGeometry() {
-  const geo = new THREE.IcosahedronGeometry(0.55, 1);
+  const geo = new THREE.IcosahedronGeometry(0.56, 1);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     const vx = pos.getX(i);
@@ -127,11 +131,11 @@ function createBoulderGeometry() {
     const nx = vx / len;
     const ny = vy / len;
     const nz = vz / len;
-    const ridge = Math.sin(nx * 4.8 + ny * 3.1) * Math.cos(nz * 4.2 - nx * 2.4) * 0.18;
-    const bump = Math.sin(nx * 8.2 - nz * 6.0) * 0.07;
+    const ridge = Math.sin(nx * 4.8 + ny * 3.1) * Math.cos(nz * 4.2 - nx * 2.4) * 0.19;
+    const bump = Math.sin(nx * 8.4 - nz * 6.2) * 0.08;
     const radial = 1.0 + ridge + bump;
-    let py = vy * radial * 0.62;
-    if (py < -0.2) py = -0.2 + (py + 0.2) * 0.25;
+    let py = vy * radial * 0.65;
+    if (py < -0.22) py = -0.22 + (py + 0.22) * 0.25;
     pos.setXYZ(i, vx * radial, py, vz * radial);
   }
   geo.computeVertexNormals();
@@ -190,8 +194,8 @@ export class UphillEnvironment {
     if (!this.root.parent) {
       this.scene.add(this.root);
     }
-    // Uphill terrain uses world-scaled UVs directly in geometry, so ensure shared ground maps are 1:1
-    ['ground-map', 'ground-nor', 'ground-rough'].forEach((k) => {
+    // Uphill terrain encodes world-scale UVs directly in geometry, so ensure shared PBR maps are 1:1
+    ['ground-map', 'ground-nor', 'ground-rough', 'rock-map', 'rock-nor', 'rock-rough'].forEach((k) => {
       const t = this.textures[k];
       if (t) {
         t.repeat.set(1, 1);
@@ -246,7 +250,7 @@ export class UphillEnvironment {
     const dz = look.z - sample.z;
     const horiz = Math.hypot(dx, dz) || 1;
     const yaw = Math.atan2(-dx, -dz);
-    const pitch = Math.min(0.14, Math.max(-0.02, Math.atan2(look.y - sample.y, horiz) * 0.6));
+    const pitch = Math.min(0.24, Math.max(-0.02, Math.atan2(look.y - sample.y, horiz) * 0.65));
     return {
       position: { x: sample.x, y, z: sample.z },
       yaw,
@@ -267,12 +271,34 @@ export class UphillEnvironment {
     return null;
   }
 
+  createEntryFadeAlphaTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 16;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    const grad = ctx.createLinearGradient(0, 0, 0, 256);
+    // UV v=0 is entry (+Z), v=1 is uphill transition end (fade forest floor out to reveal mountain rock)
+    grad.addColorStop(0.0, '#ffffff');
+    grad.addColorStop(0.48, '#ffffff');
+    grad.addColorStop(0.82, '#555555');
+    grad.addColorStop(1.0, '#000000');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 16, 256);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    this._localTextures.push(tex);
+    return tex;
+  }
+
   buildTerrain() {
     const g = this.textures;
     const width = 62;
-    const xSegs = 56;
-    const zSegs = 138;
+    const xSegs = 66;
+    const zSegs = 160;
 
+    // 1. Primary mountain rock terrain covering the entire corridor (crisp Poly Haven PBR rock maps)
     const positions = [];
     const uvs = [];
     const colors = [];
@@ -293,32 +319,104 @@ export class UphillEnvironment {
         const wy = getUphillTerrainHeight(wx, wz);
 
         positions.push(wx, wy, wz);
-        uvs.push(wx * 0.1, -wz * 0.1);
+        // World-space tiling (~4m per PBR tile) + slight Y projection so steep cliff walls stay crisp
+        uvs.push(wx * 0.24, (-wz + wy * 0.45) * 0.24);
 
         const d = Math.abs(wx - cx);
-        const onTrail = 1.0 - smoothstep(d, halfW * 0.45, halfW + 0.9);
-        const sideBank = smoothstep(d, halfW + 0.5, halfW + 8.5);
+        const onTrail = 1.0 - smoothstep(d, halfW * 0.4, halfW + 0.9);
+        const sideWall = smoothstep(d, halfW + 0.5, halfW + 7.5);
 
-        // Woodland floor tint -> slate/granite rocky blend on upper ascent
-        const forestR = 0.50;
-        const forestG = 0.62 - rockiness * 0.08;
-        const forestB = 0.54 - rockiness * 0.04;
+        // Rich mossy granite / mountain rock shading
+        const baseR = THREE.MathUtils.lerp(0.46, 0.58, rockiness);
+        const baseG = THREE.MathUtils.lerp(0.56, 0.62, rockiness);
+        const baseB = THREE.MathUtils.lerp(0.48, 0.64, rockiness);
 
-        const dirtR = 0.34 + rockiness * 0.14;
-        const dirtG = 0.32 + rockiness * 0.16;
-        const dirtB = 0.28 + rockiness * 0.20;
+        const trailR = THREE.MathUtils.lerp(0.42, 0.64, rockiness);
+        const trailG = THREE.MathUtils.lerp(0.40, 0.63, rockiness);
+        const trailB = THREE.MathUtils.lerp(0.36, 0.64, rockiness);
 
-        let r = THREE.MathUtils.lerp(forestR, dirtR, onTrail);
-        let gg = THREE.MathUtils.lerp(forestG, dirtG, onTrail);
-        let b = THREE.MathUtils.lerp(forestB, dirtB, onTrail);
+        let r = THREE.MathUtils.lerp(baseR, trailR, onTrail);
+        let gg = THREE.MathUtils.lerp(baseG, trailG, onTrail);
+        let b = THREE.MathUtils.lerp(baseB, trailB, onTrail);
 
-        // Exposed rocky slopes higher up
-        const rockySlope = rockiness * sideBank * 0.42;
-        r = THREE.MathUtils.lerp(r, 0.44, rockySlope);
-        gg = THREE.MathUtils.lerp(gg, 0.47, rockySlope);
-        b = THREE.MathUtils.lerp(b, 0.49, rockySlope);
+        // Slight darker moss tint on lower canyon flanks
+        const mossTint = sideWall * 0.22;
+        r = THREE.MathUtils.lerp(r, 0.38, mossTint);
+        gg = THREE.MathUtils.lerp(gg, 0.50, mossTint);
+        b = THREE.MathUtils.lerp(b, 0.42, mossTint);
 
         colors.push(r, gg, b);
+
+        // Counter-clockwise winding viewed from +Y so normals point UP (+Y) and mesh is FrontSide visible!
+        if (iz > 0 && ix > 0) {
+          const row = xSegs + 1;
+          const a = (iz - 1) * row + (ix - 1);
+          const bIdx = a + 1;
+          const c = iz * row + (ix - 1);
+          const dIdx = c + 1;
+          indices.push(a, bIdx, c, bIdx, dIdx, c);
+        }
+      }
+    }
+
+    const rockTerrainGeo = new THREE.BufferGeometry();
+    rockTerrainGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    rockTerrainGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    rockTerrainGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    rockTerrainGeo.setIndex(indices);
+    rockTerrainGeo.computeVertexNormals();
+    rockTerrainGeo.computeBoundingSphere();
+
+    const rockTerrainMat = new THREE.MeshStandardMaterial({
+      map: g['rock-map'],
+      normalMap: g['rock-nor'],
+      roughnessMap: g['rock-rough'],
+      roughness: 0.9,
+      metalness: 0.04,
+      vertexColors: true,
+      color: 0xffffff
+    });
+    rockTerrainMat.normalScale.set(1.15, 1.15);
+
+    const rockTerrainMesh = new THREE.Mesh(rockTerrainGeo, rockTerrainMat);
+    rockTerrainMesh.receiveShadow = true;
+    rockTerrainMesh.frustumCulled = false;
+    this.root.add(rockTerrainMesh);
+    this._disposables.push(rockTerrainGeo, rockTerrainMat);
+
+    // 2. Woodland forest-floor apron (z = +14 down to -24, s = 0..28m) fading cleanly into mountain rock
+    const entryZMax = UPHILL_Z_MAX;
+    const entryZMin = -24;
+    const entryZSegs = 44;
+    const entryPos = [];
+    const entryUvs = [];
+    const entryCols = [];
+    const entryIdx = [];
+
+    for (let iz = 0; iz <= entryZSegs; iz++) {
+      const tz = iz / entryZSegs;
+      const wz = entryZMax + (entryZMin - entryZMax) * tz;
+      const cx = getUphillCenterX(wz);
+      const halfW = getUphillTrailHalfWidth(wz);
+
+      for (let ix = 0; ix <= xSegs; ix++) {
+        const tx = ix / xSegs;
+        const lx = (tx - 0.5) * width;
+        const wx = cx + lx;
+        const wy = getUphillTerrainHeight(wx, wz) + 0.015;
+
+        entryPos.push(wx, wy, wz);
+        // Repeat ground map every ~4.5m horizontally, alpha fade along Z via uv.y?
+        // Wait: Three.js StandardMaterial shares UV for map & alphaMap!
+        // So keep vertex colors for trail tint and modulate smoothly with rock terrain underneath:
+        entryUvs.push(wx * 0.22, tz);
+
+        const d = Math.abs(wx - cx);
+        const onTrail = 1.0 - smoothstep(d, 0.5, halfW + 0.8);
+        const r = THREE.MathUtils.lerp(0.52, 0.35, onTrail);
+        const gg = THREE.MathUtils.lerp(0.64, 0.33, onTrail);
+        const b = THREE.MathUtils.lerp(0.56, 0.29, onTrail);
+        entryCols.push(r, gg, b);
 
         if (iz > 0 && ix > 0) {
           const row = xSegs + 1;
@@ -326,35 +424,72 @@ export class UphillEnvironment {
           const bIdx = a + 1;
           const c = iz * row + (ix - 1);
           const dIdx = c + 1;
-          indices.push(a, c, bIdx, bIdx, c, dIdx);
+          entryIdx.push(a, bIdx, c, bIdx, dIdx, c);
         }
       }
     }
 
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    geo.setIndex(indices);
-    geo.computeVertexNormals();
-    geo.computeBoundingSphere();
+    // Use separate UV attribute or scale alpha nicely; since ground-map tiles along X & Z,
+    // scale entryUvs.y to 8x repeat? No, alphaMap reads same v0..v1!
+    // Solution: use a crisp tiled canvas forest-ground texture for the 38m entry apron so map & alphaMap align 1:1!
+    const apronTex = this.createEntryWoodlandTexture();
+    const fadeAlpha = this.createEntryFadeAlphaTexture();
 
-    const mat = new THREE.MeshStandardMaterial({
-      map: g['ground-map'],
+    const entryGeo = new THREE.BufferGeometry();
+    entryGeo.setAttribute('position', new THREE.Float32BufferAttribute(entryPos, 3));
+    entryGeo.setAttribute('uv', new THREE.Float32BufferAttribute(entryUvs, 2));
+    entryGeo.setAttribute('color', new THREE.Float32BufferAttribute(entryCols, 3));
+    entryGeo.setIndex(entryIdx);
+    entryGeo.computeVertexNormals();
+    entryGeo.computeBoundingSphere();
+
+    const entryMat = new THREE.MeshStandardMaterial({
+      map: apronTex,
       normalMap: g['ground-nor'],
       roughnessMap: g['ground-rough'],
-      roughness: 0.9,
-      metalness: 0.03,
+      alphaMap: fadeAlpha,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+      roughness: 0.88,
+      metalness: 0.02,
       vertexColors: true,
       color: 0xffffff
     });
-    mat.normalScale.set(0.95, 0.95);
 
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.receiveShadow = true;
-    mesh.frustumCulled = false;
-    this.root.add(mesh);
-    this._disposables.push(geo, mat);
+    const entryMesh = new THREE.Mesh(entryGeo, entryMat);
+    entryMesh.receiveShadow = true;
+    entryMesh.frustumCulled = false;
+    this.root.add(entryMesh);
+    this._disposables.push(entryGeo, entryMat);
+  }
+
+  createEntryWoodlandTexture() {
+    const w = 512;
+    const h = 512;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    const img = this.textures['ground-map'] && this.textures['ground-map'].image;
+    if (img && img.width > 0) {
+      // Tile 8x vertically so v in [0..1] across 38m gives ~4.75m per tile (matches X scale 0.22!)
+      for (let row = 0; row < 8; row++) {
+        ctx.drawImage(img, 0, (row / 8) * h, w, h / 8);
+      }
+    } else {
+      ctx.fillStyle = '#2d3828';
+      ctx.fillRect(0, 0, w, h);
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.encoding = THREE.sRGBEncoding;
+    tex.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+    this._localTextures.push(tex);
+    return tex;
   }
 
   createTrailTexture() {
@@ -363,21 +498,30 @@ export class UphillEnvironment {
     canvas.width = canvas.height = size;
     const ctx = canvas.getContext('2d');
 
-    const img = this.textures['ground-map'] && this.textures['ground-map'].image;
-    if (img && img.width > 0) {
-      ctx.drawImage(img, 0, 0, size, size);
+    const rockImg = this.textures['rock-map'] && this.textures['rock-map'].image;
+    const groundImg = this.textures['ground-map'] && this.textures['ground-map'].image;
+    if (rockImg && rockImg.width > 0) {
+      ctx.drawImage(rockImg, 0, 0, size, size);
+      if (groundImg && groundImg.width > 0) {
+        ctx.globalAlpha = 0.42;
+        ctx.drawImage(groundImg, 0, 0, size, size);
+        ctx.globalAlpha = 1.0;
+      }
+    } else if (groundImg && groundImg.width > 0) {
+      ctx.drawImage(groundImg, 0, 0, size, size);
     } else {
-      ctx.fillStyle = '#3a2e22';
+      ctx.fillStyle = '#484a4d';
       ctx.fillRect(0, 0, size, size);
     }
 
-    for (let i = 0; i < 110; i++) {
+    // Crushed gravel & worn mountain-footpath stone speckles
+    for (let i = 0; i < 160; i++) {
       const x = Math.random() * size;
       const y = Math.random() * size;
-      const r = 3 + Math.random() * 14;
+      const r = 2 + Math.random() * 10;
       const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-      const tone = i % 2 === 0 ? '20,14,10' : '86,88,92';
-      g.addColorStop(0, `rgba(${tone},${0.14 + Math.random() * 0.18})`);
+      const tone = i % 3 === 0 ? '26,22,18' : i % 3 === 1 ? '105,108,112' : '74,78,80';
+      g.addColorStop(0, `rgba(${tone},${0.18 + Math.random() * 0.2})`);
       g.addColorStop(1, `rgba(${tone},0)`);
       ctx.fillStyle = g;
       ctx.beginPath();
@@ -429,21 +573,20 @@ export class UphillEnvironment {
 
       const lx = p.x + nx * p.halfW;
       const lz = p.z + nz * p.halfW;
-      const ly = getUphillTerrainHeight(lx, lz) + 0.055;
+      const ly = getUphillTerrainHeight(lx, lz) + 0.05;
 
       const rx = p.x - nx * p.halfW;
       const rz = p.z - nz * p.halfW;
-      const ry = getUphillTerrainHeight(rx, rz) + 0.055;
+      const ry = getUphillTerrainHeight(rx, rz) + 0.05;
 
       positions.push(lx, ly, lz, rx, ry, rz);
-      const v = p.s / 2.5;
+      const v = p.s / 2.4;
       uvs.push(0, v, 1, v);
 
-      // Tint trail from damp brown forest soil (lower) to slate rocky gravel (uphill)
       const rock = p.rockiness;
-      const cr = THREE.MathUtils.lerp(0.88, 1.05, rock);
-      const cg = THREE.MathUtils.lerp(0.84, 1.05, rock);
-      const cb = THREE.MathUtils.lerp(0.80, 1.08, rock);
+      const cr = THREE.MathUtils.lerp(0.76, 1.05, rock);
+      const cg = THREE.MathUtils.lerp(0.68, 1.04, rock);
+      const cb = THREE.MathUtils.lerp(0.60, 1.08, rock);
       colors.push(cr, cg, cb, cr, cg, cb);
 
       if (i > 0) {
@@ -462,14 +605,17 @@ export class UphillEnvironment {
 
     const trailMat = new THREE.MeshStandardMaterial({
       map: trailTex,
+      normalMap: g['rock-nor'],
+      normalScale: new THREE.Vector2(0.75, 0.75),
+      roughnessMap: g['rock-rough'],
       transparent: true,
-      opacity: 0.84,
+      opacity: 0.86,
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -2,
-      roughness: 0.94,
-      metalness: 0.02,
+      roughness: 0.92,
+      metalness: 0.03,
       vertexColors: true,
       side: THREE.DoubleSide
     });
@@ -480,73 +626,78 @@ export class UphillEnvironment {
     this.root.add(trailMesh);
     this._disposables.push(trailGeo, trailMat);
 
-    // 2. Embedded flat trail flagstones + rugged side rock outcrops along the rocky uphill stretch
+    // 2. Stepped mountain-climbing rock slabs & rugged canyon crag boulders along the steep climb
     const slabItems = [];
     const boulderItems = [];
 
-    for (let s = 18.0; s <= UPHILL_PATH.length - 1.0; s += 1.05) {
+    for (let s = 15.5; s <= UPHILL_PATH.length - 1.0; s += 0.75) {
       const sample = sampleUphillAtS(s);
+      const ahead = sampleUphillAtS(Math.min(UPHILL_PATH.length, s + 1.2));
+      const slopePitch = Math.atan2(ahead.y - sample.y, Math.max(0.2, Math.hypot(ahead.x - sample.x, ahead.z - sample.z)));
+      const trailYaw = Math.atan2(sample.tx, sample.tz);
       const rockiness = sample.rockiness;
       const nx = -sample.tz;
       const nz = sample.tx;
 
-      // Flat stepping stones embedded right in the rocky trail surface
-      if (rand() < 0.35 + rockiness * 0.58) {
-        const count = rand() < 0.45 * rockiness ? 2 : 1;
+      // Natural rock steps & flat climbing flagstones embedded into the steep trail
+      if (rand() < 0.42 + rockiness * 0.56) {
+        const count = rand() < 0.55 * rockiness ? 2 : 1;
         for (let k = 0; k < count; k++) {
-          const lat = (rand() - 0.5) * sample.halfW * 1.25;
+          const lat = (rand() - 0.5) * sample.halfW * 1.2;
           const sx = sample.x + nx * lat;
           const sz = sample.z + nz * lat;
-          const scaleXZ = 0.45 + rand() * 0.55;
+          const stepW = 0.55 + rand() * 0.65;
           slabItems.push({
             x: sx,
             z: sz,
-            sx: scaleXZ,
-            sy: 0.14 + rand() * 0.1,
-            sz: scaleXZ * (0.8 + rand() * 0.4),
-            rotY: rand() * Math.PI * 2
+            sx: stepW,
+            sy: 0.22 + rockiness * 0.14,
+            sz: stepW * (0.75 + rand() * 0.45),
+            rotX: slopePitch * 0.35 + (rand() - 0.5) * 0.08,
+            rotY: trailYaw + (rand() - 0.5) * 0.7,
+            rotZ: (rand() - 0.5) * 0.12
           });
         }
       }
 
-      // Rugged rock clusters framing the rocky edges and side slopes
+      // Flanking cliff boulders & rocky trail shoulders framing both sides of the mountain climb
       for (const side of [-1, 1]) {
-        if (rand() < 0.25 + rockiness * 0.72) {
-          const edgeOffset = sample.halfW + 0.35 + rand() * (1.2 + rockiness * 2.6);
+        if (rand() < 0.36 + rockiness * 0.62) {
+          const edgeOffset = sample.halfW + 0.38 + rand() * (1.5 + rockiness * 3.8);
           const bx = sample.x + nx * side * edgeOffset;
           const bz = sample.z + nz * side * edgeOffset;
-          const sc = 0.52 + rockiness * 0.75 + rand() * 0.65;
+          const sc = 0.65 + rockiness * 1.15 + rand() * 0.85;
           boulderItems.push({
             x: bx,
             z: bz,
-            sx: sc * (0.9 + rand() * 0.4),
-            sy: sc * (0.55 + rand() * 0.42),
-            sz: sc * (0.9 + rand() * 0.4),
-            rotX: (rand() - 0.5) * 0.3,
+            sx: sc * (0.9 + rand() * 0.5),
+            sy: sc * (0.68 + rand() * 0.55),
+            sz: sc * (0.9 + rand() * 0.5),
+            rotX: (rand() - 0.5) * 0.35,
             rotY: rand() * Math.PI * 2,
-            rotZ: (rand() - 0.5) * 0.3
+            rotZ: (rand() - 0.5) * 0.35
           });
         }
       }
     }
 
-    // Extra summit overlook boulders framing the ridge crest
+    // Summit overlook rock crags
     const summit = sampleUphillAtS(UPHILL_PATH.length - 1.5);
-    for (let a = 0; a < 10; a++) {
-      const ang = Math.PI + (a / 9) * Math.PI;
-      const rad = summit.halfW + 0.6 + rand() * 1.6;
+    for (let a = 0; a < 12; a++) {
+      const ang = Math.PI + (a / 11) * Math.PI;
+      const rad = summit.halfW + 0.7 + rand() * 1.8;
       const bx = summit.x + Math.cos(ang) * rad;
       const bz = summit.z + Math.sin(ang) * rad;
-      const sc = 0.75 + rand() * 0.85;
+      const sc = 0.9 + rand() * 1.1;
       boulderItems.push({
         x: bx,
         z: bz,
-        sx: sc * 1.1,
-        sy: sc * 0.68,
+        sx: sc * 1.15,
+        sy: sc * 0.78,
         sz: sc,
-        rotX: (rand() - 0.5) * 0.2,
+        rotX: (rand() - 0.5) * 0.25,
         rotY: rand() * Math.PI * 2,
-        rotZ: (rand() - 0.5) * 0.2
+        rotZ: (rand() - 0.5) * 0.25
       });
     }
 
@@ -554,7 +705,7 @@ export class UphillEnvironment {
     const rockMat = new THREE.MeshStandardMaterial({
       map: g['rock-map'],
       normalMap: g['rock-nor'],
-      normalScale: new THREE.Vector2(1.15, 1.15),
+      normalScale: new THREE.Vector2(1.2, 1.2),
       roughnessMap: g['rock-rough'],
       roughness: 0.9,
       metalness: 0.04
@@ -568,13 +719,13 @@ export class UphillEnvironment {
       const slabs = new THREE.InstancedMesh(rockGeo, rockMat, slabItems.length);
       slabs.receiveShadow = true;
       slabItems.forEach((it, i) => {
-        const y = getUphillTerrainHeight(it.x, it.z) - 0.01;
+        const y = getUphillTerrainHeight(it.x, it.z) + 0.01;
         d.position.set(it.x, y, it.z);
-        d.rotation.set(0.05, it.rotY, -0.04);
+        d.rotation.set(it.rotX, it.rotY, it.rotZ);
         d.scale.set(it.sx, it.sy, it.sz);
         d.updateMatrix();
         slabs.setMatrixAt(i, d.matrix);
-        col.setHSL(0.58, 0.05, 0.66 + (i % 5) * 0.05);
+        col.setHSL(0.58, 0.05, 0.68 + (i % 5) * 0.05);
         slabs.setColorAt(i, col);
       });
       slabs.instanceMatrix.needsUpdate = true;
@@ -588,7 +739,7 @@ export class UphillEnvironment {
       boulders.castShadow = true;
       boulders.receiveShadow = true;
       boulderItems.forEach((it, i) => {
-        const y = getUphillTerrainHeight(it.x, it.z) - 0.08;
+        const y = getUphillTerrainHeight(it.x, it.z) - 0.1;
         d.position.set(it.x, y, it.z);
         d.rotation.set(it.rotX, it.rotY, it.rotZ);
         d.scale.set(it.sx, it.sy, it.sz);
@@ -660,7 +811,6 @@ export class UphillEnvironment {
       return proj.dist - proj.halfW;
     };
 
-    // Populate dense clear-bordered forest walls on BOTH sides from z = +11 down to -118
     for (let z = UPHILL_START_Z + 7; z >= UPHILL_END_Z - 6; z -= 1.35) {
       const cx = getUphillCenterX(z);
       const halfW = getUphillTrailHalfWidth(z);
@@ -668,10 +818,9 @@ export class UphillEnvironment {
       const rockiness = getUphillRockiness(s);
 
       for (const side of [-1, 1]) {
-        // 1. Border sword ferns & understory bushes hugging both trail edges cleanly
-        const fernX = cx + side * (halfW + 0.42 + rand() * 0.95);
+        const fernX = cx + side * (halfW + 0.44 + rand() * 1.05);
         const fernZ = z + (rand() - 0.5) * 0.8;
-        if (clearanceFromTrail(fernX, fernZ) >= 0.34 && rand() < (0.85 - rockiness * 0.25)) {
+        if (clearanceFromTrail(fernX, fernZ) >= 0.34 && rand() < (0.86 - rockiness * 0.26)) {
           fernItems.push({
             x: fernX,
             z: fernZ,
@@ -680,7 +829,7 @@ export class UphillEnvironment {
           });
         }
 
-        const bushX = cx + side * (halfW + 0.95 + rand() * 2.1);
+        const bushX = cx + side * (halfW + 0.95 + rand() * 2.2);
         const bushZ = z + (rand() - 0.5) * 0.9;
         if (clearanceFromTrail(bushX, bushZ) >= 0.72 && rand() < 0.72) {
           bushItems.push({
@@ -691,7 +840,6 @@ export class UphillEnvironment {
           });
         }
 
-        // 2. Saplings forming mid-canopy border on both sides
         const sapX = cx + side * (halfW + 1.85 + rand() * 4.5);
         const sapZ = z + (rand() - 0.5) * 1.1;
         if (clearanceFromTrail(sapX, sapZ) >= 1.55 && !hasNearby(saplingItems, sapX, sapZ, 1.9 * 1.9) && rand() < 0.56) {
@@ -703,7 +851,6 @@ export class UphillEnvironment {
           });
         }
 
-        // 3. Tall Douglas firs creating dense forest boundary on both flanks (multiple depth bands)
         const depthBands = [2.6 + rand() * 3.8, 6.8 + rand() * 6.5, 13.5 + rand() * 9.0];
         for (const bandDist of depthBands) {
           const tx = cx + side * (halfW + bandDist);
@@ -718,7 +865,6 @@ export class UphillEnvironment {
           }
         }
 
-        // 4. Occasional fallen logs resting on the wooded slopes beside the path
         if (rand() < 0.09) {
           const lx = cx + side * (halfW + 2.6 + rand() * 5.0);
           const lz = z + (rand() - 0.5) * 0.8;
@@ -734,7 +880,6 @@ export class UphillEnvironment {
       }
     }
 
-    // Arc of framing firs behind the summit ridge overlook
     const summit = sampleUphillAtS(UPHILL_PATH.length);
     for (let a = 0; a < 9; a++) {
       const ang = Math.PI * 1.08 + (a / 8) * Math.PI * 0.84;
@@ -953,9 +1098,9 @@ export class UphillEnvironment {
 
     for (let i = 0; i < 24; i++) {
       const m = new THREE.Mesh(mg, this.mistMat);
-      const z = UPHILL_START_Z - (i / 24) * 116;
+      const z = UPHILL_START_Z - (i / 24) * 112;
       const x = getUphillCenterX(z) + (Math.random() - 0.5) * 18;
-      const y = getUphillTerrainHeight(x, z) + 1.4 + Math.random() * 2.2;
+      const y = getUphillTerrainHeight(x, z) + 1.5 + Math.random() * 2.4;
       m.position.set(x, y, z);
       m.userData = { baseX: x, phase: Math.random() * Math.PI * 2 };
       this.root.add(m);
@@ -1019,9 +1164,5 @@ export class UphillEnvironment {
     if (this.mistMat) {
       this.mistMat.opacity = mood.mistOpacity;
     }
-  }
-
-  getTerrainHeightAt(x, z) {
-    return getUphillTerrainHeight(x, z);
   }
 }
