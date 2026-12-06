@@ -14,6 +14,8 @@ export class PostProcessing {
     this.bloomPass = null;
     this.grainPass = null;
     this._sunWorld = new THREE.Vector3();
+    this._bloomStrength = 0.24;
+    this._godRaysExposure = 0.28;
 
     this.init();
   }
@@ -53,7 +55,7 @@ export class PostProcessing {
     }
 
     this.bloomPass = new THREE.UnrealBloomPass(
-      new THREE.Vector2(width, height), 0.24, 0.8, 0.82
+      new THREE.Vector2(width, height), this._bloomStrength, 0.8, 0.82
     );
     this.bloomPass.enabled = this.highDetail;
     this.composer.addPass(this.bloomPass);
@@ -92,6 +94,17 @@ export class PostProcessing {
     this.buildComposer(w, h);
   }
 
+  setEnvironmentTuning({ bloomStrength = 0.24, godRaysExposure = 0.28, cameraFar = 56 } = {}) {
+    this._bloomStrength = bloomStrength;
+    this._godRaysExposure = godRaysExposure;
+    if (this.bloomPass) {
+      this.bloomPass.strength = bloomStrength;
+    }
+    if (this.godRaysPass) {
+      this.godRaysPass.uniforms.uCameraFar.value = cameraFar;
+    }
+  }
+
   update(playerPos, elapsed) {
     // God-ray sun position + smooth off-screen guard
     if (this.godRaysPass) {
@@ -100,7 +113,7 @@ export class PostProcessing {
       );
       sunWorld.project(this.camera);
       const visibility = THREE.MathUtils.smoothstep(-sunWorld.z, -1.1, -0.8);
-      this.godRaysPass.uniforms.uExposure.value = 0.28 * visibility;
+      this.godRaysPass.uniforms.uExposure.value = this._godRaysExposure * visibility;
       this.godRaysPass.uniforms.uSunScreenPos.value.set(
         sunWorld.x * 0.5 + 0.5,
         sunWorld.y * 0.5 + 0.5

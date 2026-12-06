@@ -185,7 +185,7 @@ export class UphillEnvironment {
 
     this.buildTerrain();
     this.buildTrailAndRocks();
-    this.buildSummitWallAndCave();
+    this.buildSummitVegetationPassage();
     this.buildForestBoundary();
     this.buildSideBackdropCurtains();
     this.buildAtmosphere();
@@ -290,12 +290,14 @@ export class UphillEnvironment {
       return {
         type: 'transformation-gate',
         sourceId: this.id,
-        targetId: null,
-        badge: 'SUMMIT CAVERN · TRANSFORMATION POINT',
-        title: 'Beyond the Mountain Cave',
-        description: 'You have crossed through the vegetation wall and entered the mountain cave threshold. The separate destination realm will load exclusively into memory from this gate.',
-        primaryLabel: 'Step Back Out to Summit Ridge',
-        retreatEntry: { s: UPHILL_CAVE_RETREAT_S, lookS: UPHILL_CAVE_MOUTH_S + 1.5 }
+        targetId: 'meadow',
+        entryPoint: 'entrance',
+        badge: '47.94° N · Beyond the Summit Passage',
+        title: 'The Hidden Meadow',
+        description: 'Beyond the tangled undergrowth lies a secluded Pacific Northwest wildflower clearing. Destination textures load exclusively into memory during this crossing.',
+        preparingLabel: 'Preparing Hidden Meadow…',
+        primaryLabel: 'Enter The Hidden Meadow',
+        readyHint: 'Press [Enter] to step into the meadow'
       };
     }
     return null;
@@ -800,374 +802,329 @@ export class UphillEnvironment {
     };
   }
 
-  buildSummitWallAndCave() {
+  buildSummitVegetationPassage() {
     const g = this.textures;
     const rand = createSeededRandom(64219);
     const mouth = sampleUphillAtS(UPHILL_CAVE_MOUTH_S);
     const floorY = getUphillTerrainHeight(mouth.x, mouth.z);
-    const caveYaw = Math.atan2(-mouth.tx, -mouth.tz);
+    const passageYaw = Math.atan2(-mouth.tx, -mouth.tz);
 
-    const caveLength = 8.4;
+    const passageLength = 8.8;
     this._caveSpec = {
       x: mouth.x,
       y: floorY,
       z: mouth.z,
       tx: mouth.tx,
       tz: mouth.tz,
-      yaw: caveYaw,
-      length: caveLength
+      yaw: passageYaw,
+      length: passageLength
     };
 
-    const caveGroup = new THREE.Group();
-    caveGroup.name = 'SummitCaveStructure';
-    caveGroup.position.set(mouth.x, floorY, mouth.z);
-    caveGroup.rotation.y = caveYaw;
-    this.root.add(caveGroup);
+    const passageGroup = new THREE.Group();
+    passageGroup.name = 'SummitVegetationPassage';
+    passageGroup.position.set(mouth.x, floorY, mouth.z);
+    passageGroup.rotation.y = passageYaw;
+    this.root.add(passageGroup);
 
-    const zFront = 0.55;
-    const zBack = -caveLength;
-    const zSegs = 22;
-    const tSegs = 20;
+    const d = this._dummy;
+    const col = new THREE.Color();
 
-    // 1. Inner stone cavern tunnel vault (normals face INWARD toward tunnel centerline)
-    const innerPos = [];
-    const innerUvs = [];
-    const innerCols = [];
-    const innerIdx = [];
+    // 1. Soft mossy woodland footpath ribbon blending over the rocky summit inside the bush corridor
+    const floorAlphaCanvas = document.createElement('canvas');
+    floorAlphaCanvas.width = 64;
+    floorAlphaCanvas.height = 64;
+    const fctx = floorAlphaCanvas.getContext('2d');
+    const fGradX = fctx.createLinearGradient(0, 0, 64, 0);
+    fGradX.addColorStop(0.0, 'rgba(255,255,255,0)');
+    fGradX.addColorStop(0.24, 'rgba(255,255,255,0.85)');
+    fGradX.addColorStop(0.5, 'rgba(255,255,255,1)');
+    fGradX.addColorStop(0.76, 'rgba(255,255,255,0.85)');
+    fGradX.addColorStop(1.0, 'rgba(255,255,255,0)');
+    fctx.fillStyle = fGradX;
+    fctx.fillRect(0, 0, 64, 64);
+    fctx.globalCompositeOperation = 'destination-in';
+    const fGradY = fctx.createLinearGradient(0, 0, 0, 64);
+    fGradY.addColorStop(0.0, 'rgba(255,255,255,1)');
+    fGradY.addColorStop(0.84, 'rgba(255,255,255,0.95)');
+    fGradY.addColorStop(1.0, 'rgba(255,255,255,0)');
+    fctx.fillStyle = fGradY;
+    fctx.fillRect(0, 0, 64, 64);
+    fctx.globalCompositeOperation = 'source-over';
+    const floorAlphaTex = new THREE.CanvasTexture(floorAlphaCanvas);
+    this._localTextures.push(floorAlphaTex);
 
-    for (let iz = 0; iz <= zSegs; iz++) {
-      const tz = iz / zSegs;
-      const lz = zFront + (zBack - zFront) * tz;
-      const taper = 1.0 - tz * 0.14;
-      const halfSpan = 1.62 * taper;
-      const archH = 2.96 * taper;
-
-      for (let it = 0; it <= tSegs; it++) {
-        const tt = it / tSegs;
-        const theta = tt * Math.PI;
-        const crag =
-          Math.sin(lz * 1.4 + theta * 3.0) * 0.11
-          + Math.cos(lz * 2.7 - theta * 5.0) * 0.055;
-        const rMod = 1.0 + crag * Math.sin(theta * 0.9 + 0.15);
-
-        const lx = Math.cos(theta) * halfSpan * rMod;
-        const ly = Math.sin(theta) * archH * rMod - 0.18;
-
-        innerPos.push(lx, ly, lz);
-        innerUvs.push(tt * 2.2, tz * 2.8);
-
-        // Darken progressively deeper into the tunnel for realistic cave shadow depth
-        const depthDark = THREE.MathUtils.lerp(0.68, 0.22, smoothstep(tz, 0.05, 0.85));
-        const rimShade = 0.82 + 0.18 * Math.sin(theta);
-        innerCols.push(depthDark * rimShade * 0.9, depthDark * rimShade * 0.96, depthDark * rimShade);
-
-        if (iz > 0 && it > 0) {
-          const row = tSegs + 1;
-          const a = (iz - 1) * row + (it - 1);
-          const b = iz * row + (it - 1);
-          const c = (iz - 1) * row + it;
-          const d = iz * row + it;
-          // Inward-facing winding: (c - a) x (b - a) points into the cave interior
-          innerIdx.push(a, c, b, c, d, b);
-        }
-      }
-    }
-
-    const caveInnerGeo = new THREE.BufferGeometry();
-    caveInnerGeo.setAttribute('position', new THREE.Float32BufferAttribute(innerPos, 3));
-    caveInnerGeo.setAttribute('uv', new THREE.Float32BufferAttribute(innerUvs, 2));
-    caveInnerGeo.setAttribute('color', new THREE.Float32BufferAttribute(innerCols, 3));
-    caveInnerGeo.setIndex(innerIdx);
-    caveInnerGeo.computeVertexNormals();
-    caveInnerGeo.computeBoundingSphere();
-
-    const caveInnerMat = new THREE.MeshStandardMaterial({
-      map: g['rock-map'],
-      normalMap: g['rock-nor'],
-      normalScale: new THREE.Vector2(1.35, 1.35),
-      roughnessMap: g['rock-rough'],
-      roughness: 0.78,
-      metalness: 0.06,
-      vertexColors: true,
-      color: 0x9aa4aa
+    const floorGeo = new THREE.PlaneGeometry(3.1, passageLength + 2.0, 4, 12);
+    floorGeo.rotateX(-Math.PI / 2);
+    floorGeo.translate(0, 0.03, -(passageLength * 0.5) + 0.4);
+    floorGeo.computeBoundingSphere();
+    const floorMat = new THREE.MeshStandardMaterial({
+      map: g['ground-map'],
+      normalMap: g['ground-nor'],
+      roughnessMap: g['ground-rough'],
+      alphaMap: floorAlphaTex,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
+      roughness: 0.9,
+      metalness: 0.02,
+      color: 0x9fb49c
     });
-    const caveInnerMesh = new THREE.Mesh(caveInnerGeo, caveInnerMat);
-    caveInnerMesh.receiveShadow = true;
-    caveInnerMesh.castShadow = true;
-    caveGroup.add(caveInnerMesh);
+    const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+    floorMesh.receiveShadow = true;
+    passageGroup.add(floorMesh);
 
-    // 2. Outer rocky mountain cliff mound housing the cave (normals face OUTWARD)
-    const outerPos = [];
-    const outerUvs = [];
-    const outerCols = [];
-    const outerIdx = [];
-
-    for (let iz = 0; iz <= zSegs; iz++) {
-      const tz = iz / zSegs;
-      const lz = (zFront + 0.1) + (zBack - 0.6 - (zFront + 0.1)) * tz;
-      const halfSpan = THREE.MathUtils.lerp(3.2, 4.9, smoothstep(tz, 0.0, 0.75));
-      const archH = THREE.MathUtils.lerp(4.0, 5.8, smoothstep(tz, 0.0, 0.75));
-
-      for (let it = 0; it <= tSegs; it++) {
-        const tt = it / tSegs;
-        const theta = tt * Math.PI;
-        const crag =
-          Math.sin(lz * 0.85 + theta * 4.0) * 0.16
-          + Math.cos(lz * 1.9 - theta * 6.0) * 0.08;
-        const lx = Math.cos(theta) * halfSpan * (1.0 + crag * 0.65);
-        const ly = Math.sin(theta) * archH * (1.0 + crag * 0.55) - 0.65;
-
-        outerPos.push(lx, ly, lz);
-        outerUvs.push(tt * 3.0, tz * 3.0);
-
-        const mossFactor = smoothstep(Math.sin(theta), 0.35, 0.95) * 0.38;
-        const r = THREE.MathUtils.lerp(0.56, 0.36, mossFactor);
-        const gg = THREE.MathUtils.lerp(0.58, 0.50, mossFactor);
-        const b = THREE.MathUtils.lerp(0.60, 0.39, mossFactor);
-        outerCols.push(r, gg, b);
-
-        if (iz > 0 && it > 0) {
-          const row = tSegs + 1;
-          const a = (iz - 1) * row + (it - 1);
-          const b = iz * row + (it - 1);
-          const c = (iz - 1) * row + it;
-          const d = iz * row + it;
-          // Outward-facing winding: (b - a) x (c - a) points outward
-          outerIdx.push(a, b, c, b, d, c);
-        }
-      }
-    }
-
-    const caveOuterGeo = new THREE.BufferGeometry();
-    caveOuterGeo.setAttribute('position', new THREE.Float32BufferAttribute(outerPos, 3));
-    caveOuterGeo.setAttribute('uv', new THREE.Float32BufferAttribute(outerUvs, 2));
-    caveOuterGeo.setAttribute('color', new THREE.Float32BufferAttribute(outerCols, 3));
-    caveOuterGeo.setIndex(outerIdx);
-    caveOuterGeo.computeVertexNormals();
-    caveOuterGeo.computeBoundingSphere();
-
-    const caveOuterMat = new THREE.MeshStandardMaterial({
-      map: g['rock-map'],
-      normalMap: g['rock-nor'],
-      normalScale: new THREE.Vector2(1.25, 1.25),
-      roughnessMap: g['rock-rough'],
-      roughness: 0.92,
-      metalness: 0.04,
-      vertexColors: true,
-      color: 0xffffff
+    // 2. Dense flanking bush walls forming a natural narrow trail corridor through thick undergrowth
+    const bushGeo = createUnderstoryBushGeometry();
+    const bushMat = new THREE.MeshStandardMaterial({
+      map: g['fir-map'],
+      alphaMap: g['fir-alpha'],
+      alphaTest: 0.36,
+      side: THREE.DoubleSide,
+      roughness: 0.76,
+      metalness: 0.03,
+      color: 0xcbe0cb
     });
-    const caveOuterMesh = new THREE.Mesh(caveOuterGeo, caveOuterMat);
-    caveOuterMesh.castShadow = true;
-    caveOuterMesh.receiveShadow = true;
-    caveGroup.add(caveOuterMesh);
-
-    // 3. Front stone portal lip connecting inner arch to outer cliff shell (faces +Z toward player)
-    const lipPos = [];
-    const lipUvs = [];
-    const lipIdx = [];
-    for (let it = 0; it <= tSegs; it++) {
-      const tt = it / tSegs;
-      const theta = tt * Math.PI;
-      const cragIn = Math.sin(zFront * 1.4 + theta * 3.0) * 0.11 + Math.cos(zFront * 2.7 - theta * 5.0) * 0.055;
-      const rModIn = 1.0 + cragIn * Math.sin(theta * 0.9 + 0.15);
-      const inX = Math.cos(theta) * 1.62 * rModIn;
-      const inY = Math.sin(theta) * 2.96 * rModIn - 0.18;
-
-      const cragOut = Math.sin((zFront + 0.1) * 0.85 + theta * 4.0) * 0.16 + Math.cos((zFront + 0.1) * 1.9 - theta * 6.0) * 0.08;
-      const outX = Math.cos(theta) * 3.2 * (1.0 + cragOut * 0.65);
-      const outY = Math.sin(theta) * 4.0 * (1.0 + cragOut * 0.55) - 0.65;
-
-      lipPos.push(inX, inY, zFront, outX, outY, zFront + 0.1);
-      lipUvs.push(tt * 2.5, 0, tt * 2.5, 1);
-
-      if (it > 0) {
-        const prev = (it - 1) * 2;
-        const curr = it * 2;
-        lipIdx.push(prev, prev + 1, curr, prev + 1, curr + 1, curr);
-      }
-    }
-
-    const lipGeo = new THREE.BufferGeometry();
-    lipGeo.setAttribute('position', new THREE.Float32BufferAttribute(lipPos, 3));
-    lipGeo.setAttribute('uv', new THREE.Float32BufferAttribute(lipUvs, 2));
-    lipGeo.setIndex(lipIdx);
-    lipGeo.computeVertexNormals();
-    lipGeo.computeBoundingSphere();
-
-    const lipMesh = new THREE.Mesh(lipGeo, caveOuterMat);
-    lipMesh.castShadow = true;
-    lipMesh.receiveShadow = true;
-    caveGroup.add(lipMesh);
-
-    // 4. Deep back cavern rock closure wall at zBack so zero outside sky peeks through
-    const backWallGeo = new THREE.CircleGeometry(3.4, 18);
-    backWallGeo.computeBoundingSphere();
-    const backWallMat = new THREE.MeshStandardMaterial({
-      map: g['rock-map'],
-      normalMap: g['rock-nor'],
-      roughness: 0.95,
-      color: 0x10161a
+    const bushDepthMat = new THREE.MeshDepthMaterial({
+      depthPacking: THREE.RGBADepthPacking,
+      alphaMap: g['fir-alpha'],
+      alphaTest: 0.36,
+      side: THREE.DoubleSide
     });
-    const backWallMesh = new THREE.Mesh(backWallGeo, backWallMat);
-    backWallMesh.position.set(0, 1.3, zBack + 0.15);
-    caveGroup.add(backWallMesh);
+    this.injectWind(bushMat, 1.35, 0.11);
+    this.injectWind(bushDepthMat, 1.35, 0.11);
 
-    // 5. Layered jagged arch framing stones & buttress rocks flanking the cave mouth
-    const archRockGeo = createBoulderGeometry();
-    const archRocks = [];
-    for (let i = 0; i <= 14; i++) {
-      const tt = i / 14;
-      const theta = tt * Math.PI;
-      const ringR = 1.95 + (i % 2) * 0.32;
-      const rx = Math.cos(theta) * ringR * 1.08;
-      const ry = Math.sin(theta) * 3.12 - 0.1;
-      const rz = zFront + 0.12 - (i % 3) * 0.24;
-      const sc = i === 0 || i === 14 ? 1.45 : 0.88 + rand() * 0.42;
-      archRocks.push({
-        x: rx,
-        y: ry,
-        z: rz,
-        sx: sc * 1.15,
-        sy: sc * 0.85,
-        sz: sc * 0.95,
-        rotX: (rand() - 0.5) * 0.4,
-        rotY: rand() * Math.PI * 2,
-        rotZ: theta - Math.PI * 0.5 + (rand() - 0.5) * 0.35
-      });
-    }
-    // Side rock buttress cheeks pinning the cave mouth into the canyon walls
-    for (const side of [-1, 1]) {
-      for (let k = 0; k < 4; k++) {
-        archRocks.push({
-          x: side * (2.6 + k * 0.85),
-          y: 0.35 + k * 0.55,
-          z: zFront + 0.45 - k * 0.7,
-          sx: 1.45 + rand() * 0.55,
-          sy: 1.15 + rand() * 0.55,
-          sz: 1.35 + rand() * 0.45,
-          rotX: (rand() - 0.5) * 0.3,
+    const hedgeEntries = [];
+    for (let z = 1.2; z >= -passageLength - 0.8; z -= 0.72) {
+      for (const side of [-1, 1]) {
+        // Inner shrub wall hugging the clear walkable trail edge (|x| >= 1.48)
+        hedgeEntries.push({
+          x: side * (1.52 + rand() * 0.45),
+          y: -0.05,
+          z: z + (rand() - 0.5) * 0.32,
+          sx: 0.92 + rand() * 0.42,
+          sy: 1.05 + rand() * 0.48,
+          sz: 0.95 + rand() * 0.42,
+          rotX: (rand() - 0.5) * 0.12,
           rotY: rand() * Math.PI * 2,
-          rotZ: (rand() - 0.5) * 0.3
+          // Gently lean inward into the passage edge like wild untrimmed bushes
+          rotZ: -side * (0.08 + rand() * 0.12)
+        });
+        // Taller second-tier backing shrubs filling out the thick green wall
+        hedgeEntries.push({
+          x: side * (2.35 + rand() * 1.15),
+          y: 0.08 + rand() * 0.35,
+          z: z + (rand() - 0.5) * 0.45,
+          sx: 1.18 + rand() * 0.52,
+          sy: 1.35 + rand() * 0.65,
+          sz: 1.15 + rand() * 0.5,
+          rotX: (rand() - 0.5) * 0.14,
+          rotY: rand() * Math.PI * 2,
+          rotZ: -side * (0.1 + rand() * 0.14)
         });
       }
     }
 
-    const archRockInst = new THREE.InstancedMesh(archRockGeo, caveOuterMat, archRocks.length);
-    archRockInst.castShadow = true;
-    archRockInst.receiveShadow = true;
-    const d = this._dummy;
-    const col = new THREE.Color();
-    archRocks.forEach((it, idx) => {
+    // Thick green foliage closing off the far end of the passage behind the mist veil (z = -7.6..-9.6)
+    for (let row = 0; row < 3; row++) {
+      const bz = -7.6 - row * 0.85;
+      for (let bx = -2.1; bx <= 2.1; bx += 0.72) {
+        hedgeEntries.push({
+          x: bx + (rand() - 0.5) * 0.3,
+          y: row * 0.18 - 0.04,
+          z: bz + (rand() - 0.5) * 0.3,
+          sx: 1.05 + rand() * 0.45,
+          sy: 1.2 + rand() * 0.55,
+          sz: 1.05 + rand() * 0.45,
+          rotX: (rand() - 0.5) * 0.12,
+          rotY: rand() * Math.PI * 2,
+          rotZ: (rand() - 0.5) * 0.15
+        });
+      }
+    }
+
+    const hedgeInst = new THREE.InstancedMesh(bushGeo, bushMat, hedgeEntries.length);
+    hedgeInst.castShadow = true;
+    hedgeInst.receiveShadow = true;
+    hedgeInst.customDepthMaterial = bushDepthMat;
+    hedgeEntries.forEach((it, idx) => {
       d.position.set(it.x, it.y, it.z);
       d.rotation.set(it.rotX, it.rotY, it.rotZ);
       d.scale.set(it.sx, it.sy, it.sz);
       d.updateMatrix();
-      archRockInst.setMatrixAt(idx, d.matrix);
-      col.setHSL(0.32 + (idx % 3) * 0.08, 0.09, 0.58 + (idx % 4) * 0.06);
-      archRockInst.setColorAt(idx, col);
+      hedgeInst.setMatrixAt(idx, d.matrix);
+      col.setHSL(0.27 + (idx % 6) * 0.012, 0.24, 0.52 + (idx % 5) * 0.06);
+      hedgeInst.setColorAt(idx, col);
     });
-    archRockInst.instanceMatrix.needsUpdate = true;
-    archRockInst.instanceColor.needsUpdate = true;
-    archRockInst.frustumCulled = false;
-    caveGroup.add(archRockInst);
+    hedgeInst.instanceMatrix.needsUpdate = true;
+    hedgeInst.instanceColor.needsUpdate = true;
+    hedgeInst.frustumCulled = false;
+    passageGroup.add(hedgeInst);
 
-    // 6. Gnarled tree roots gripping over the cave brow
-    const rootMat = new THREE.MeshStandardMaterial({
-      map: g['bark-map'],
-      normalMap: g['bark-nor'],
-      roughnessMap: g['bark-rough'],
-      roughness: 0.94,
-      metalness: 0.0,
-      color: 0x9aa39b
-    });
-    const rootCurves = [
-      [new THREE.Vector3(-0.9, 4.1, -0.4), new THREE.Vector3(-1.45, 3.2, 0.45), new THREE.Vector3(-1.95, 2.05, 0.65), new THREE.Vector3(-2.35, 0.65, 0.55)],
-      [new THREE.Vector3(0.85, 4.2, -0.5), new THREE.Vector3(1.5, 3.3, 0.42), new THREE.Vector3(2.05, 1.95, 0.62), new THREE.Vector3(2.45, 0.55, 0.52)],
-      [new THREE.Vector3(-0.2, 3.85, 0.1), new THREE.Vector3(-0.65, 3.15, 0.62), new THREE.Vector3(-1.25, 2.55, 0.68)],
-      [new THREE.Vector3(0.35, 3.9, 0.0), new THREE.Vector3(0.85, 3.22, 0.58), new THREE.Vector3(1.42, 2.6, 0.66)]
-    ];
-    rootCurves.forEach((pts, idx) => {
-      const curve = new THREE.CatmullRomCurve3(pts);
-      const rGeo = new THREE.TubeGeometry(curve, 14, idx < 2 ? 0.12 : 0.075, 6, false);
-      rGeo.computeBoundingSphere();
-      const rMesh = new THREE.Mesh(rGeo, rootMat);
-      rMesh.castShadow = true;
-      rMesh.receiveShadow = true;
-      caveGroup.add(rMesh);
-      this._disposables.push(rGeo);
-    });
-
-    // 7. Draped overhanging ferns & foliage crowning the cave entrance brow
-    const browFernGeo = createFernGeometry();
-    const browFernMat = new THREE.MeshStandardMaterial({
+    // 3. Lush sword ferns lining the footpath ankles on both sides
+    const fernGeo = createFernGeometry();
+    const fernMat = new THREE.MeshStandardMaterial({
       map: g['fern-map'],
       alphaMap: g['fern-alpha'],
       alphaTest: 0.38,
       side: THREE.DoubleSide,
-      roughness: 0.78,
-      color: 0xc2d8c4
+      roughness: 0.75,
+      metalness: 0.03,
+      color: 0xd0e2d0
     });
-    this.injectWind(browFernMat, 1.1, 0.1);
-    const browFernCount = 12;
-    const browFerns = new THREE.InstancedMesh(browFernGeo, browFernMat, browFernCount);
-    for (let i = 0; i < browFernCount; i++) {
-      const tt = i / (browFernCount - 1);
-      const theta = 0.28 * Math.PI + tt * 0.44 * Math.PI;
-      const fx = Math.cos(theta) * 2.25;
-      const fy = Math.sin(theta) * 3.32 - 0.15;
-      d.position.set(fx, fy, zFront + 0.15 + (i % 2) * 0.18);
-      d.rotation.set(0.45 + (i % 3) * 0.12, (tt - 0.5) * 1.1, (i % 2 === 0 ? 1 : -1) * 0.25);
-      d.scale.setScalar(0.75 + (i % 3) * 0.18);
-      d.updateMatrix();
-      browFerns.setMatrixAt(i, d.matrix);
-    }
-    browFerns.instanceMatrix.needsUpdate = true;
-    browFerns.frustumCulled = false;
-    caveGroup.add(browFerns);
+    this.injectWind(fernMat, 1.15, 0.14);
 
-    // 8. Soft swirling threshold mist veil inside the cave tunnel + subtle cavern rim light
+    const fernEntries = [];
+    for (let z = 1.4; z >= -7.4; z -= 0.65) {
+      for (const side of [-1, 1]) {
+        fernEntries.push({
+          x: side * (1.16 + rand() * 0.55),
+          y: -0.02,
+          z: z + (rand() - 0.5) * 0.35,
+          scale: 0.72 + rand() * 0.52,
+          rotY: rand() * Math.PI * 2
+        });
+      }
+    }
+    const fernInst = new THREE.InstancedMesh(fernGeo, fernMat, fernEntries.length);
+    fernInst.receiveShadow = true;
+    fernEntries.forEach((it, idx) => {
+      d.position.set(it.x, it.y, it.z);
+      d.rotation.set(0, it.rotY, 0);
+      d.scale.setScalar(it.scale);
+      d.updateMatrix();
+      fernInst.setMatrixAt(idx, d.matrix);
+      col.setHSL(0.26 + (idx % 5) * 0.015, 0.25, 0.68 + (idx % 4) * 0.06);
+      fernInst.setColorAt(idx, col);
+    });
+    fernInst.instanceMatrix.needsUpdate = true;
+    fernInst.instanceColor.needsUpdate = true;
+    fernInst.frustumCulled = false;
+    passageGroup.add(fernInst);
+
+    // 4. Overarching slender saplings & low conifer boughs framing the narrow foliage corridor overhead
+    const sapTrunkGeo = new THREE.CylinderGeometry(0.04, 0.13, 7.2, 6);
+    sapTrunkGeo.translate(0, 3.6, 0);
+    sapTrunkGeo.computeBoundingSphere();
+    const sapCrownGeo = createCrossCardGeometry(2.0, 2.7, 4, 2, 6.4);
+    sapCrownGeo.computeBoundingSphere();
+
+    const sapBarkMat = new THREE.MeshStandardMaterial({
+      map: g['bark-map'],
+      normalMap: g['bark-nor'],
+      roughnessMap: g['bark-rough'],
+      roughness: 0.94,
+      metalness: 0.0
+    });
+    const sapFirMat = new THREE.MeshStandardMaterial({
+      map: g['fir-map'],
+      alphaMap: g['fir-alpha'],
+      alphaTest: 0.4,
+      side: THREE.DoubleSide,
+      roughness: 0.72,
+      metalness: 0.04,
+      color: 0xd6e6d8
+    });
+
+    const sapEntries = [];
+    for (let z = 0.6; z >= -8.0; z -= 1.35) {
+      for (const side of [-1, 1]) {
+        sapEntries.push({
+          x: side * (2.05 + rand() * 0.95),
+          y: -0.05,
+          z: z + (rand() - 0.5) * 0.5,
+          scale: 0.72 + rand() * 0.35,
+          rotY: rand() * Math.PI * 2,
+          // Gently arch inward high overhead without obstructing player height (1.65m)
+          rotZ: -side * (0.14 + rand() * 0.1)
+        });
+      }
+    }
+    const sapTrunks = new THREE.InstancedMesh(sapTrunkGeo, sapBarkMat, sapEntries.length);
+    const sapCrowns = new THREE.InstancedMesh(sapCrownGeo, sapFirMat, sapEntries.length);
+    sapTrunks.castShadow = true;
+    sapCrowns.castShadow = true;
+    sapEntries.forEach((it, idx) => {
+      d.position.set(it.x, it.y, it.z);
+      d.rotation.set(0, it.rotY, it.rotZ);
+      d.scale.setScalar(it.scale);
+      d.updateMatrix();
+      sapTrunks.setMatrixAt(idx, d.matrix);
+      sapCrowns.setMatrixAt(idx, d.matrix);
+      col.setHSL(0.28 + (idx % 4) * 0.016, 0.24, 0.56 + (idx % 3) * 0.06);
+      sapCrowns.setColorAt(idx, col);
+    });
+    sapTrunks.instanceMatrix.needsUpdate = true;
+    sapCrowns.instanceMatrix.needsUpdate = true;
+    sapCrowns.instanceColor.needsUpdate = true;
+    sapTrunks.frustumCulled = false;
+    sapCrowns.frustumCulled = false;
+    passageGroup.add(sapTrunks, sapCrowns);
+
+    // 5. Overhead foliage canopy cluster crowning the green entrance & shading the passage
+    const canopyBoughGeo = createCrossCardGeometry(2.4, 1.4, 3, 0, 1.8);
+    canopyBoughGeo.computeBoundingSphere();
+    const boughCount = 10;
+    const canopyBoughs = new THREE.InstancedMesh(canopyBoughGeo, sapFirMat, boughCount);
+    for (let i = 0; i < boughCount; i++) {
+      const bz = 0.2 - i * 0.85;
+      const side = i % 2 === 0 ? -1 : 1;
+      d.position.set(side * (0.55 + rand() * 0.55), 2.55 + (i % 3) * 0.28, bz);
+      d.rotation.set(0.18, rand() * Math.PI, -side * 0.28);
+      d.scale.setScalar(0.82 + rand() * 0.35);
+      d.updateMatrix();
+      canopyBoughs.setMatrixAt(i, d.matrix);
+      col.setHSL(0.28, 0.22, 0.54 + (i % 4) * 0.05);
+      canopyBoughs.setColorAt(i, col);
+    }
+    canopyBoughs.instanceMatrix.needsUpdate = true;
+    canopyBoughs.instanceColor.needsUpdate = true;
+    canopyBoughs.frustumCulled = false;
+    passageGroup.add(canopyBoughs);
+
+    // 6. Soft drifting woodland mist & subtle twilight canopy glow deep inside the foliage passage
     const mistCanvas = document.createElement('canvas');
     mistCanvas.width = mistCanvas.height = 256;
     const mctx = mistCanvas.getContext('2d');
     const mg = mctx.createRadialGradient(128, 128, 10, 128, 128, 128);
-    mg.addColorStop(0, 'rgba(175, 212, 224, 0.36)');
-    mg.addColorStop(0.48, 'rgba(130, 178, 198, 0.18)');
-    mg.addColorStop(1, 'rgba(70, 110, 130, 0)');
+    mg.addColorStop(0, 'rgba(182, 218, 212, 0.38)');
+    mg.addColorStop(0.48, 'rgba(138, 186, 184, 0.20)');
+    mg.addColorStop(1, 'rgba(72, 118, 116, 0)');
     mctx.fillStyle = mg;
     mctx.fillRect(0, 0, 256, 256);
-    const caveMistTex = new THREE.CanvasTexture(mistCanvas);
-    this._localTextures.push(caveMistTex);
+    const passageMistTex = new THREE.CanvasTexture(mistCanvas);
+    this._localTextures.push(passageMistTex);
 
     this.caveMistMat = new THREE.MeshBasicMaterial({
-      map: caveMistTex,
+      map: passageMistTex,
       transparent: true,
       opacity: 0.48,
       depthWrite: false,
       blending: THREE.AdditiveBlending
     });
-    const caveMistGeo = new THREE.PlaneGeometry(3.8, 3.2);
+    const passageMistGeo = new THREE.PlaneGeometry(3.8, 3.2);
     this.caveMistPlanes = [];
-    const mistZOffsets = [-3.9, -5.3, -6.7];
+    const mistZOffsets = [-3.5, -5.1, -6.7];
     mistZOffsets.forEach((mz, idx) => {
-      const mp = new THREE.Mesh(caveMistGeo, this.caveMistMat);
+      const mp = new THREE.Mesh(passageMistGeo, this.caveMistMat);
       mp.position.set(0, 1.35, mz);
       mp.userData = { baseX: 0, phase: idx * 1.7 };
-      caveGroup.add(mp);
+      passageGroup.add(mp);
       this.caveMistPlanes.push(mp);
     });
 
-    // Single lightweight rim light inside the cave mouth to catch wet rock relief
-    this.caveLight = new THREE.PointLight(0x88b4c8, 0.85, 11.5, 2.0);
-    this.caveLight.position.set(0, 2.15, -1.6);
-    caveGroup.add(this.caveLight);
+    this.caveLight = new THREE.PointLight(0x88c4b8, 0.72, 11.5, 2.0);
+    this.caveLight.position.set(0, 2.35, -3.2);
+    passageGroup.add(this.caveLight);
 
     this._disposables.push(
-      caveInnerGeo, caveInnerMat,
-      caveOuterGeo, caveOuterMat,
-      lipGeo, backWallGeo, backWallMat,
-      archRockGeo, rootMat,
-      browFernGeo, browFernMat,
-      this.caveMistMat, caveMistGeo
+      floorGeo, floorMat,
+      bushGeo, bushMat, bushDepthMat,
+      fernGeo, fernMat,
+      sapTrunkGeo, sapCrownGeo, sapBarkMat, sapFirMat,
+      canopyBoughGeo,
+      this.caveMistMat, passageMistGeo
     );
   }
 
@@ -1305,34 +1262,31 @@ export class UphillEnvironment {
       }
     }
 
-    // Towering conifer wall arching behind and above the cave roof so the summit terminates in deep forest
+    // Towering conifer wall framing both flanks of the overgrown passage and sealing the forest behind it
     for (let row = 0; row < 3; row++) {
-      const alongBack = 4.8 + row * 4.4;
+      const alongBack = 4.6 + row * 4.4;
       const span = 18.0 + row * 4.0;
       const step = 2.6;
       for (let across = -span; across <= span; across += step) {
         const tx = mouth.x + nxMouth * across + mouth.tx * (alongBack + (rand() - 0.5) * 1.6);
         const tz = mouth.z + nzMouth * across + mouth.tz * (alongBack + (rand() - 0.5) * 1.6);
-        const onCaveRoof = row === 0 && Math.abs(across) < 3.6;
-        if (onCaveRoof) {
-          // Trees rooted naturally atop the curved outer rocky cave bluff
-          const archCurve = Math.sqrt(Math.max(0.12, 1.0 - Math.pow(across / 4.4, 2)));
-          const roofY = mouth.y + archCurve * 4.55 - 0.52;
-          treeItems.push({
-            x: tx,
-            yOverride: roofY,
-            z: tz,
-            scale: 0.72 + rand() * 0.48,
-            rotY: rand() * Math.PI * 2
-          });
-          bushItems.push({
-            x: tx - mouth.tx * 0.9,
-            yOverride: roofY - 0.2,
-            z: tz - mouth.tz * 0.9,
-            scale: 0.85 + rand() * 0.45,
-            rotY: rand() * Math.PI * 2
-          });
-        } else if (!hasNearby(treeItems, tx, tz, 2.35 * 2.35)) {
+        // Keep the open walkable bush passage corridor free of tree trunks until past its mist-shrouded end
+        if (row === 0 && Math.abs(across) < 2.8) continue;
+        if (row === 1 && Math.abs(across) < 1.8) {
+          // Place a dense wall of conifers directly behind the closed thicket end (z <= -9m)
+          const backTx = mouth.x + nxMouth * across + mouth.tx * (alongBack + 1.1);
+          const backTz = mouth.z + nzMouth * across + mouth.tz * (alongBack + 1.1);
+          if (!hasNearby(treeItems, backTx, backTz, 2.2 * 2.2)) {
+            treeItems.push({
+              x: backTx,
+              z: backTz,
+              scale: 0.85 + rand() * 0.65,
+              rotY: rand() * Math.PI * 2
+            });
+          }
+          continue;
+        }
+        if (!hasNearby(treeItems, tx, tz, 2.35 * 2.35)) {
           treeItems.push({
             x: tx,
             z: tz,

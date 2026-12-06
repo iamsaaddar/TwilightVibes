@@ -16,6 +16,7 @@ export class EnvironmentManager {
     this._pendingPortal = null;
     this._preparePromise = null;
     this._activeGatePortal = null;
+    this._gatePreparePromise = null;
     this._veilEl = typeof document !== 'undefined' ? document.getElementById('transition-veil') : null;
   }
 
@@ -32,18 +33,23 @@ export class EnvironmentManager {
     return out;
   }
 
-  async prepareEnvironment(id) {
+  async prepareEnvironment(id, onProgress = null) {
     const existing = this.environments.get(id);
     if (existing) {
       if (existing.state === ENV_STATE.UNINITIALIZED) {
         existing.init();
       }
+      if (onProgress) onProgress(100, 'Destination textures ready');
       return existing;
     }
 
     const def = getJourneyDefinition(id);
     if (!def) {
       throw new Error(`Unknown journey environment: ${id}`);
+    }
+
+    if (typeof def.preload === 'function') {
+      await def.preload(this.runtime.renderer, this.runtime.textures, onProgress);
     }
 
     const instance = await def.create({
@@ -55,6 +61,7 @@ export class EnvironmentManager {
     instance.init();
     this.environments.set(id, instance);
     this._touchLru(id);
+    if (onProgress) onProgress(100, 'Destination ready');
     return instance;
   }
 
@@ -91,6 +98,9 @@ export class EnvironmentManager {
 
     if (hud && typeof hud.setLocationTitle === 'function' && def) {
       hud.setLocationTitle(def.title);
+    }
+    if (typeof this.runtime.onEnvironmentActivated === 'function') {
+      this.runtime.onEnvironmentActivated(env, def);
     }
 
     lighting.updatePosition(player.playerPos);
@@ -135,6 +145,7 @@ export class EnvironmentManager {
     this._pendingPortal = null;
     this._preparePromise = null;
     this._activeGatePortal = null;
+    this._gatePreparePromise = null;
     if (this.runtime.hud && typeof this.runtime.hud.hideTransformationGate === 'function') {
       this.runtime.hud.hideTransformationGate();
     }
@@ -173,44 +184,62 @@ export class EnvironmentManager {
     });
   }
 
-  exitTransformationGate(retreatEntry = null) {
+  _unloadOutgoingSource(sourceId) {
+    if (!sourceId) return;
+    const srcEnv = this.environments.get(sourceId);
+    if (!srcEnv) return;
+    if (this.activeEnv === srcEnv) {
+      this.activeEnv = null;
+      this.activeDef = null;
+    }
+    srcEnv.dispose();
+    this.environments.delete(sourceId);
+    this.lruOrder = this.lruOrder.filter((id) => id !== sourceId);
+  }
+
+  prepareGateDestination(portal, onProgress = null) {
+    if (!portal || !portal.targetId) return Promise.resolve(null);
+    // Dispose the mountain trail right behind the dark passage veil so only the destination loads into memory
+    if (portal.sourceId && portal.sourceId !== portal.targetId) {
+      this._unloadOutgoingSource(portal.sourceId);
+    }
+    this._gatePreparePromise = this.prepareEnvironment(portal.targetId, onProgress);
+    return this._gatePreparePromise;
+  }
+
+  async confirmTransformationGate(highDetail = true) {
     if (this.transitionState !== 'awaiting_gate' && this.transitionState !== 'gate_fading_out') {
       return false;
     }
     const portal = this._activeGatePortal;
-    const entry = retreatEntry || (portal && portal.retreatEntry) || null;
+    if (!portal || !portal.targetId) return false;
+
+    const targetEnv = this._gatePreparePromise
+      ? await this._gatePreparePromise
+      : await this.prepareEnvironment(portal.targetId);
+    const targetDef = getJourneyDefinition(portal.targetId);
+
     this._activeGatePortal = null;
+    this._gatePreparePromise = null;
 
     if (this.runtime.hud && typeof this.runtime.hud.hideTransformationGate === 'function') {
       this.runtime.hud.hideTransformationGate();
     }
 
-    if (this.activeEnv && entry) {
-      const spawn = this.activeEnv.getEntrySpawn(entry);
-      const { player, input, lighting, camera } = this.runtime;
-      if (spawn) {
-        player.playerPos.set(spawn.position.x, spawn.position.y, spawn.position.z);
-        input.targetYaw = spawn.yaw;
-        player.lookYaw = spawn.yaw;
-        input.targetPitch = spawn.pitch;
-        player.lookPitch = spawn.pitch;
-        input.keys = {};
+    if (this.activeEnv && this.activeEnv !== targetEnv) {
+      this.activeEnv.deactivate();
+    }
+    this._bindActiveToRuntime(targetEnv, targetDef, portal.entry || null, highDetail);
+    this.evictUnused();
+
+    if (this.runtime.player && this.runtime.player.isAutoWalk) {
+      this.runtime.player.isWalking = true;
+      if (this.runtime.hud && typeof this.runtime.hud.syncWalkButton === 'function') {
+        this.runtime.hud.syncWalkButton(true);
       }
-      const nav = this.activeEnv.getNavigation();
-      if (nav && typeof nav.reset === 'function') {
-        nav.reset();
-      }
-      if (player.isAutoWalk) {
-        player.isWalking = false;
-        if (this.runtime.hud && typeof this.runtime.hud.syncWalkButton === 'function') {
-          this.runtime.hud.syncWalkButton(false);
-        }
-      }
-      lighting.updatePosition(player.playerPos);
-      this.activeEnv.update(player.playerPos, camera, 0.016, 0, true);
     }
 
-    this.portalCooldown = 1.6;
+    this.portalCooldown = 1.4;
     this.transitionState = 'fading_in';
     this.runtime.player.setMovementLocked(false);
     return true;
@@ -260,13 +289,11 @@ export class EnvironmentManager {
   }
 
   update(playerPos, camera, dt, elapsed, highDetail) {
-    if (!this.activeEnv) return;
-
     if (this.portalCooldown > 0) {
       this.portalCooldown = Math.max(0, this.portalCooldown - dt);
     }
 
-    if (this.transitionState === 'idle' && this.portalCooldown <= 0) {
+    if (this.transitionState === 'idle' && this.portalCooldown <= 0 && this.activeEnv) {
       const portal = this.activeEnv.checkPortalTrigger(playerPos);
       if (portal && (portal.type === 'transformation-gate' || getJourneyDefinition(portal.targetId))) {
         this._beginTransition(portal);
@@ -292,8 +319,10 @@ export class EnvironmentManager {
       }
     }
 
-    this.activeEnv.updateWind(elapsed);
-    this.activeEnv.update(playerPos, camera, dt, elapsed, highDetail);
+    if (this.activeEnv) {
+      this.activeEnv.updateWind(elapsed);
+      this.activeEnv.update(playerPos, camera, dt, elapsed, highDetail);
+    }
   }
 
   setMood(mood) {

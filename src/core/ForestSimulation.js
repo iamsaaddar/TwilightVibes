@@ -1,5 +1,5 @@
 import { MOOD_PRESETS } from '../config/moods.js';
-import { SIMULATION_DEFAULTS } from '../config/settings.js';
+import { CAMERA_SETTINGS, SIMULATION_DEFAULTS } from '../config/settings.js';
 import { ForestAudioEngine } from '../audio/ForestAudioEngine.js';
 import { InputController } from '../controls/InputController.js';
 import { JUNCTION_X, JUNCTION_Z, PLAZA_CENTER_Z } from '../environment/forest/ForestRoutes.js';
@@ -59,15 +59,37 @@ export class ForestSimulation {
         lighting: this.lighting,
         hud: this.hud,
         getMoodKey: () => this.currentMood,
+        onEnvironmentActivated: (env) => {
+          this._applyActiveEnvironmentVisuals(this.currentMood);
+          if (this.audio && env) {
+            this.audio.setEnvironmentProfile(env.id);
+          }
+        },
         onTransformationGate: (portal) => {
+          if (!this.envManager) return;
           if (this.hud && typeof this.hud.showTransformationGate === 'function') {
             this.hud.showTransformationGate(
               portal,
-              () => this.envManager && this.envManager.exitTransformationGate(portal && portal.retreatEntry),
-              () => this.skipToJunction()
+              () => this.envManager && this.envManager.confirmTransformationGate(this.highDetail)
             );
-          } else if (this.envManager) {
-            this.envManager.exitTransformationGate(portal && portal.retreatEntry);
+            this.envManager.prepareGateDestination(portal, (pct, label) => {
+              if (this.hud && typeof this.hud.setTransformationProgress === 'function') {
+                this.hud.setTransformationProgress(pct, label);
+              }
+            }).then(() => {
+              if (this.hud && typeof this.hud.setTransformationReady === 'function') {
+                this.hud.setTransformationReady(portal);
+              }
+            }).catch((err) => {
+              const msg = err instanceof Error ? err.message : 'Failed to load destination textures.';
+              if (this.hud && typeof this.hud.setTransformationError === 'function') {
+                this.hud.setTransformationError(msg);
+              }
+            });
+          } else {
+            this.envManager.prepareGateDestination(portal).then(() => {
+              this.envManager.confirmTransformationGate(this.highDetail);
+            });
           }
         }
       });
@@ -80,6 +102,7 @@ export class ForestSimulation {
         this.sceneManager.renderer,
         this.highDetail
       );
+      this._applyActiveEnvironmentVisuals(this.currentMood);
 
       this.input.bind(
         this.sceneManager.renderer.domElement,
@@ -91,6 +114,7 @@ export class ForestSimulation {
       this.ready = true;
       window.skipToJunction = () => this.skipToJunction();
       window.skipToMountainEnd = () => this.skipToMountainEnd();
+      window.skipToMeadow = () => this.skipToMeadow();
       window.dispatchEvent(new Event('forest-ready'));
     }).catch((err) => {
       const msg = err instanceof Error ? err.message : 'Failed to load forest assets.';
@@ -144,12 +168,47 @@ export class ForestSimulation {
     return this.journey.progress;
   }
 
+  _applyActiveEnvironmentVisuals(key) {
+    const baseMood = MOOD_PRESETS[key] || MOOD_PRESETS.twilight;
+    const active = this.environment;
+    if (active && typeof active.getVisualSettings === 'function') {
+      const visual = active.getVisualSettings(key);
+      this.sceneManager.applyMood(visual);
+      this.lighting.applyMood(visual);
+      if (this.sceneManager.camera && visual.cameraFar) {
+        this.sceneManager.camera.far = visual.cameraFar;
+        this.sceneManager.camera.updateProjectionMatrix();
+      }
+      if (this.postProcessing) {
+        this.postProcessing.setEnvironmentTuning({
+          bloomStrength: visual.bloomStrength,
+          godRaysExposure: visual.godRaysExposure,
+          cameraFar: visual.cameraFar
+        });
+      }
+      return;
+    }
+
+    this.sceneManager.applyMood(baseMood);
+    this.lighting.applyMood(baseMood);
+    if (this.sceneManager.camera) {
+      this.sceneManager.camera.far = CAMERA_SETTINGS.far;
+      this.sceneManager.camera.updateProjectionMatrix();
+    }
+    if (this.postProcessing) {
+      this.postProcessing.setEnvironmentTuning({
+        bloomStrength: 0.24,
+        godRaysExposure: 0.28,
+        cameraFar: CAMERA_SETTINGS.far
+      });
+    }
+  }
+
   setMood(key) {
     if (!MOOD_PRESETS[key]) return;
     this.currentMood = key;
     const m = MOOD_PRESETS[key];
-    this.sceneManager.applyMood(m);
-    this.lighting.applyMood(m);
+    this._applyActiveEnvironmentVisuals(key);
     if (this.envManager) this.envManager.setMood(m);
     if (this.hud) this.hud.setStatusSubtitle(m.label);
     else {
@@ -230,6 +289,13 @@ export class ForestSimulation {
       { s: 105.0, lookS: 118.0 },
       this.highDetail
     );
+    return true;
+  }
+
+  async skipToMeadow() {
+    if (!this.ready || !this.envManager || !this.postProcessing) return false;
+    await this.envManager.prepareEnvironment('meadow');
+    this.envManager.activateCachedImmediate('meadow', null, this.highDetail);
     return true;
   }
 

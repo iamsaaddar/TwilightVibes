@@ -41,16 +41,15 @@
 
   <div id="transformation-overlay" class="hidden fixed inset-0 z-40 flex items-center justify-center bg-[#070d12]/88 transition-opacity duration-500" style="opacity: 0; pointer-events: none;">
     <div class="glass-panel rounded-2xl p-8 max-w-md w-full mx-4 text-center space-y-5">
-      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-950/60 border border-sky-700/35 text-xs font-mono text-sky-300/90">
-        <span id="transform-badge">SUMMIT CAVERN · TRANSFORMATION POINT</span>
+      <p id="transform-badge" class="text-xs font-mono tracking-wide text-emerald-300/90">47.94° N · Beyond the Summit Passage</p>
+      <h2 id="transform-title" class="text-2xl font-medium tracking-tight text-slate-100">The Hidden Meadow</h2>
+      <p id="transform-desc" class="text-sm text-slate-300/80 leading-relaxed">Beyond the tangled undergrowth lies a secluded Pacific Northwest wildflower clearing. Destination textures load exclusively into memory during this crossing.</p>
+      <div class="w-full bg-slate-800/60 rounded-full h-1.5 overflow-hidden">
+        <div id="transform-loading-bar" class="loading-bar h-full bg-emerald-400/80 rounded-full" style="width: 0%;"></div>
       </div>
-      <h2 id="transform-title" class="text-2xl font-medium tracking-tight text-slate-100">Beyond the Mountain Cave</h2>
-      <p id="transform-desc" class="text-sm text-slate-300/80 leading-relaxed">You have passed through the mountain cave opening. The separate destination realm will load exclusively into memory from this threshold.</p>
-      <div class="space-y-2.5 pt-1">
-        <button id="transform-enter-btn" class="w-full py-3.5 px-6 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 active:scale-[0.99] border border-emerald-400/30 text-emerald-100 font-medium text-sm tracking-wide transition-all shadow-lg shadow-emerald-950/50 cursor-pointer">Step Back Out to Summit Ridge</button>
-        <button id="transform-junction-btn" class="w-full py-2.5 px-5 rounded-xl bg-slate-800/60 hover:bg-slate-700/60 border border-slate-600/30 text-slate-300 text-xs font-mono transition cursor-pointer">Return to 3-Path Junction [J]</button>
-      </div>
-      <p class="text-[11px] text-slate-400/70 font-mono">Press [Enter] to continue · Destination spot awaiting build</p>
+      <div id="transform-loading-label" class="text-[11px] font-mono text-slate-400">Loading destination textures…</div>
+      <button id="transform-enter-btn" disabled class="w-full py-3.5 px-6 rounded-xl bg-emerald-500/10 border border-emerald-400/20 text-emerald-200/50 font-medium text-sm tracking-wide cursor-not-allowed transition-all">Preparing Hidden Meadow…</button>
+      <p id="transform-hint" class="text-[11px] text-slate-400/70 font-mono">Loading destination into memory…</p>
     </div>
   </div>
 

@@ -26,6 +26,21 @@ export const JOURNEY_REGISTRY = {
       const { UphillEnvironment } = await import('../environment/journeys/UphillEnvironment.js');
       return new UphillEnvironment(scene, renderer, textures, mood);
     }
+  },
+  meadow: {
+    id: 'meadow',
+    title: 'The Hidden Meadow',
+    subtitleSuffix: 'Twilight Clearing',
+    branchId: null,
+    keepWarm: false,
+    async preload(renderer, textures, onProgress) {
+      const { preloadMeadowTextures } = await import('../environment/destinations/MeadowAssets.js');
+      return preloadMeadowTextures(renderer, textures, onProgress);
+    },
+    async create({ scene, renderer, textures, mood }) {
+      const { MeadowEnvironment } = await import('../environment/destinations/MeadowEnvironment.js');
+      return new MeadowEnvironment(scene, renderer, textures, mood);
+    }
   }
 };
 

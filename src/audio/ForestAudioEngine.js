@@ -6,12 +6,21 @@ export class ForestAudioEngine {
     this.volumes = { ...AUDIO_DEFAULTS.volumes };
     this.masterGain = null; this.lofiGain = null; this.natureGain = null; this.stepsGain = null;
     this.noiseBuffer = null; this.chordTimer = null; this.chordStep = 0;
-    this.progressions = [
+    this.rainGain = null; this.windGain = null; this.windFilter = null; this.vinylGain = null;
+    this.envProfile = 'forest';
+    this.forestProgressions = [
       [174.61, 220.00, 261.63, 329.63, 392.00],
       [164.81, 196.00, 246.94, 293.66, 392.00],
       [146.83, 174.61, 220.00, 261.63, 329.63],
       [130.81, 196.00, 246.94, 293.66, 329.63]
     ];
+    this.meadowProgressions = [
+      [196.00, 246.94, 293.66, 369.99, 440.00],
+      [174.61, 220.00, 261.63, 329.63, 440.00],
+      [146.83, 220.00, 261.63, 329.63, 392.00],
+      [164.81, 246.94, 293.66, 369.99, 440.00]
+    ];
+    this.progressions = this.forestProgressions;
   }
   init() {
     if (this.initialized) return;
@@ -29,6 +38,7 @@ export class ForestAudioEngine {
     this.noiseBuffer = this.createNoiseBuffer(4.0);
     this.startRainAndWind(); this.startVinylCrackle(); this.startLofiChords();
     this.initialized = true;
+    this.setEnvironmentProfile(this.envProfile);
   }
   resume() { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume(); }
   createNoiseBuffer(seconds) {
@@ -49,13 +59,16 @@ export class ForestAudioEngine {
     const rain = this.ctx.createBufferSource(); rain.buffer=this.noiseBuffer; rain.loop=true;
     const rf = this.ctx.createBiquadFilter(); rf.type='bandpass'; rf.frequency.value=1650; rf.Q.value=0.55;
     const rg = this.ctx.createGain(); rg.gain.value=0.42;
+    this.rainGain = rg;
     rain.connect(rf); rf.connect(rg); rg.connect(this.natureGain); rain.start();
     const wind = this.ctx.createBufferSource(); wind.buffer=this.noiseBuffer; wind.loop=true;
     const wf = this.ctx.createBiquadFilter(); wf.type='lowpass'; wf.frequency.value=320; wf.Q.value=2.4;
+    this.windFilter = wf;
     const lfo = this.ctx.createOscillator(); lfo.type='sine'; lfo.frequency.value=0.09;
     const lg = this.ctx.createGain(); lg.gain.value=180;
     lfo.connect(lg); lg.connect(wf.frequency);
     const wg = this.ctx.createGain(); wg.gain.value=0.85;
+    this.windGain = wg;
     wind.connect(wf); wf.connect(wg); wg.connect(this.natureGain);
     wind.start(); lfo.start();
   }
@@ -66,7 +79,27 @@ export class ForestAudioEngine {
     const src=this.ctx.createBufferSource(); src.buffer=buf; src.loop=true;
     const f=this.ctx.createBiquadFilter(); f.type='bandpass'; f.frequency.value=1800;
     const g=this.ctx.createGain(); g.gain.value=0.25;
+    this.vinylGain = g;
     src.connect(f); f.connect(g); g.connect(this.lofiGain); src.start();
+  }
+  setEnvironmentProfile(profile = 'forest') {
+    this.envProfile = profile;
+    const isMeadow = profile === 'meadow';
+    this.progressions = isMeadow ? this.meadowProgressions : this.forestProgressions;
+    if (!this.initialized || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (this.rainGain) {
+      this.rainGain.gain.setTargetAtTime(isMeadow ? 0.02 : 0.42, now, 0.65);
+    }
+    if (this.windGain) {
+      this.windGain.gain.setTargetAtTime(isMeadow ? 0.48 : 0.85, now, 0.65);
+    }
+    if (this.windFilter) {
+      this.windFilter.frequency.setTargetAtTime(isMeadow ? 460 : 320, now, 0.65);
+    }
+    if (this.vinylGain) {
+      this.vinylGain.gain.setTargetAtTime(isMeadow ? 0.14 : 0.25, now, 0.65);
+    }
   }
   startLofiChords() {
     const play = () => {
@@ -98,18 +131,19 @@ export class ForestAudioEngine {
   triggerFootstep() {
     if(!this.initialized||!this.ctx||this.isMuted) return;
     const now=this.ctx.currentTime;
+    const isMeadow = this.envProfile === 'meadow';
     const thud=this.ctx.createOscillator(); thud.type='sine';
-    const bf=68+Math.random()*14;
+    const bf=(isMeadow ? 56 : 68)+Math.random()*14;
     thud.frequency.setValueAtTime(bf,now); thud.frequency.exponentialRampToValueAtTime(28,now+0.11);
     const tg=this.ctx.createGain();
-    tg.gain.setValueAtTime(0.001,now); tg.gain.linearRampToValueAtTime(0.22,now+0.015);
+    tg.gain.setValueAtTime(0.001,now); tg.gain.linearRampToValueAtTime(isMeadow ? 0.11 : 0.22,now+0.015);
     tg.gain.exponentialRampToValueAtTime(0.001,now+0.13);
     thud.connect(tg); tg.connect(this.stepsGain); thud.start(now); thud.stop(now+0.14);
     const cr=this.ctx.createBufferSource(); cr.buffer=this.noiseBuffer;
     const f=this.ctx.createBiquadFilter(); f.type='bandpass';
-    f.frequency.value=1100+Math.random()*650; f.Q.value=1.4;
+    f.frequency.value=(isMeadow ? 1700 : 1100)+Math.random()*650; f.Q.value=isMeadow ? 1.1 : 1.4;
     const cg=this.ctx.createGain();
-    cg.gain.setValueAtTime(0.001,now); cg.gain.linearRampToValueAtTime(0.28+Math.random()*0.08,now+0.035);
+    cg.gain.setValueAtTime(0.001,now); cg.gain.linearRampToValueAtTime((isMeadow ? 0.18 : 0.28)+Math.random()*0.07,now+0.035);
     cg.gain.exponentialRampToValueAtTime(0.001,now+0.19);
     cr.connect(f); f.connect(cg); cg.connect(this.stepsGain);
     cr.start(now,Math.random()*3.2,0.22);

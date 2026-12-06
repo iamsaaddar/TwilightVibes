@@ -17,10 +17,12 @@ export class HUD {
     this.transformBadge = document.getElementById('transform-badge');
     this.transformTitle = document.getElementById('transform-title');
     this.transformDesc = document.getElementById('transform-desc');
+    this.transformLoadingBar = document.getElementById('transform-loading-bar');
+    this.transformLoadingLabel = document.getElementById('transform-loading-label');
     this.transformEnterBtn = document.getElementById('transform-enter-btn');
-    this.transformJunctionBtn = document.getElementById('transform-junction-btn');
+    this.transformHint = document.getElementById('transform-hint');
     this._onTransformConfirm = null;
-    this._onTransformJunction = null;
+    this._transformReady = false;
     this._transformKeyHandler = null;
 
     window.toggleHUD = () => this.toggle();
@@ -84,7 +86,48 @@ export class HUD {
     if (text) text.textContent = isWalking ? 'Pause Walk' : 'Resume Walk';
   }
 
-  showTransformationGate(portal, onConfirm, onJumpJunction) {
+  setTransformationProgress(percent, labelText) {
+    if (this.transformLoadingLabel && labelText !== undefined) {
+      this.transformLoadingLabel.textContent = labelText;
+    }
+    if (this.transformLoadingBar && percent !== undefined) {
+      this.transformLoadingBar.style.width = `${percent}%`;
+    }
+  }
+
+  setTransformationReady(portal = null) {
+    this._transformReady = true;
+    if (this.transformLoadingBar) {
+      this.transformLoadingBar.style.width = '100%';
+    }
+    if (this.transformLoadingLabel) {
+      this.transformLoadingLabel.textContent = 'Ready · Destination textures loaded';
+    }
+    if (this.transformEnterBtn) {
+      this.transformEnterBtn.disabled = false;
+      this.transformEnterBtn.className = 'w-full py-3.5 px-6 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 active:scale-[0.99] border border-emerald-400/30 text-emerald-100 font-medium text-sm tracking-wide transition-all shadow-lg shadow-emerald-950/50 cursor-pointer';
+      this.transformEnterBtn.textContent = (portal && portal.primaryLabel) || 'Enter The Hidden Meadow';
+    }
+    if (this.transformHint) {
+      this.transformHint.textContent = (portal && portal.readyHint) || 'Press [Enter] to step into the meadow';
+    }
+  }
+
+  setTransformationError(message) {
+    this._transformReady = false;
+    if (this.transformLoadingBar) {
+      this.transformLoadingBar.style.width = '0%';
+    }
+    if (this.transformLoadingLabel) {
+      this.transformLoadingLabel.textContent = message;
+    }
+    if (this.transformEnterBtn) {
+      this.transformEnterBtn.disabled = true;
+      this.transformEnterBtn.textContent = 'Destination Unavailable';
+    }
+  }
+
+  showTransformationGate(portal, onConfirm) {
     if (!this.transformOverlay) return;
     if (this.transformBadge && portal && portal.badge) {
       this.transformBadge.textContent = portal.badge;
@@ -95,12 +138,24 @@ export class HUD {
     if (this.transformDesc && portal && portal.description) {
       this.transformDesc.textContent = portal.description;
     }
-    if (this.transformEnterBtn && portal && portal.primaryLabel) {
-      this.transformEnterBtn.textContent = portal.primaryLabel;
-    }
 
+    this._transformReady = false;
     this._onTransformConfirm = onConfirm || null;
-    this._onTransformJunction = onJumpJunction || null;
+
+    if (this.transformLoadingBar) {
+      this.transformLoadingBar.style.width = '0%';
+    }
+    if (this.transformLoadingLabel) {
+      this.transformLoadingLabel.textContent = 'Loading destination textures…';
+    }
+    if (this.transformEnterBtn) {
+      this.transformEnterBtn.disabled = true;
+      this.transformEnterBtn.className = 'w-full py-3.5 px-6 rounded-xl bg-emerald-500/10 border border-emerald-400/20 text-emerald-200/50 font-medium text-sm tracking-wide cursor-not-allowed transition-all';
+      this.transformEnterBtn.textContent = (portal && portal.preparingLabel) || 'Preparing Hidden Meadow…';
+    }
+    if (this.transformHint) {
+      this.transformHint.textContent = 'Loading destination into memory…';
+    }
 
     this.transformOverlay.classList.remove('hidden');
     this.transformOverlay.style.pointerEvents = 'auto';
@@ -114,7 +169,7 @@ export class HUD {
       window.removeEventListener('keydown', this._transformKeyHandler);
     }
     this._transformKeyHandler = (e) => {
-      if (e.code === 'Enter' && !e.repeat) {
+      if (e.code === 'Enter' && !e.repeat && this._transformReady) {
         e.preventDefault();
         if (this._onTransformConfirm) this._onTransformConfirm();
       }
@@ -127,8 +182,8 @@ export class HUD {
       window.removeEventListener('keydown', this._transformKeyHandler);
       this._transformKeyHandler = null;
     }
+    this._transformReady = false;
     this._onTransformConfirm = null;
-    this._onTransformJunction = null;
     if (!this.transformOverlay) return;
     this.transformOverlay.style.pointerEvents = 'none';
     this.transformOverlay.style.opacity = '0';
@@ -254,12 +309,9 @@ export class HUD {
     }
     if (this.transformEnterBtn) {
       this.transformEnterBtn.addEventListener('click', () => {
-        if (this._onTransformConfirm) this._onTransformConfirm();
-      });
-    }
-    if (this.transformJunctionBtn) {
-      this.transformJunctionBtn.addEventListener('click', () => {
-        if (this._onTransformJunction) this._onTransformJunction();
+        if (this._transformReady && this._onTransformConfirm) {
+          this._onTransformConfirm();
+        }
       });
     }
     document.getElementById('quality-btn').addEventListener('click', () => sim.toggleQuality());
