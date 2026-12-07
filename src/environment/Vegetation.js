@@ -456,24 +456,24 @@ export class Vegetation {
       if (u.uWindScale) u.uWindScale.value = this._windScale;
     }
     if (this._saplingBarkMat) {
-      this._saplingBarkMat.roughness = wet ? 0.62 : 0.95;
-      this._saplingBarkMat.color.setHex(wet ? 0xd8cbb8 : 0xffffff);
+      this._saplingBarkMat.roughness = wet ? 0.45 : 0.95;
+      this._saplingBarkMat.color.setHex(wet ? 0xbfc7c4 : 0xffffff);
     }
     if (this._saplingFoliageMat) {
-      this._saplingFoliageMat.roughness = wet ? 0.50 : 0.72;
-      this._saplingFoliageMat.color.setHex(wet ? 0xcbc4a8 : 0xdfe8e0);
+      this._saplingFoliageMat.roughness = wet ? 0.38 : 0.72;
+      this._saplingFoliageMat.color.setHex(wet ? 0xc6d8ca : 0xdfe8e0);
     }
     if (this._fernMat) {
-      this._fernMat.roughness = wet ? 0.50 : 0.75;
-      this._fernMat.color.setHex(wet ? 0xc7c29e : 0xd8e6d8);
+      this._fernMat.roughness = wet ? 0.38 : 0.75;
+      this._fernMat.color.setHex(wet ? 0xbcd4c0 : 0xd8e6d8);
     }
     if (this._grassMat) {
-      this._grassMat.roughness = wet ? 0.48 : 0.7;
-      this._grassMat.color.setHex(wet ? 0xc2b992 : 0xc8dcc8);
+      this._grassMat.roughness = wet ? 0.36 : 0.7;
+      this._grassMat.color.setHex(wet ? 0xb4ccb8 : 0xc8dcc8);
     }
     if (this._rockMat) {
-      this._rockMat.roughness = wet ? 0.58 : 0.92;
-      this._rockMat.color.setHex(wet ? 0xd0c6b6 : 0xffffff);
+      this._rockMat.roughness = wet ? 0.36 : 0.92;
+      this._rockMat.color.setHex(wet ? 0xbec8c6 : 0xffffff);
     }
   }
 

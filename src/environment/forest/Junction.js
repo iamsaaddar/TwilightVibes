@@ -139,8 +139,21 @@ export class Junction {
 
     this.windUniforms = [];
     this.forkMesh = null;
+    this._wettableMats = [];
     this._dummy = new THREE.Object3D();
     this._disposables = [];
+  }
+
+  _trackWetMat(mat, wetRoughness, wetColorHex) {
+    if (!mat) return mat;
+    this._wettableMats.push({
+      mat,
+      dryRoughness: mat.roughness,
+      dryColor: mat.color ? mat.color.clone() : null,
+      wetRoughness,
+      wetColorHex
+    });
+    return mat;
   }
 
   build() {
@@ -297,6 +310,7 @@ export class Junction {
     this.forkMesh.receiveShadow = true;
     this.forkMesh.frustumCulled = false;
     this.root.add(this.forkMesh);
+    this._trackWetMat(forkMat, 0.28, 0xb0bab6);
     this._disposables.push(forkGeo, forkMat);
   }
 
@@ -617,6 +631,12 @@ export class Junction {
     logGeo.computeBoundingSphere();
     const rockGeo = createBoulderGeometry();
 
+    this._trackWetMat(barkMat, 0.44, 0xbfc7c4);
+    this._trackWetMat(firMat, 0.38, 0xc6d8ca);
+    this._trackWetMat(bushMat, 0.40, 0xbcd4c0);
+    this._trackWetMat(fernMat, 0.38, 0xbcd4c0);
+    this._trackWetMat(rockMat, 0.36, 0xbec8c6);
+
     this._disposables.push(
       barkMat, firMat, bushMat, bushDepthMat, fernMat, rockMat,
       trunkGeo, crownGeo, sapTrunkGeo, sapCrownGeo, bushGeo, fernGeo, logGeo, rockGeo
@@ -752,7 +772,19 @@ export class Junction {
     }
   }
 
-  setMood() {}
+  setMood(mood) {
+    const wet = Boolean(mood && mood.wetness);
+    for (const entry of this._wettableMats) {
+      entry.mat.roughness = wet ? entry.wetRoughness : entry.dryRoughness;
+      if (entry.mat.color) {
+        if (wet && entry.wetColorHex !== undefined) {
+          entry.mat.color.setHex(entry.wetColorHex);
+        } else if (entry.dryColor) {
+          entry.mat.color.copy(entry.dryColor);
+        }
+      }
+    }
+  }
 
   updateWind(elapsed) {
     for (let i = 0; i < this.windUniforms.length; i++) {
@@ -770,6 +802,7 @@ export class Junction {
       if (item && typeof item.dispose === 'function') item.dispose();
     }
     this._disposables = [];
+    this._wettableMats = [];
     this.windUniforms = [];
   }
 }

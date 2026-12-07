@@ -8,6 +8,7 @@ export class ForestAudioEngine {
     this.noiseBuffer = null; this.chordTimer = null; this.chordStep = 0;
     this.rainGain = null; this.windGain = null; this.windFilter = null; this.vinylGain = null;
     this.envProfile = 'forest';
+    this._rainMoodBoost = 0;
     this.forestProgressions = [
       [174.61, 220.00, 261.63, 329.63, 392.00],
       [164.81, 196.00, 246.94, 293.66, 392.00],
@@ -82,14 +83,22 @@ export class ForestAudioEngine {
     this.vinylGain = g;
     src.connect(f); f.connect(g); g.connect(this.lofiGain); src.start();
   }
+  setMood(mood) {
+    this._rainMoodBoost = mood && mood.rainIntensity ? mood.rainIntensity : 0;
+    this.setEnvironmentProfile(this.envProfile);
+  }
   setEnvironmentProfile(profile = 'forest') {
     this.envProfile = profile;
     const isMeadow = profile === 'meadow';
     this.progressions = isMeadow ? this.meadowProgressions : this.forestProgressions;
     if (!this.initialized || !this.ctx) return;
     const now = this.ctx.currentTime;
+    const rainBase = isMeadow ? 0.02 : 0.42;
+    const rainTarget = this._rainMoodBoost > 0
+      ? (isMeadow ? 0.28 : 0.64)
+      : rainBase;
     if (this.rainGain) {
-      this.rainGain.gain.setTargetAtTime(isMeadow ? 0.02 : 0.42, now, 0.65);
+      this.rainGain.gain.setTargetAtTime(rainTarget, now, 0.65);
     }
     if (this.windGain) {
       this.windGain.gain.setTargetAtTime(isMeadow ? 0.48 : 0.85, now, 0.65);

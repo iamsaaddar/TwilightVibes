@@ -1,5 +1,6 @@
 import { SIMULATION_DEFAULTS } from '../../config/settings.js';
 import { ENV_STATE } from '../../world/JourneyRegistry.js';
+import { createRainSystem, updateRainSystem } from '../Atmosphere.js';
 import { createCrossCardGeometry } from '../Vegetation.js';
 import { preloadMeadowTextures } from './MeadowAssets.js';
 import { MeadowNavigation } from './MeadowNavigation.js';
@@ -217,11 +218,25 @@ export class MeadowEnvironment {
     this._fernHighCount = 0;
     this._shrubHighCount = 0;
     this._silhouetteMats = [];
+    this._wettableMats = [];
     this._lowerMistMat = null;
+    this.rain = null;
 
     this._dummy = new THREE.Object3D();
     this._disposables = [];
     this._localTextures = [];
+  }
+
+  _trackWetMat(mat, wetRoughness, wetColorHex) {
+    if (!mat) return mat;
+    this._wettableMats.push({
+      mat,
+      dryRoughness: mat.roughness,
+      dryColor: mat.color ? mat.color.clone() : null,
+      wetRoughness,
+      wetColorHex
+    });
+    return mat;
   }
 
   static async preload(renderer, sharedTextures, onProgress) {
@@ -229,24 +244,28 @@ export class MeadowEnvironment {
   }
 
   getVisualSettings(moodKey) {
-    // Cool overcast Pacific Northwest woodland clearing — luminous open meadow framed by deep misted shadows
+    // Cool Pacific Northwest woodland clearing — Rainy Weather ('dawn'), New Moon ('overcast'), or Twilight
     if (moodKey === 'dawn') {
       return {
-        sky: 0x3b4d53,
-        fog: 0x43555a,
-        fogDensity: 0.016,
-        dirColor: 0xd8e4e2,
-        dirIntensity: 0.94,
-        hemiSky: 0x849da0,
-        hemiGround: 0x222e22,
-        hemiIntensity: 0.92,
-        mistOpacity: 0.28,
-        shaftOpacity: 0.06,
+        sky: 0x2b393f,
+        fog: 0x334247,
+        fogDensity: 0.0215,
+        dirColor: 0xbacbcc,
+        dirIntensity: 0.72,
+        hemiSky: 0x6c828a,
+        hemiGround: 0x17211a,
+        hemiIntensity: 0.76,
+        mistOpacity: 0.35,
+        shaftOpacity: 0.025,
         cameraFar: 98,
-        bloomStrength: 0.1,
-        godRaysExposure: 0.065,
-        gradeStrength: 0.65,
-        grainAmount: 0.013
+        bloomStrength: 0.065,
+        godRaysExposure: 0.03,
+        godRaysTint: [0.76, 0.85, 0.88],
+        gradeStrength: 0.55,
+        newMoonStrength: 0.0,
+        grainAmount: 0.013,
+        wetness: true,
+        rainIntensity: 0.85
       };
     }
     if (moodKey === 'overcast') {
@@ -349,12 +368,14 @@ export class MeadowEnvironment {
     }
     this._disposables = [];
     this._localTextures = [];
+    this._wettableMats = [];
     this.windUniforms = [];
     this.mistPlanes = [];
     this.mistMat = null;
     this.shaftPlanes = [];
     this.shaftMat = null;
     this.motePoints = null;
+    this.rain = null;
     this.fireflyPoints = null;
     this.fireflyMat = null;
     this._fireflyHighCount = 0;
@@ -525,6 +546,7 @@ export class MeadowEnvironment {
     mesh.receiveShadow = true;
     mesh.frustumCulled = false;
     this.root.add(mesh);
+    this._trackWetMat(mat, 0.40, 0xc4cec8);
     this._disposables.push(geo, mat);
   }
 
@@ -654,6 +676,8 @@ export class MeadowEnvironment {
     this.root.add(tallMesh);
     this._grassTallMesh = tallMesh;
 
+    this._trackWetMat(shortMat, 0.40, 0xc2d0b6);
+    this._trackWetMat(tallMat, 0.38, 0xc8d2ba);
     this._disposables.push(shortGeo, shortMat, tallGeo, tallMat);
   }
 
@@ -673,6 +697,7 @@ export class MeadowEnvironment {
       color: 0xffffff
     });
     this.injectWind(flowerMat, 0.65, 0.105);
+    this._trackWetMat(flowerMat, 0.36, 0xdfe4e2);
     this._disposables.push(flowerMat);
 
     // 4 quadrants of the 1024x1024 atlas (remember WebGL UV v=1 is canvas top)
@@ -800,6 +825,7 @@ export class MeadowEnvironment {
       metalness: 0.03,
       color: 0xcbe0cb
     });
+    this._trackWetMat(fernMat, 0.38, 0xbcd4c0);
     this.injectWind(fernMat, 1.15, 0.11);
 
     this._fernHighCount = fernItems.length;
@@ -861,6 +887,7 @@ export class MeadowEnvironment {
       metalness: 0.02,
       color: 0xd4e2d0
     });
+    this._trackWetMat(shrubMat, 0.42, 0xbcd0bc);
     this.injectWind(shrubMat, 1.35, 0.08);
 
     this._shrubHighCount = shrubItems.length;
@@ -918,6 +945,8 @@ export class MeadowEnvironment {
       metalness: 0.03,
       color: 0xc5d8c5
     });
+    this._trackWetMat(barkMat, 0.45, 0xbfc7c4);
+    this._trackWetMat(firMat, 0.38, 0xb4cab8);
     const firDepthMat = new THREE.MeshDepthMaterial({
       depthPacking: THREE.RGBADepthPacking,
       alphaMap: g['fir-alpha'],
@@ -1027,6 +1056,7 @@ export class MeadowEnvironment {
       roughness: 0.92,
       metalness: 0.02
     });
+    this._trackWetMat(rockMat, 0.36, 0xbec8c6);
     const rockMesh = new THREE.InstancedMesh(rockGeo, rockMat, rockItems.length);
     rockMesh.castShadow = true;
     rockMesh.receiveShadow = true;
@@ -1476,6 +1506,7 @@ export class MeadowEnvironment {
       fog: true
     });
 
+    const rainInt = visual.rainIntensity || 0;
     const mistGeo = new THREE.PlaneGeometry(20, 8.2);
     const lowerMistGeo = new THREE.PlaneGeometry(22, 5.4);
     this.mistPlanes = [];
@@ -1488,8 +1519,9 @@ export class MeadowEnvironment {
       const mx = Math.cos(ang) * r;
       const mz = Math.sin(ang) * r;
       const mp = new THREE.Mesh(mistGeo, this.mistMat);
-      mp.position.set(mx, getMeadowTerrainHeight(mx, mz) + 2.7 + (i % 3) * 1.1, mz);
-      mp.userData = { baseX: mx, baseZ: mz, phase: i * 0.7 };
+      const baseY = getMeadowTerrainHeight(mx, mz) + 2.7 + (i % 3) * 1.1;
+      mp.position.set(mx, baseY - (rainInt > 0 ? 0.35 : 0), mz);
+      mp.userData = { baseX: mx, baseY, baseZ: mz, phase: i * 0.7 };
       this.root.add(mp);
       this.mistPlanes.push(mp);
     }
@@ -1503,8 +1535,9 @@ export class MeadowEnvironment {
       const mz = Math.sin(ang) * r;
       if (mz > MEADOW_RETURN_PASSAGE_START_Z - 1.0 && Math.abs(mx) < 2.2) continue;
       const mp = new THREE.Mesh(lowerMistGeo, this._lowerMistMat);
-      mp.position.set(mx, getMeadowTerrainHeight(mx, mz) + 1.25 + (i % 2) * 0.55, mz);
-      mp.userData = { baseX: mx, baseZ: mz, phase: i * 1.1 + 0.4 };
+      const baseY = getMeadowTerrainHeight(mx, mz) + 1.25 + (i % 2) * 0.55;
+      mp.position.set(mx, baseY - (rainInt > 0 ? 0.25 : 0), mz);
+      mp.userData = { baseX: mx, baseY, baseZ: mz, phase: i * 1.1 + 0.4 };
       this.root.add(mp);
       this.mistPlanes.push(mp);
     }
@@ -1583,13 +1616,26 @@ export class MeadowEnvironment {
     this.motePoints.frustumCulled = false;
     this.root.add(this.motePoints);
 
+    this.rain = createRainSystem({
+      count: 1500,
+      spanX: 36,
+      spanY: 14,
+      spanZ: 48,
+      size: 0.24,
+      opacity: 0.46,
+      initialIntensity: visual.rainIntensity || 0
+    });
+    this.root.add(this.rain.points);
+
     // 4. Bioluminescent meadow fireflies + little fluttering flower moths/bugs
     this.buildFirefliesAndBugs(visual);
 
     this._disposables.push(
       mistGeo, lowerMistGeo, this.mistMat, this._lowerMistMat,
-      shaftGeo, this.shaftMat, mGeo, moteMat
+      shaftGeo, this.shaftMat, mGeo, moteMat,
+      this.rain.geo, this.rain.mat
     );
+    this._localTextures.push(this.rain.tex);
   }
 
   buildFirefliesAndBugs(visual) {
@@ -1639,7 +1685,7 @@ export class MeadowEnvironment {
     fGeo.computeBoundingSphere();
 
     const moodKey = this.initialMood || 'twilight';
-    const baseIntensity = moodKey === 'overcast' ? 0.72 : moodKey === 'dawn' ? 0.94 : 1.05;
+    const baseIntensity = moodKey === 'overcast' ? 0.72 : moodKey === 'dawn' ? 0.36 : 1.05;
 
     this.fireflyMat = new THREE.ShaderMaterial({
       transparent: true,
@@ -1851,17 +1897,32 @@ export class MeadowEnvironment {
       }
       attr.needsUpdate = true;
     }
+
+    updateRainSystem(this.rain, playerPos, dt, highDetail);
   }
 
   setMood(mood) {
     const key = mood && (mood.key === 'overcast' || mood.sky === 0x3b484b || mood.sky === 0x45555d || mood.sky === 0x2d3d47)
       ? 'overcast'
-      : mood && (mood.key === 'dawn' || mood.sky === 0x2f4048 || mood.sky === 0x1e303a)
+      : mood && (mood.key === 'dawn' || mood.sky === 0x243137 || mood.sky === 0x2f4048 || mood.sky === 0x1e303a)
         ? 'dawn'
         : 'twilight';
     const visual = this.getVisualSettings(key);
+    const wet = Boolean(visual.wetness || (mood && mood.wetness));
+    const rainInt = visual.rainIntensity || 0;
     const fogColor = new THREE.Color(visual.fog);
     const mistTint = new THREE.Color(0xc8d6d2).lerp(fogColor, 0.55);
+
+    for (const entry of this._wettableMats) {
+      entry.mat.roughness = wet ? entry.wetRoughness : entry.dryRoughness;
+      if (entry.mat.color) {
+        if (wet && entry.wetColorHex !== undefined) {
+          entry.mat.color.setHex(entry.wetColorHex);
+        } else if (entry.dryColor) {
+          entry.mat.color.copy(entry.dryColor);
+        }
+      }
+    }
 
     if (this.mistMat) {
       this.mistMat.opacity = visual.mistOpacity;
@@ -1871,13 +1932,23 @@ export class MeadowEnvironment {
       this._lowerMistMat.opacity = visual.mistOpacity * 0.78;
       this._lowerMistMat.color.copy(mistTint);
     }
+    const groundDrop = rainInt > 0 ? 0.3 : 0;
+    for (const mp of this.mistPlanes) {
+      if (mp.userData && mp.userData.baseY !== undefined) {
+        mp.position.y = mp.userData.baseY - groundDrop;
+      }
+    }
+    if (this.rain) {
+      this.rain.points.visible = rainInt > 0;
+      this.rain.mat.opacity = this.rain.baseOpacity * rainInt;
+    }
     if (this.shaftMat) {
       this.shaftMat.opacity = visual.shaftOpacity;
     }
     if (this.fireflyMat && this.fireflyMat.uniforms) {
       this.fireflyMat.uniforms.uFogColor.value.copy(fogColor);
       this.fireflyMat.uniforms.uFogDensity.value = visual.fogDensity;
-      this.fireflyMat.uniforms.uIntensity.value = key === 'overcast' ? 0.72 : key === 'dawn' ? 0.94 : 1.05;
+      this.fireflyMat.uniforms.uIntensity.value = key === 'overcast' ? 0.72 : key === 'dawn' ? 0.36 : 1.05;
     }
     if (this._silhouetteMats.length > 0) {
       for (const mat of this._silhouetteMats) {

@@ -128,8 +128,8 @@ export class Terrain {
   setMood(mood) {
     if (!this.groundMat) return;
     if (mood && mood.wetness) {
-      this.groundMat.roughness = 0.54;
-      this.groundMat.color.setHex(0xd4c7b6);
+      this.groundMat.roughness = 0.34;
+      this.groundMat.color.setHex(0xc2cbc8);
     } else {
       this.groundMat.roughness = 0.88;
       this.groundMat.color.setHex(0xffffff);

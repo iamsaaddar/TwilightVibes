@@ -183,10 +183,14 @@ export class EnvironmentBuilder {
     this.updateInstances(playerPos.z, highDetail);
     this.trails.update(playerPos.z);
     this.junction.update(playerPos.z, cameraPos);
-    this.atmosphere.update(playerPos, cameraPos, dt, elapsed);
+    this.atmosphere.update(playerPos, cameraPos, dt, elapsed, highDetail);
   }
 
   setMood(mood) {
+    if (this.terrain) this.terrain.setMood(mood);
+    if (this.trees) this.trees.setMood(mood);
+    if (this.vegetation) this.vegetation.setMood(mood);
+    if (this.trails) this.trails.setMood(mood);
     if (this.atmosphere) {
       if (typeof this.atmosphere.setMood === 'function') this.atmosphere.setMood(mood);
       else this.atmosphere.setMistOpacity(mood.mistOpacity);

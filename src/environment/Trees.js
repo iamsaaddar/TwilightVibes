@@ -197,12 +197,12 @@ export class Trees {
   setMood(mood) {
     const wet = Boolean(mood && mood.wetness);
     if (this._barkMat) {
-      this._barkMat.roughness = wet ? 0.60 : 0.95;
-      this._barkMat.color.setHex(wet ? 0xd8cbb8 : 0xffffff);
+      this._barkMat.roughness = wet ? 0.44 : 0.95;
+      this._barkMat.color.setHex(wet ? 0xbfc7c4 : 0xffffff);
     }
     if (this._foliageMat) {
-      this._foliageMat.roughness = wet ? 0.48 : 0.7;
-      this._foliageMat.color.setHex(wet ? 0xcbc4a8 : 0xdfe8e0);
+      this._foliageMat.roughness = wet ? 0.38 : 0.7;
+      this._foliageMat.color.setHex(wet ? 0xc6d8ca : 0xdfe8e0);
     }
   }
 

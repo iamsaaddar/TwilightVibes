@@ -225,8 +225,8 @@ export class Trails {
   setMood(mood) {
     if (!this.trailMat) return;
     if (mood && mood.wetness) {
-      this.trailMat.roughness = 0.42;
-      this.trailMat.color.setHex(0xb8a895);
+      this.trailMat.roughness = 0.28;
+      this.trailMat.color.setHex(0xb0bab6);
     } else {
       this.trailMat.roughness = 0.95;
       this.trailMat.color.setHex(0xffffff);

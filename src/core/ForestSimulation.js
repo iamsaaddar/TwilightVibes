@@ -63,6 +63,9 @@ export class ForestSimulation {
           this._applyActiveEnvironmentVisuals(this.currentMood);
           if (this.audio && env) {
             this.audio.setEnvironmentProfile(env.id);
+            if (typeof this.audio.setMood === 'function' && MOOD_PRESETS[this.currentMood]) {
+              this.audio.setMood(MOOD_PRESETS[this.currentMood]);
+            }
           }
         },
         onTransformationGate: (portal) => {
@@ -218,6 +221,7 @@ export class ForestSimulation {
     const m = MOOD_PRESETS[key];
     this._applyActiveEnvironmentVisuals(key);
     if (this.envManager) this.envManager.setMood(m);
+    if (this.audio && typeof this.audio.setMood === 'function') this.audio.setMood(m);
     if (this.hud) this.hud.setStatusSubtitle(m.label);
     else {
       const el = document.getElementById('status-subtitle');

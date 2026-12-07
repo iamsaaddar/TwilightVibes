@@ -1,6 +1,7 @@
 import { MOOD_PRESETS } from '../../config/moods.js';
 import { SIMULATION_DEFAULTS } from '../../config/settings.js';
 import { ENV_STATE } from '../../world/JourneyRegistry.js';
+import { createRainSystem, updateRainSystem } from '../Atmosphere.js';
 import { createCrossCardGeometry } from '../Vegetation.js';
 import { UphillNavigation } from './UphillNavigation.js';
 import {
@@ -169,11 +170,25 @@ export class UphillEnvironment {
     this.caveMistPlanes = [];
     this.caveLight = null;
     this.drizzlePoints = null;
+    this.rain = null;
+    this._wettableMats = [];
     this._silhouetteMats = [];
     this._dummy = new THREE.Object3D();
     this._disposables = [];
     this._localTextures = [];
     this._caveSpec = null;
+  }
+
+  _trackWetMat(mat, wetRoughness, wetColorHex) {
+    if (!mat) return mat;
+    this._wettableMats.push({
+      mat,
+      dryRoughness: mat.roughness,
+      dryColor: mat.color ? mat.color.clone() : null,
+      wetRoughness,
+      wetColorHex
+    });
+    return mat;
   }
 
   init() {
@@ -237,6 +252,7 @@ export class UphillEnvironment {
     }
     this._disposables = [];
     this._localTextures = [];
+    this._wettableMats = [];
     this._silhouetteMats = [];
     this.windUniforms = [];
     this.mistPlanes = [];
@@ -246,6 +262,7 @@ export class UphillEnvironment {
     this.caveLight = null;
     this._caveSpec = null;
     this.drizzlePoints = null;
+    this.rain = null;
     this.root.visible = false;
     this.state = ENV_STATE.UNINITIALIZED;
   }
@@ -414,6 +431,7 @@ export class UphillEnvironment {
     rockTerrainMesh.receiveShadow = true;
     rockTerrainMesh.frustumCulled = false;
     this.root.add(rockTerrainMesh);
+    this._trackWetMat(rockTerrainMat, 0.38, 0xbec8c6);
     this._disposables.push(rockTerrainGeo, rockTerrainMat);
 
     // 2. Woodland forest-floor apron (z = +14 down to -24, s = 0..28m) fading cleanly into mountain rock
@@ -495,6 +513,7 @@ export class UphillEnvironment {
     entryMesh.receiveShadow = true;
     entryMesh.frustumCulled = false;
     this.root.add(entryMesh);
+    this._trackWetMat(entryMat, 0.34, 0xc2cbc8);
     this._disposables.push(entryGeo, entryMat);
   }
 
@@ -656,6 +675,7 @@ export class UphillEnvironment {
     trailMesh.receiveShadow = true;
     trailMesh.frustumCulled = false;
     this.root.add(trailMesh);
+    this._trackWetMat(trailMat, 0.28, 0xb0bab6);
     this._disposables.push(trailGeo, trailMat);
 
     // 2. Stepped mountain-climbing rock slabs & rugged canyon crag boulders along the steep climb
@@ -725,6 +745,7 @@ export class UphillEnvironment {
       roughness: 0.9,
       metalness: 0.04
     });
+    this._trackWetMat(rockMat, 0.36, 0xbec8c6);
     this._disposables.push(rockGeo, rockMat);
 
     const d = this._dummy;
@@ -874,6 +895,7 @@ export class UphillEnvironment {
     const floorMesh = new THREE.Mesh(floorGeo, floorMat);
     floorMesh.receiveShadow = true;
     passageGroup.add(floorMesh);
+    this._trackWetMat(floorMat, 0.34, 0x8aa08b);
 
     // 2. Dense flanking bush walls forming a natural narrow trail corridor through thick undergrowth
     const bushGeo = createUnderstoryBushGeometry();
@@ -886,6 +908,7 @@ export class UphillEnvironment {
       metalness: 0.03,
       color: 0xcbe0cb
     });
+    this._trackWetMat(bushMat, 0.40, 0xb4ceb6);
     const bushDepthMat = new THREE.MeshDepthMaterial({
       depthPacking: THREE.RGBADepthPacking,
       alphaMap: g['fir-alpha'],
@@ -973,6 +996,7 @@ export class UphillEnvironment {
       metalness: 0.03,
       color: 0xd0e2d0
     });
+    this._trackWetMat(fernMat, 0.38, 0xbcd4c0);
     this.injectWind(fernMat, 1.15, 0.14);
 
     const fernEntries = [];
@@ -1026,6 +1050,8 @@ export class UphillEnvironment {
       metalness: 0.04,
       color: 0xd6e6d8
     });
+    this._trackWetMat(sapBarkMat, 0.45, 0xbfc7c4);
+    this._trackWetMat(sapFirMat, 0.38, 0xc0d4c2);
 
     const sapEntries = [];
     for (let z = 0.6; z >= -8.0; z -= 1.35) {
@@ -1338,6 +1364,11 @@ export class UphillEnvironment {
       metalness: 0.03,
       color: 0xd8e6d8
     });
+
+    this._trackWetMat(barkMat, 0.44, 0xbfc7c4);
+    this._trackWetMat(firMat, 0.38, 0xc6d8ca);
+    this._trackWetMat(bushMat, 0.40, 0xbcd4c0);
+    this._trackWetMat(fernMat, 0.38, 0xbcd4c0);
 
     this.injectWind(bushMat, 1.4, 0.1);
     this.injectWind(bushDepthMat, 1.4, 0.1);
@@ -1718,6 +1749,7 @@ export class UphillEnvironment {
     this._localTextures.push(mistTex);
 
     const moodCfg = MOOD_PRESETS[this.initialMood];
+    const rainInt = moodCfg.rainIntensity || 0;
     this.mistMat = new THREE.MeshBasicMaterial({
       map: mistTex,
       color: moodCfg.mistColor ?? 0xffffff,
@@ -1737,10 +1769,10 @@ export class UphillEnvironment {
       const z = UPHILL_START_Z - (i / 26) * 112 + (Math.random() - 0.5) * 2.2;
       const side = i % 2 === 0 ? 1 : -1;
       const x = getUphillCenterX(z) + side * (2.8 + Math.random() * 9.5);
-      const y = getUphillTerrainHeight(x, z) + 0.95 + Math.random() * 2.2;
-      m.position.set(x, y, z);
+      const baseY = getUphillTerrainHeight(x, z) + 0.95 + Math.random() * 2.2;
+      m.position.set(x, baseY - (rainInt > 0 ? 0.4 : 0), z);
       m.scale.set(0.88 + Math.random() * 0.58, 0.8 + Math.random() * 0.55, 1);
-      m.userData = { baseX: x, phase: Math.random() * Math.PI * 2 };
+      m.userData = { baseX: x, baseY, phase: Math.random() * Math.PI * 2 };
       this.root.add(m);
       this.mistPlanes.push(m);
     }
@@ -1751,11 +1783,11 @@ export class UphillEnvironment {
       const z = UPHILL_START_Z + 4 - (i / 34) * 116;
       const halfW = getUphillTrailHalfWidth(z);
       const x = getUphillCenterX(z) + side * (halfW + 6.0 + (i % 3) * 3.4);
-      const y = getUphillTerrainHeight(x, z) + 1.5 + (i % 4) * 1.1;
+      const baseY = getUphillTerrainHeight(x, z) + 1.5 + (i % 4) * 1.1;
       const m = new THREE.Mesh(mg, this.mistMat);
-      m.position.set(x, y, z);
+      m.position.set(x, baseY - (rainInt > 0 ? 0.4 : 0), z);
       m.scale.set(1.35, 1.45, 1);
-      m.userData = { baseX: x, phase: Math.random() * Math.PI * 2 };
+      m.userData = { baseX: x, baseY, phase: Math.random() * Math.PI * 2 };
       this.root.add(m);
       this.mistPlanes.push(m);
     }
@@ -1774,13 +1806,26 @@ export class UphillEnvironment {
       color: 0xb2c4c6,
       size: 0.048,
       transparent: true,
-      opacity: 0.24,
+      opacity: rainInt > 0 ? 0.34 : 0.24,
       depthWrite: false
     });
     this.drizzlePoints = new THREE.Points(pGeo, pMat);
     this.drizzlePoints.frustumCulled = false;
     this.root.add(this.drizzlePoints);
     this._disposables.push(pGeo, pMat);
+
+    this.rain = createRainSystem({
+      count: 1650,
+      spanX: 30,
+      spanY: 14,
+      spanZ: 42,
+      size: 0.25,
+      opacity: 0.50,
+      initialIntensity: rainInt
+    });
+    this.root.add(this.rain.points);
+    this._disposables.push(this.rain.geo, this.rain.mat);
+    this._localTextures.push(this.rain.tex);
   }
 
   updateWind(elapsed) {
@@ -1790,7 +1835,7 @@ export class UphillEnvironment {
     }
   }
 
-  update(playerPos, camera, dt, elapsed) {
+  update(playerPos, camera, dt, elapsed, highDetail = true) {
     if (this.state !== ENV_STATE.ACTIVE) return;
     const cameraPos = camera && camera.position ? camera.position : camera;
 
@@ -1817,12 +1862,41 @@ export class UphillEnvironment {
       }
       pa.needsUpdate = true;
     }
+
+    updateRainSystem(this.rain, playerPos, dt, highDetail);
   }
 
   setMood(mood) {
+    const wet = Boolean(mood && mood.wetness);
+    const rainInt = mood && mood.rainIntensity ? mood.rainIntensity : 0;
+
+    for (const entry of this._wettableMats) {
+      entry.mat.roughness = wet ? entry.wetRoughness : entry.dryRoughness;
+      if (entry.mat.color) {
+        if (wet && entry.wetColorHex !== undefined) {
+          entry.mat.color.setHex(entry.wetColorHex);
+        } else if (entry.dryColor) {
+          entry.mat.color.copy(entry.dryColor);
+        }
+      }
+    }
+
     if (this.mistMat) {
       this.mistMat.opacity = mood.mistOpacity;
       if (this.mistMat.color) this.mistMat.color.setHex(mood.mistColor ?? 0xffffff);
+    }
+    const groundDrop = rainInt > 0 ? 0.4 : 0;
+    for (const m of this.mistPlanes) {
+      if (m.userData && m.userData.baseY !== undefined) {
+        m.position.y = m.userData.baseY - groundDrop;
+      }
+    }
+    if (this.drizzlePoints && this.drizzlePoints.material) {
+      this.drizzlePoints.material.opacity = rainInt > 0 ? 0.34 : 0.24;
+    }
+    if (this.rain) {
+      this.rain.points.visible = rainInt > 0;
+      this.rain.mat.opacity = this.rain.baseOpacity * rainInt;
     }
     if (this.caveMistMat) {
       this.caveMistMat.opacity = Math.min(0.62, Math.max(0.32, mood.mistOpacity * 0.72));
