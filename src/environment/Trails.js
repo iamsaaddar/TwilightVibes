@@ -44,6 +44,7 @@ export class Trails {
 
     this.trailGeo = new THREE.BufferGeometry();
     this.trailMesh = new THREE.Mesh(this.trailGeo, this.trailMat);
+    this.trailMesh.receiveShadow = true;
     this.trailMesh.frustumCulled = false;
     this.scene.add(this.trailMesh);
 

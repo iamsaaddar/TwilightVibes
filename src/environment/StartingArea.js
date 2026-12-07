@@ -151,125 +151,444 @@ function createBoulderGeometry() {
 }
 
 /* ============================================================
-   PROCEDURAL WOOD & POST TEXTURES (from prototype model)
+   PROCEDURAL PBR WOOD, POST & WEATHERING TEXTURES
    ============================================================ */
-function makeWoodTexture(baseColor, darkColor, seed, anisotropy = 8) {
-  const S = 512;
-  const H = 128;
+function parseHexRgb(hexStr) {
+  const clean = hexStr.replace('#', '');
+  const n = parseInt(clean, 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function createNormalMapFromHeight(heightField, width, height, strength = 2.6, anisotropy = 8) {
   const cv = document.createElement('canvas');
-  cv.width = S;
-  cv.height = H;
+  cv.width = width;
+  cv.height = height;
   const ctx = cv.getContext('2d');
-  const rnd = mulberry32(seed);
+  const img = ctx.createImageData ? ctx.createImageData(width, height) : ctx.getImageData(0, 0, width, height);
+  const data = img.data;
 
-  ctx.fillStyle = baseColor;
-  ctx.fillRect(0, 0, S, H);
+  const sample = (x, y) => {
+    const wx = ((x % width) + width) % width;
+    const wy = Math.max(0, Math.min(height - 1, y));
+    return heightField[wy * width + wx];
+  };
 
-  for (let i = 0; i < 60; i++) {
-    const x = rnd() * S;
-    const y = rnd() * H;
-    const w = 20 + rnd() * 90;
-    const h = 8 + rnd() * 30;
-    ctx.fillStyle = darkColor;
-    ctx.globalAlpha = 0.10 + rnd() * 0.18;
-    ctx.beginPath();
-    ctx.ellipse(x, y, w * 0.5, h * 0.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.globalAlpha = 1;
-
-  for (let i = 0; i < 340; i++) {
-    const y = rnd() * H;
-    const len = 30 + rnd() * 300;
-    const x = rnd() * S - 100;
-    const v = rnd();
-    ctx.strokeStyle = `rgba(${v < 0.6 ? '0,0,0' : '255,255,255'},${0.03 + rnd() * 0.14})`;
-    ctx.lineWidth = 0.4 + rnd() * 1.6;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(x + len, y + (rnd() - 0.5) * 2.5);
-    ctx.stroke();
-  }
-
-  for (let i = 0; i < 4; i++) {
-    const x = rnd() * S;
-    const y = rnd() * H;
-    const r = 2 + rnd() * 4;
-    ctx.strokeStyle = 'rgba(0,0,0,0.35)';
-    ctx.lineWidth = 1;
-    for (let k = 0; k < 3; k++) {
-      ctx.beginPath();
-      ctx.ellipse(x, y, r * (1 + k * 0.6), r * 0.5 * (1 + k * 0.6), 0, 0, Math.PI * 2);
-      ctx.stroke();
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const dx = (sample(x + 1, y) - sample(x - 1, y)) * strength;
+      const dy = (sample(x, y + 1) - sample(x, y - 1)) * strength;
+      let nx = -dx;
+      let ny = -dy;
+      let nz = 1.0;
+      const inv = 1.0 / (Math.hypot(nx, ny, nz) || 1);
+      nx *= inv;
+      ny *= inv;
+      nz *= inv;
+      const idx = (y * width + x) * 4;
+      data[idx] = Math.round((nx * 0.5 + 0.5) * 255);
+      data[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+      data[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+      data[idx + 3] = 255;
     }
-  }
-
-  const img = ctx.getImageData(0, 0, S, H);
-  const d = img.data;
-  for (let i = 0; i < d.length; i += 4) {
-    const n = (rnd() - 0.5) * 16;
-    d[i] += n;
-    d[i + 1] += n * 0.9;
-    d[i + 2] += n * 0.85;
   }
   ctx.putImageData(img, 0, 0);
 
   const tex = new THREE.CanvasTexture(cv);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.encoding = THREE.sRGBEncoding;
   tex.anisotropy = anisotropy;
   return tex;
 }
 
-function makePostTexture(anisotropy = 8) {
-  const S = 256;
-  const H = 512;
+function makeWoodPlankTextureSet(baseColor, darkColor, seed, plankIndex, plankCount, anisotropy = 8) {
+  const W = 512;
+  const H = 128;
+  const rnd = mulberry32(seed);
+
   const cv = document.createElement('canvas');
-  cv.width = S;
+  cv.width = W;
   cv.height = H;
   const ctx = cv.getContext('2d');
+
+  const rCv = document.createElement('canvas');
+  rCv.width = W;
+  rCv.height = H;
+  const rCtx = rCv.getContext('2d');
+
+  const baseRgb = parseHexRgb(baseColor);
+  const darkRgb = parseHexRgb(darkColor);
+  const cedarRgb = [46, 35, 25];
+  const mossRgb = [47, 63, 35];
+
+  const knots = [];
+  const knotCount = 2 + (seed % 3);
+  for (let k = 0; k < knotCount; k++) {
+    knots.push({
+      x: 48 + rnd() * (W - 96),
+      y: 22 + rnd() * (H - 44),
+      rx: 14 + rnd() * 20,
+      ry: 5 + rnd() * 7
+    });
+  }
+
+  const streaks = [];
+  for (let s = 0; s < 22; s++) {
+    streaks.push({
+      x: rnd() * W,
+      w: 4 + rnd() * 14,
+      len: (0.28 + rnd() * 0.72) * H,
+      fromTop: rnd() < 0.72 || plankIndex === 0,
+      alpha: 0.08 + rnd() * 0.16
+    });
+  }
+
+  const mossPatches = [];
+  const patchCount = plankIndex === 0 || plankIndex === plankCount - 1 ? 10 : 5;
+  for (let m = 0; m < patchCount; m++) {
+    const nearEdge = rnd() < 0.68;
+    mossPatches.push({
+      x: nearEdge ? (rnd() < 0.5 ? rnd() * 110 : W - rnd() * 110) : rnd() * W,
+      y: plankIndex === 0 ? rnd() * 44 : (plankIndex === plankCount - 1 ? H - rnd() * 48 : rnd() * H),
+      rx: 18 + rnd() * 48,
+      ry: 8 + rnd() * 20,
+      strength: (plankIndex === 0 || plankIndex === plankCount - 1 ? 0.24 : 0.13) + rnd() * 0.18
+    });
+  }
+
+  const heightField = new Float32Array(W * H);
+  const img = ctx.createImageData ? ctx.createImageData(W, H) : ctx.getImageData(0, 0, W, H);
+  const rImg = rCtx.createImageData ? rCtx.createImageData(W, H) : rCtx.getImageData(0, 0, W, H);
+  const d = img.data;
+  const rd = rImg.data;
+  const phase = rnd() * 20;
+
+  for (let y = 0; y < H; y++) {
+    const ny = y / H;
+    const edgeShade = Math.min(ny / 0.12, (1 - ny) / 0.12, 1.0);
+    const bevel = 0.68 + 0.32 * edgeShade;
+
+    for (let x = 0; x < W; x++) {
+      const nx = x / W;
+
+      // Knot distortion + depression
+      let warp = 0;
+      let knotFactor = 0;
+      for (let k = 0; k < knots.length; k++) {
+        const kn = knots[k];
+        const dx = (x - kn.x) / kn.rx;
+        const dy = (y - kn.y) / kn.ry;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 2.4) {
+          const pull = Math.exp(-dist * dist * 0.75);
+          warp += Math.sin(dist * 5.0) * pull * 7.5;
+          if (dist < 1.0) {
+            knotFactor = Math.max(knotFactor, 1.0 - dist);
+          }
+        }
+      }
+
+      const slowWave = Math.sin(nx * 6.283 + phase) * 5.5 + Math.sin(nx * 18.85 + phase * 1.7) * 2.1;
+      const grainY = y + slowWave + warp;
+      const primaryRing = Math.sin(grainY * 0.38 + Math.sin(nx * 12.0 + y * 0.08) * 0.9) * 0.5 + 0.5;
+      const fineFiber = Math.sin(grainY * 1.9 + nx * 16.0) * 0.5 + 0.5;
+      const millChatter = (Math.sin(x * 0.85 + Math.sin(y * 0.15)) * 0.5 + 0.5) * 0.12;
+      const microNoise = (rnd() - 0.5) * 0.09;
+
+      const hVal = THREE.MathUtils.clamp(
+        0.50 + (primaryRing - 0.5) * 0.34 + (fineFiber - 0.5) * 0.16 + millChatter - knotFactor * 0.28 + microNoise - (1.0 - edgeShade) * 0.22,
+        0,
+        1
+      );
+      heightField[y * W + x] = hVal;
+
+      // Base painted wood blend with dark grain crevices
+      const grainMix = THREE.MathUtils.clamp(primaryRing * 0.65 + fineFiber * 0.35, 0, 1);
+      let r = THREE.MathUtils.lerp(darkRgb[0], baseRgb[0], grainMix);
+      let g = THREE.MathUtils.lerp(darkRgb[1], baseRgb[1], grainMix);
+      let b = THREE.MathUtils.lerp(darkRgb[2], baseRgb[2], grainMix);
+
+      // Subtle dark cedar showing through worn grain ridges, edges & knots
+      const wear = Math.max(
+        knotFactor * 0.72,
+        (1.0 - edgeShade) * 0.42,
+        Math.max(0, fineFiber - 0.86) * 1.4
+      );
+      r = THREE.MathUtils.lerp(r, cedarRgb[0], wear);
+      g = THREE.MathUtils.lerp(g, cedarRgb[1], wear);
+      b = THREE.MathUtils.lerp(b, cedarRgb[2], wear);
+
+      // Rainwater vertical drip grime
+      let grime = 0;
+      for (let s = 0; s < streaks.length; s++) {
+        const st = streaks[s];
+        const dx = Math.abs(x - st.x);
+        if (dx < st.w) {
+          const yDist = st.fromTop ? y : H - y;
+          if (yDist < st.len) {
+            const falloff = (1.0 - dx / st.w) * (1.0 - yDist / st.len);
+            grime = Math.max(grime, falloff * st.alpha);
+          }
+        }
+      }
+      // Extra top/bottom seam weathering + bolt-area darkening near ±1.88m (x ≈ 0.16 & 0.84)
+      const postDistL = Math.abs(nx - 0.16);
+      const postDistR = Math.abs(nx - 0.84);
+      const postContact = Math.max(
+        Math.max(0, 1.0 - postDistL / 0.065),
+        Math.max(0, 1.0 - postDistR / 0.065)
+      ) * 0.22;
+      const dampShade = bevel * (1.0 - grime - postContact);
+
+      r *= dampShade;
+      g *= dampShade;
+      b *= dampShade;
+
+      // Earthy olive moss patina along edges & weather spots
+      let moss = 0;
+      for (let m = 0; m < mossPatches.length; m++) {
+        const mp = mossPatches[m];
+        const dist = Math.hypot((x - mp.x) / mp.rx, (y - mp.y) / mp.ry);
+        if (dist < 1.0) {
+          const f = (1.0 - dist) * (0.55 + 0.45 * fineFiber) * mp.strength;
+          moss = Math.max(moss, f);
+        }
+      }
+      if (moss > 0.01) {
+        r = THREE.MathUtils.lerp(r, mossRgb[0], moss);
+        g = THREE.MathUtils.lerp(g, mossRgb[1], moss);
+        b = THREE.MathUtils.lerp(b, mossRgb[2], moss);
+      }
+
+      const idx = (y * W + x) * 4;
+      d[idx] = THREE.MathUtils.clamp(Math.round(r), 0, 255);
+      d[idx + 1] = THREE.MathUtils.clamp(Math.round(g), 0, 255);
+      d[idx + 2] = THREE.MathUtils.clamp(Math.round(b), 0, 255);
+      d[idx + 3] = 255;
+
+      // Roughness: matte painted wood (0.76 - 0.96), rougher in moss/crevices, smoother on worn crests
+      const roughVal = THREE.MathUtils.clamp(
+        214 - (hVal - 0.5) * 34 + moss * 32 + grime * 24 + (rnd() - 0.5) * 10,
+        175,
+        248
+      );
+      rd[idx] = rd[idx + 1] = rd[idx + 2] = Math.round(roughVal);
+      rd[idx + 3] = 255;
+    }
+  }
+
+  ctx.putImageData(img, 0, 0);
+  rCtx.putImageData(rImg, 0, 0);
+
+  const map = new THREE.CanvasTexture(cv);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.encoding = THREE.sRGBEncoding;
+  map.anisotropy = anisotropy;
+
+  const roughnessMap = new THREE.CanvasTexture(rCv);
+  roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.anisotropy = anisotropy;
+
+  const normalMap = createNormalMapFromHeight(heightField, W, H, 2.8, anisotropy);
+  return { map, normalMap, roughnessMap };
+}
+
+function makePostTextureSet(anisotropy = 8) {
+  const W = 256;
+  const H = 512;
   const rnd = mulberry32(99173);
 
-  ctx.fillStyle = '#74634e';
-  ctx.fillRect(0, 0, S, H);
+  const cv = document.createElement('canvas');
+  cv.width = W;
+  cv.height = H;
+  const ctx = cv.getContext('2d');
 
-  for (let i = 0; i < 500; i++) {
-    const x = rnd() * S;
-    const y = rnd() * H;
-    const len = 8 + rnd() * 90;
-    const v = rnd();
-    const dark = v < 0.55;
-    const r = dark ? 38 + v * 25 : 118 + v * 48;
-    const g = dark ? 30 + v * 20 : 102 + v * 42;
-    const b = dark ? 22 + v * 15 : 82 + v * 34;
-    ctx.strokeStyle = `rgba(${r | 0},${g | 0},${b | 0},${0.07 + rnd() * 0.20})`;
-    ctx.lineWidth = 0.5 + rnd() * 1.8;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(x + (rnd() - 0.5) * 3, y + len);
-    ctx.stroke();
+  const rCv = document.createElement('canvas');
+  rCv.width = W;
+  rCv.height = H;
+  const rCtx = rCv.getContext('2d');
+
+  const heightField = new Float32Array(W * H);
+  const img = ctx.createImageData ? ctx.createImageData(W, H) : ctx.getImageData(0, 0, W, H);
+  const rImg = rCtx.createImageData ? rCtx.createImageData(W, H) : rCtx.getImageData(0, 0, W, H);
+  const d = img.data;
+  const rd = rImg.data;
+
+  // Vertical splits & checks typical of weathered cedar utility poles
+  const checks = [];
+  for (let i = 0; i < 16; i++) {
+    checks.push({
+      x: rnd() * W,
+      y0: rnd() * H * 0.7,
+      len: 70 + rnd() * 240,
+      w: 1.5 + rnd() * 3.0,
+      depth: 0.35 + rnd() * 0.45
+    });
   }
 
-  for (let i = 0; i < 30; i++) {
-    const x = rnd() * S;
-    const y = rnd() * H;
-    ctx.fillStyle = `rgba(162,158,144,${0.06 + rnd() * 0.11})`;
-    ctx.beginPath();
-    ctx.ellipse(x, y, 10 + rnd() * 40, 20 + rnd() * 80, 0, 0, Math.PI * 2);
-    ctx.fill();
+  const mossBands = [];
+  for (let i = 0; i < 18; i++) {
+    mossBands.push({
+      x: rnd() * W,
+      y: H * (0.58 + rnd() * 0.40),
+      rx: 14 + rnd() * 36,
+      ry: 24 + rnd() * 68,
+      strength: 0.25 + rnd() * 0.42
+    });
   }
 
+  for (let y = 0; y < H; y++) {
+    const ny = y / H; // 0 = top, 1 = ground base
+    // Ground moisture & soil splash darkening at bottom 28%
+    const soilDamp = ny > 0.70 ? THREE.MathUtils.smoothstep(ny, 0.70, 0.98) : 0;
+
+    for (let x = 0; x < W; x++) {
+      const nx = x / W;
+      const angle = nx * Math.PI * 2;
+      const fiber = Math.sin(angle * 18 + Math.sin(ny * 14) * 1.4) * 0.5 + 0.5;
+      const coarse = Math.sin(angle * 6 + Math.sin(ny * 5) * 0.8) * 0.5 + 0.5;
+      const fine = Math.sin(angle * 48 + ny * 32) * 0.5 + 0.5;
+
+      let split = 0;
+      for (let c = 0; c < checks.length; c++) {
+        const ch = checks[c];
+        const dx = Math.min(Math.abs(x - ch.x), W - Math.abs(x - ch.x));
+        if (dx < ch.w && y >= ch.y0 && y <= ch.y0 + ch.len) {
+          const yFade = Math.sin(((y - ch.y0) / ch.len) * Math.PI);
+          split = Math.max(split, (1.0 - dx / ch.w) * yFade * ch.depth);
+        }
+      }
+
+      const hVal = THREE.MathUtils.clamp(
+        0.52 + (coarse - 0.5) * 0.22 + (fiber - 0.5) * 0.24 + (fine - 0.5) * 0.14 - split * 0.65 + (rnd() - 0.5) * 0.08,
+        0,
+        1
+      );
+      heightField[y * W + x] = hVal;
+
+      // Muted weathered cedar brown/ash tones matching forest bark
+      let r = THREE.MathUtils.lerp(42, 92, hVal);
+      let g = THREE.MathUtils.lerp(34, 78, hVal);
+      let b = THREE.MathUtils.lerp(27, 63, hVal);
+
+      // Deep dark checks
+      r *= 1.0 - split * 0.68;
+      g *= 1.0 - split * 0.68;
+      b *= 1.0 - split * 0.68;
+
+      // Ground-up damp soil darkening
+      if (soilDamp > 0) {
+        r = THREE.MathUtils.lerp(r, 24, soilDamp * 0.62);
+        g = THREE.MathUtils.lerp(g, 22, soilDamp * 0.58);
+        b = THREE.MathUtils.lerp(b, 17, soilDamp * 0.62);
+      }
+
+      // Mossy base creep
+      let moss = 0;
+      for (let m = 0; m < mossBands.length; m++) {
+        const mb = mossBands[m];
+        const dx = Math.min(Math.abs(x - mb.x), W - Math.abs(x - mb.x));
+        const dist = Math.hypot(dx / mb.rx, (y - mb.y) / mb.ry);
+        if (dist < 1.0) {
+          moss = Math.max(moss, (1.0 - dist) * (0.5 + 0.5 * fiber) * mb.strength);
+        }
+      }
+      if (moss > 0.01) {
+        r = THREE.MathUtils.lerp(r, 42, moss);
+        g = THREE.MathUtils.lerp(g, 58, moss);
+        b = THREE.MathUtils.lerp(b, 29, moss);
+      }
+
+      const idx = (y * W + x) * 4;
+      d[idx] = THREE.MathUtils.clamp(Math.round(r), 0, 255);
+      d[idx + 1] = THREE.MathUtils.clamp(Math.round(g), 0, 255);
+      d[idx + 2] = THREE.MathUtils.clamp(Math.round(b), 0, 255);
+      d[idx + 3] = 255;
+
+      const rough = THREE.MathUtils.clamp(228 - soilDamp * 45 - (hVal - 0.5) * 28 + split * 22, 162, 248);
+      rd[idx] = rd[idx + 1] = rd[idx + 2] = Math.round(rough);
+      rd[idx + 3] = 255;
+    }
+  }
+
+  ctx.putImageData(img, 0, 0);
+  rCtx.putImageData(rImg, 0, 0);
+
+  const map = new THREE.CanvasTexture(cv);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.encoding = THREE.sRGBEncoding;
+  map.anisotropy = anisotropy;
+
+  const roughnessMap = new THREE.CanvasTexture(rCv);
+  roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.anisotropy = anisotropy;
+
+  const normalMap = createNormalMapFromHeight(heightField, W, H, 3.2, anisotropy);
+  return { map, normalMap, roughnessMap };
+}
+
+function makeContactShadowTexture() {
+  const S = 128;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = S;
+  const ctx = cv.getContext('2d');
+  const g = ctx.createRadialGradient(S * 0.5, S * 0.5, S * 0.06, S * 0.5, S * 0.5, S * 0.5);
+  g.addColorStop(0.0, 'rgba(6, 9, 8, 0.72)');
+  g.addColorStop(0.42, 'rgba(8, 12, 10, 0.42)');
+  g.addColorStop(0.76, 'rgba(10, 14, 11, 0.14)');
+  g.addColorStop(1.0, 'rgba(10, 14, 11, 0.0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, S, S);
   const tex = new THREE.CanvasTexture(cv);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.encoding = THREE.sRGBEncoding;
-  tex.anisotropy = anisotropy;
   return tex;
 }
 
 /* ============================================================
-   TEXT & EMBLEM TEXTURES (from prototype model)
+   WEATHERED PAINTED TEXT & EMBLEM TEXTURES
    ============================================================ */
-const TEXT_COLOR = '#f4faf7';
+const TEXT_COLOR = '#dfe4df';
+
+function applyPaintWeatheringToTextCanvas(cv, ctx, seed = 707) {
+  const W = cv.width;
+  const H = cv.height;
+  if (!W || !H || typeof ctx.getImageData !== 'function') return null;
+
+  const rnd = mulberry32(seed);
+  const img = ctx.getImageData(0, 0, W, H);
+  const d = img.data;
+
+  const aCv = document.createElement('canvas');
+  aCv.width = W;
+  aCv.height = H;
+  const aCtx = aCv.getContext('2d');
+  const aImg = aCtx.createImageData ? aCtx.createImageData(W, H) : aCtx.getImageData(0, 0, W, H);
+  const ad = aImg.data;
+
+  for (let y = 0; y < H; y++) {
+    const ny = y / H;
+    // Slight rain-wash darkening toward bottom of letters
+    const verticalShade = 1.0 - ny * 0.09;
+    const grainRow = Math.sin(y * 0.55) * 0.035;
+    for (let x = 0; x < W; x++) {
+      const idx = (y * W + x) * 4;
+      const alpha = d[idx + 3];
+      ad[idx] = ad[idx + 1] = ad[idx + 2] = alpha;
+      ad[idx + 3] = 255;
+
+      if (alpha > 8) {
+        const speckle = (rnd() - 0.5) * 0.07;
+        const factor = THREE.MathUtils.clamp(verticalShade + grainRow + speckle, 0.80, 1.04);
+        d[idx] = THREE.MathUtils.clamp(Math.round(d[idx] * factor), 0, 255);
+        d[idx + 1] = THREE.MathUtils.clamp(Math.round(d[idx + 1] * factor), 0, 255);
+        d[idx + 2] = THREE.MathUtils.clamp(Math.round(d[idx + 2] * (factor * 0.98)), 0, 255);
+      }
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  aCtx.putImageData(aImg, 0, 0);
+
+  const alphaMap = new THREE.CanvasTexture(aCv);
+  return alphaMap;
+}
 
 function makeLineTexture(text, fontSize = 110, letterSpacing = 8, anisotropy = 8) {
   const cv = document.createElement('canvas');
@@ -296,10 +615,13 @@ function makeLineTexture(text, fontSize = 110, letterSpacing = 8, anisotropy = 8
     x += widths[i] + letterSpacing;
   }
 
+  const alphaMap = applyPaintWeatheringToTextCanvas(cv, ctx, 4100 + text.length * 17);
+  if (alphaMap) alphaMap.anisotropy = anisotropy;
+
   const tex = new THREE.CanvasTexture(cv);
   tex.encoding = THREE.sRGBEncoding;
   tex.anisotropy = anisotropy;
-  return { texture: tex, aspect: cv.width / cv.height };
+  return { texture: tex, alphaMap, aspect: cv.width / cv.height };
 }
 
 function makeLetterTexture(letter, fontSize = 110, anisotropy = 8) {
@@ -318,13 +640,16 @@ function makeLetterTexture(letter, fontSize = 110, anisotropy = 8) {
   ctx.textAlign = 'center';
   ctx.fillText(letter, cv.width / 2, cv.height * 0.54);
 
+  const alphaMap = applyPaintWeatheringToTextCanvas(cv, ctx, 5200 + letter.charCodeAt(0));
+  if (alphaMap) alphaMap.anisotropy = anisotropy;
+
   const tex = new THREE.CanvasTexture(cv);
   tex.encoding = THREE.sRGBEncoding;
   tex.anisotropy = anisotropy;
-  return { texture: tex, aspect: cv.width / cv.height };
+  return { texture: tex, alphaMap, aspect: cv.width / cv.height };
 }
 
-function makeEmblemTexture(anisotropy = 8) {
+function makeEmblemTextures(anisotropy = 8) {
   const S = 512;
   const cv = document.createElement('canvas');
   cv.width = cv.height = S;
@@ -333,7 +658,7 @@ function makeEmblemTexture(anisotropy = 8) {
   const cy = S / 2;
   const R = S * 0.46;
 
-  ctx.fillStyle = '#163a5f';
+  ctx.fillStyle = '#132d47';
   ctx.fillRect(0, 0, S, S);
 
   ctx.save();
@@ -341,14 +666,15 @@ function makeEmblemTexture(anisotropy = 8) {
   ctx.arc(cx, cy, R, 0, Math.PI * 2);
   ctx.clip();
 
+  // Muted Pacific Northwest painted sky (no neon cyan)
   const skyGrad = ctx.createLinearGradient(0, cy - R, 0, cy + R);
-  skyGrad.addColorStop(0, '#7ec9eb');
-  skyGrad.addColorStop(0.55, '#9ed7f0');
-  skyGrad.addColorStop(1, '#c7ebfa');
+  skyGrad.addColorStop(0, '#6e94aa');
+  skyGrad.addColorStop(0.55, '#89abc0');
+  skyGrad.addColorStop(1, '#aec5d2');
   ctx.fillStyle = skyGrad;
   ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
 
-  ctx.fillStyle = 'rgba(255,255,255,0.92)';
+  ctx.fillStyle = 'rgba(232,238,240,0.78)';
   for (const c of [
     { x: 140, y: 150, rx: 42, ry: 16 },
     { x: 175, y: 138, rx: 30, ry: 12 },
@@ -360,7 +686,7 @@ function makeEmblemTexture(anisotropy = 8) {
     ctx.fill();
   }
 
-  ctx.fillStyle = '#eef8fc';
+  ctx.fillStyle = '#d3dfe3';
   ctx.beginPath();
   ctx.moveTo(60, 300);
   ctx.lineTo(130, 200);
@@ -373,7 +699,7 @@ function makeEmblemTexture(anisotropy = 8) {
   ctx.closePath();
   ctx.fill();
 
-  ctx.fillStyle = '#6da2c6';
+  ctx.fillStyle = '#5c84a0';
   ctx.beginPath();
   ctx.moveTo(50, 320);
   ctx.lineTo(110, 240);
@@ -386,13 +712,13 @@ function makeEmblemTexture(anisotropy = 8) {
   ctx.closePath();
   ctx.fill();
 
-  ctx.strokeStyle = '#477294';
+  ctx.strokeStyle = '#3f627d';
   ctx.lineWidth = 3;
   ctx.beginPath(); ctx.moveTo(110, 240); ctx.lineTo(130, 265); ctx.lineTo(150, 255); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(210, 230); ctx.lineTo(230, 255); ctx.lineTo(250, 245); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(330, 250); ctx.lineTo(350, 270); ctx.lineTo(370, 262); ctx.stroke();
 
-  ctx.fillStyle = '#175c8e';
+  ctx.fillStyle = '#184b70';
   ctx.beginPath();
   ctx.moveTo(cx - R, cy + 100);
   ctx.quadraticCurveTo(cx - R * 0.4, cy + 80, cx, cy + 100);
@@ -402,7 +728,7 @@ function makeEmblemTexture(anisotropy = 8) {
   ctx.closePath();
   ctx.fill();
 
-  ctx.fillStyle = '#4497c7';
+  ctx.fillStyle = '#38769b';
   ctx.beginPath();
   ctx.moveTo(cx - R, cy + 150);
   ctx.quadraticCurveTo(cx - R * 0.3, cy + 130, cx, cy + 150);
@@ -412,7 +738,7 @@ function makeEmblemTexture(anisotropy = 8) {
   ctx.closePath();
   ctx.fill();
 
-  ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+  ctx.strokeStyle = 'rgba(226,234,238,0.82)';
   ctx.lineWidth = 3.5;
   ctx.lineCap = 'round';
   for (let i = 0; i < 6; i++) {
@@ -424,46 +750,73 @@ function makeEmblemTexture(anisotropy = 8) {
     ctx.stroke();
   }
 
-  ctx.fillStyle = '#123659';
+  ctx.fillStyle = '#112f4b';
   ctx.beginPath();
   ctx.ellipse(cx + 120, cy + 200, 90, 30, -0.15, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.fillStyle = '#1d6b45';
+  ctx.fillStyle = '#1b5539';
   ctx.beginPath(); ctx.moveTo(180, 250); ctx.lineTo(160, 300); ctx.lineTo(200, 300); ctx.closePath(); ctx.fill();
   ctx.beginPath(); ctx.moveTo(180, 270); ctx.lineTo(155, 320); ctx.lineTo(205, 320); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = '#5c3921';
+  ctx.fillStyle = '#4e321e';
   ctx.fillRect(176, 318, 8, 20);
 
-  ctx.fillStyle = '#8c4a33';
+  ctx.fillStyle = '#73402f';
   fillRoundRect(ctx, 320, 300, 55, 20, 4);
-  ctx.fillStyle = '#4d89ad';
+  ctx.fillStyle = '#3f6d8a';
   fillRoundRect(ctx, 330, 288, 32, 16, 4);
-  ctx.fillStyle = '#d3effc';
+  ctx.fillStyle = '#b9d2de';
   ctx.fillRect(334, 291, 10, 8);
   ctx.fillRect(348, 291, 10, 8);
-  ctx.fillStyle = '#14191c';
+  ctx.fillStyle = '#15191b';
   ctx.beginPath(); ctx.arc(332, 322, 6, 0, Math.PI * 2); ctx.fill();
   ctx.beginPath(); ctx.arc(362, 322, 6, 0, Math.PI * 2); ctx.fill();
 
+  // Subtle wood-grain + outer edge patina so the emblem sits in the same physical lighting
+  const rnd = mulberry32(8831);
+  for (let y = 0; y < S; y += 3) {
+    ctx.fillStyle = `rgba(12,18,16,${0.015 + rnd() * 0.035})`;
+    ctx.fillRect(0, y, S, 1.5);
+  }
+  const edgePatina = ctx.createRadialGradient(cx, cy, R * 0.62, cx, cy, R);
+  edgePatina.addColorStop(0, 'rgba(10,16,14,0)');
+  edgePatina.addColorStop(1, 'rgba(10,16,14,0.28)');
+  ctx.fillStyle = edgePatina;
+  ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
+
   ctx.restore();
 
-  ctx.strokeStyle = '#42b4d8';
+  ctx.strokeStyle = '#327087';
   ctx.lineWidth = 6;
   ctx.beginPath();
   ctx.arc(cx, cy, R - 2, 0, Math.PI * 2);
   ctx.stroke();
 
-  ctx.strokeStyle = '#163a5f';
+  ctx.strokeStyle = '#132d47';
   ctx.lineWidth = 14;
   ctx.beginPath();
   ctx.arc(cx, cy, R + 4, 0, Math.PI * 2);
   ctx.stroke();
 
-  const tex = new THREE.CanvasTexture(cv);
-  tex.encoding = THREE.sRGBEncoding;
-  tex.anisotropy = anisotropy;
-  return tex;
+  const map = new THREE.CanvasTexture(cv);
+  map.encoding = THREE.sRGBEncoding;
+  map.anisotropy = anisotropy;
+
+  // Painted matte wood roughness map for the emblem medallion
+  const rCv = document.createElement('canvas');
+  rCv.width = rCv.height = 256;
+  const rCtx = rCv.getContext('2d');
+  rCtx.fillStyle = '#c4c4c4';
+  rCtx.fillRect(0, 0, 256, 256);
+  for (let y = 0; y < 256; y += 2) {
+    const shade = 182 + Math.round((rnd() - 0.5) * 34);
+    rCtx.fillStyle = `rgb(${shade},${shade},${shade})`;
+    rCtx.fillRect(0, y, 256, 2);
+  }
+  const roughnessMap = new THREE.CanvasTexture(rCv);
+  roughnessMap.anisotropy = anisotropy;
+
+  return { map, roughnessMap };
 }
 
 function makePlankShape(width, height, rough, rnd) {
@@ -511,6 +864,7 @@ export class StartingArea {
     this._wettableMats = [];
     this._disposables = [];
     this._dummy = new THREE.Object3D();
+    this.clearingFillLight = null;
   }
 
   _trackWetMat(mat, wetRoughness, wetColorHex) {
@@ -532,7 +886,7 @@ export class StartingArea {
     return 4;
   }
 
-  _createTextMesh(texture, aspect, worldHeight, z, shadowOffset = 0.014) {
+  _createTextMesh(texture, alphaMap, aspect, worldHeight, z, shadowOffset = 0.015) {
     const group = new THREE.Group();
     const w = worldHeight * aspect;
 
@@ -543,30 +897,42 @@ export class StartingArea {
       alphaTest: 0.45,
       side: THREE.DoubleSide,
       depthWrite: true,
-      roughness: 0.62,
-      metalness: 0.02,
-      color: 0xffffff,
-      emissive: 0xdcece5,
-      emissiveIntensity: 0.52
+      roughness: 0.78,
+      metalness: 0.0,
+      color: 0xffffff
     });
-    this._trackWetMat(frontMat, 0.36, 0xeef5f2);
+    this._trackWetMat(frontMat, 0.46, 0xcfd6d2);
     const front = new THREE.Mesh(frontGeo, frontMat);
     front.position.z = z;
+    front.castShadow = true;
+    front.receiveShadow = true;
+    if (alphaMap && typeof THREE.MeshDepthMaterial === 'function') {
+      const depthMat = new THREE.MeshDepthMaterial({
+        depthPacking: THREE.RGBADepthPacking,
+        alphaMap,
+        alphaTest: 0.45,
+        side: THREE.DoubleSide
+      });
+      front.customDepthMaterial = depthMat;
+      this._disposables.push(depthMat);
+    }
     group.add(front);
 
+    // Subtle cutout edge / contact drop shadow onto the dark green planks
     const shadowGeo = frontGeo.clone();
     const shadowMat = new THREE.MeshStandardMaterial({
       map: texture,
       transparent: true,
       alphaTest: 0.45,
       side: THREE.DoubleSide,
-      color: 0x0a1a14,
-      roughness: 0.92,
+      color: 0x07120d,
+      roughness: 0.94,
       metalness: 0.0,
       depthWrite: false
     });
     const shadow = new THREE.Mesh(shadowGeo, shadowMat);
-    shadow.position.set(-shadowOffset, -shadowOffset, z - 0.012);
+    shadow.position.set(-shadowOffset, -shadowOffset, z - 0.014);
+    shadow.receiveShadow = true;
     group.add(shadow);
 
     this._disposables.push(frontGeo, shadowGeo, frontMat, shadowMat);
@@ -577,7 +943,19 @@ export class StartingArea {
     this.buildTrailheadApron();
     this.buildForksWelcomeSign();
     this.buildStartingScenery();
+    this.buildClearingFillLight();
     this.setMood(this.initialMood);
+  }
+
+  buildClearingFillLight() {
+    if (typeof THREE.SpotLight !== 'function') return;
+    const signCenterY = getTerrainHeight(START_SIGN_X, START_SIGN_Z) + 4.55;
+    const fill = new THREE.SpotLight(0x88a0a5, 0.46, 30, Math.PI / 3.1, 1.0, 1.35);
+    fill.position.set(START_X - 4.2, signCenterY + 5.2, -1.5);
+    fill.target.position.set(START_SIGN_X, signCenterY, START_SIGN_Z);
+    fill.castShadow = false;
+    this.root.add(fill, fill.target);
+    this.clearingFillLight = fill;
   }
 
   buildTrailheadApron() {
@@ -635,14 +1013,14 @@ export class StartingArea {
     const apronMat = new THREE.MeshStandardMaterial({
       map: this.trails.trailTexture,
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.84,
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
       roughness: 0.95,
       metalness: 0.0,
-      color: 0xe6eae7,
+      color: 0xaab2ae,
       side: THREE.DoubleSide
     });
 
@@ -650,17 +1028,13 @@ export class StartingArea {
     apronMesh.receiveShadow = true;
     apronMesh.frustumCulled = false;
     this.root.add(apronMesh);
-    this._trackWetMat(apronMat, 0.28, 0xa8b2ae);
+    this._trackWetMat(apronMat, 0.28, 0x808b87);
     this._disposables.push(apronGeo, apronMat);
   }
 
   /**
-   * Builds the 3D Forks Welcome Sign adapted from the user's isolated prototype:
-   * - 6 extruded rough-edged dark forest-green wooden planks
-   * - Elevated bottom height (2.85m above ground) so the 1.72m player & camera pass underneath cleanly
-   * - Support posts placed on the trail shoulders (±1.88m)
-   * - Dimensional offset text ("THE CITY OF", diagonal "F O R K S", "WELCOMES YOU")
-   * - Circular 3D emblem medallion + torus frame ring
+   * Builds the 3D Forks Welcome Sign with physically-based weathered wood textures,
+   * real shadow casting/receiving, structural rear battens, iron bolts, and ground contact shadows.
    */
   buildForksWelcomeSign() {
     const signGroup = new THREE.Group();
@@ -682,13 +1056,14 @@ export class StartingArea {
     const PLANK_HEIGHT = BOARD_HEIGHT / PLANK_COUNT;
     const BOARD_FRONT_Z = 0.10;
 
-    const woodTextures = [
-      makeWoodTexture('#1e5a4d', '#11342c', 101, aniso),
-      makeWoodTexture('#226254', '#133930', 202, aniso),
-      makeWoodTexture('#1b5246', '#0e2e27', 303, aniso),
-      makeWoodTexture('#26695a', '#153d34', 404, aniso)
+    const plankPalettes = [
+      ['#183b30', '#0c2019'],
+      ['#1c4135', '#0f251d'],
+      ['#15352b', '#0b1d17'],
+      ['#1f463a', '#10271f'],
+      ['#17382e', '#0c1f19'],
+      ['#1a3d32', '#0d221b']
     ];
-    this._disposables.push(...woodTextures);
 
     let cumulativeY = BOARD_BOTTOM_Y;
     for (let i = 0; i < PLANK_COUNT; i++) {
@@ -702,45 +1077,80 @@ export class StartingArea {
       geo.translate(0, cumulativeY + ph * 0.5, BOARD_FRONT_Z - pd);
       geo.computeBoundingSphere();
 
-      const woodTex = woodTextures[i % woodTextures.length];
+      const [baseHex, darkHex] = plankPalettes[i % plankPalettes.length];
+      const texSet = makeWoodPlankTextureSet(baseHex, darkHex, 101 + i * 101, i, PLANK_COUNT, aniso);
       const mat = new THREE.MeshStandardMaterial({
-        map: woodTex,
-        roughness: 0.78,
+        map: texSet.map,
+        normalMap: texSet.normalMap,
+        normalScale: new THREE.Vector2(1.15, 1.15),
+        roughnessMap: texSet.roughnessMap,
+        roughness: 0.88,
         metalness: 0.02,
-        bumpMap: woodTex,
-        bumpScale: 0.008,
-        color: 0xffffff,
-        emissive: 0x0d2b24,
-        emissiveIntensity: 0.34
+        color: 0xffffff
       });
-      this._trackWetMat(mat, 0.38, 0xdce6e2);
+      this._trackWetMat(mat, 0.44, 0xcad6d2);
 
       const mesh = new THREE.Mesh(geo, mat);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       signGroup.add(mesh);
 
-      this._disposables.push(geo, mat);
-      cumulativeY += ph + 0.006;
+      this._disposables.push(texSet.map, texSet.normalMap, texSet.roughnessMap, geo, mat);
+      cumulativeY += ph + 0.008;
     }
 
     const boardTopY = cumulativeY;
     const boardMidY = BOARD_BOTTOM_Y + (boardTopY - BOARD_BOTTOM_Y) * 0.5;
 
-    // Two thick weathered timber support posts straddling the 3.1m trail cleanly at ±1.88m
-    const postTex = makePostTexture(aniso);
+    // Two thick weathered cedar/fir support posts straddling the trail at ±1.88m
+    const postTexSet = makePostTextureSet(aniso);
     const postMat = new THREE.MeshStandardMaterial({
-      map: postTex,
-      roughness: 0.88,
+      map: postTexSet.map,
+      normalMap: postTexSet.normalMap,
+      normalScale: new THREE.Vector2(1.35, 1.35),
+      roughnessMap: postTexSet.roughnessMap,
+      roughness: 0.92,
       metalness: 0.0,
-      color: 0xffffff,
-      emissive: 0x1a140e,
-      emissiveIntensity: 0.16
+      color: 0xffffff
     });
-    this._trackWetMat(postMat, 0.42, 0xd6dcd8);
-    this._disposables.push(postTex, postMat);
+    this._trackWetMat(postMat, 0.46, 0xc0c7c2);
+    this._disposables.push(postTexSet.map, postTexSet.normalMap, postTexSet.roughnessMap, postMat);
+
+    // Recessed dark shadow backing plate behind plank seams + rear timber stringers
+    const seamBackingGeo = new THREE.PlaneGeometry(BOARD_WIDTH - 0.16, boardTopY - BOARD_BOTTOM_Y - 0.12);
+    const seamBackingMat = new THREE.MeshStandardMaterial({
+      color: 0x09130f,
+      roughness: 0.96,
+      metalness: 0.0,
+      side: THREE.DoubleSide
+    });
+    const seamBacking = new THREE.Mesh(seamBackingGeo, seamBackingMat);
+    seamBacking.position.set(0, boardMidY, BOARD_FRONT_Z - 0.165);
+    seamBacking.castShadow = true;
+    seamBacking.receiveShadow = true;
+    signGroup.add(seamBacking);
+    this._disposables.push(seamBackingGeo, seamBackingMat);
+
+    // Dark oxidized iron carriage bolts fastening planks onto posts
+    const boltGeo = new THREE.CylinderGeometry(0.036, 0.036, 0.04, 8);
+    boltGeo.rotateX(Math.PI / 2);
+    const boltMat = new THREE.MeshStandardMaterial({
+      color: 0x1b1d1c,
+      roughness: 0.72,
+      metalness: 0.45
+    });
+    this._disposables.push(boltGeo, boltMat);
 
     const postOffsets = [-START_SIGN_POST_HALF_SPAN, START_SIGN_POST_HALF_SPAN];
+    const contactShadowTex = makeContactShadowTexture();
+    const contactShadowMat = new THREE.MeshBasicMaterial({
+      map: contactShadowTex,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false
+    });
+    this._disposables.push(contactShadowTex, contactShadowMat);
+
     for (let i = 0; i < postOffsets.length; i++) {
       const px = postOffsets[i];
       const worldPost = START_SIGN_POSTS[i];
@@ -749,7 +1159,7 @@ export class StartingArea {
       const topY = boardTopY - 0.14;
       const postH = Math.max(5.8, topY - baseY);
 
-      const pg = new THREE.CylinderGeometry(0.22, 0.28, postH, 10, 1);
+      const pg = new THREE.CylinderGeometry(0.22, 0.29, postH, 12, 1);
       pg.translate(px, baseY + postH * 0.5, -0.22);
       pg.computeBoundingSphere();
 
@@ -758,24 +1168,66 @@ export class StartingArea {
       pMesh.receiveShadow = true;
       signGroup.add(pMesh);
       this._disposables.push(pg);
+
+      // Vertical rear timber cross-batten linking planks solidly to the post
+      const battenH = boardTopY - BOARD_BOTTOM_Y - 0.18;
+      const battenGeo = new THREE.CylinderGeometry(0.08, 0.08, battenH, 6);
+      const batten = new THREE.Mesh(battenGeo, postMat);
+      batten.position.set(px, boardMidY, BOARD_FRONT_Z - 0.175);
+      batten.castShadow = true;
+      batten.receiveShadow = true;
+      signGroup.add(batten);
+      this._disposables.push(battenGeo);
+
+      // Pair of carriage bolts on the top & bottom planks aligned with each post
+      for (const by of [BOARD_BOTTOM_Y + PLANK_HEIGHT * 0.5, boardTopY - PLANK_HEIGHT * 0.5]) {
+        const bolt = new THREE.Mesh(boltGeo, boltMat);
+        bolt.position.set(px, by, BOARD_FRONT_Z + 0.015);
+        bolt.castShadow = true;
+        signGroup.add(bolt);
+      }
+
+      // Soft ground-contact ambient shadow around each post base
+      const cGeo = new THREE.PlaneGeometry(1.75, 1.75);
+      cGeo.rotateX(-Math.PI / 2);
+      const cMesh = new THREE.Mesh(cGeo, contactShadowMat);
+      cMesh.position.set(px, postGroundLocalY + 0.025, -0.22);
+      signGroup.add(cMesh);
+      this._disposables.push(cGeo);
     }
+
+    // Soft ambient shadow cast directly beneath the elevated signboard across the trail
+    const boardGroundGeo = new THREE.PlaneGeometry(6.2, 2.2);
+    boardGroundGeo.rotateX(-Math.PI / 2);
+    const boardGroundShadowMat = new THREE.MeshBasicMaterial({
+      map: contactShadowTex,
+      transparent: true,
+      opacity: 0.34,
+      depthWrite: false
+    });
+    const boardGroundShadow = new THREE.Mesh(boardGroundGeo, boardGroundShadowMat);
+    boardGroundShadow.position.set(0, 0.045, 0.05);
+    signGroup.add(boardGroundShadow);
+    this._disposables.push(boardGroundGeo, boardGroundShadowMat);
 
     // "THE CITY OF"
     {
-      const { texture, aspect } = makeLineTexture('THE CITY OF', 110, 10, aniso);
-      const mesh = this._createTextMesh(texture, aspect, 0.44, BOARD_FRONT_Z + 0.035);
+      const { texture, alphaMap, aspect } = makeLineTexture('THE CITY OF', 110, 10, aniso);
+      const mesh = this._createTextMesh(texture, alphaMap, aspect, 0.44, BOARD_FRONT_Z + 0.032);
       mesh.position.set(0.15, boardTopY - 0.50, 0);
       signGroup.add(mesh);
       this._disposables.push(texture);
+      if (alphaMap) this._disposables.push(alphaMap);
     }
 
     // "WELCOMES YOU"
     {
-      const { texture, aspect } = makeLineTexture('WELCOMES YOU', 110, 9, aniso);
-      const mesh = this._createTextMesh(texture, aspect, 0.42, BOARD_FRONT_Z + 0.035);
+      const { texture, alphaMap, aspect } = makeLineTexture('WELCOMES YOU', 110, 9, aniso);
+      const mesh = this._createTextMesh(texture, alphaMap, aspect, 0.42, BOARD_FRONT_Z + 0.032);
       mesh.position.set(0.25, BOARD_BOTTOM_Y + PLANK_HEIGHT * 0.48, 0);
       signGroup.add(mesh);
       this._disposables.push(texture);
+      if (alphaMap) this._disposables.push(alphaMap);
     }
 
     // "FORKS" — staggered diagonal cascade on the left side
@@ -788,17 +1240,18 @@ export class StartingArea {
       const letterH = 0.43;
 
       for (let i = 0; i < letters.length; i++) {
-        const { texture, aspect } = makeLetterTexture(letters[i], 110, aniso);
-        const mesh = this._createTextMesh(texture, aspect, letterH, BOARD_FRONT_Z + 0.035, 0.012);
+        const { texture, alphaMap, aspect } = makeLetterTexture(letters[i], 110, aniso);
+        const mesh = this._createTextMesh(texture, alphaMap, aspect, letterH, BOARD_FRONT_Z + 0.032, 0.013);
         mesh.position.set(startX + i * stepX, startY + i * stepY, 0);
         signGroup.add(mesh);
         this._disposables.push(texture);
+        if (alphaMap) this._disposables.push(alphaMap);
       }
     }
 
     // Circular Emblem + Torus Rim positioned on the right side
     {
-      const emblemTex = makeEmblemTexture(aniso);
+      const { map: emblemTex, roughnessMap: emblemRough } = makeEmblemTextures(aniso);
       const radius = 0.68;
       const depth = 0.08;
       const emblemX = 1.42;
@@ -820,24 +1273,20 @@ export class StartingArea {
       cylGeo.computeBoundingSphere();
 
       const sideMat = new THREE.MeshStandardMaterial({
-        color: 0x183d63,
-        roughness: 0.65,
-        metalness: 0.0,
-        emissive: 0x0e253e,
-        emissiveIntensity: 0.25
+        color: 0x132d47,
+        roughness: 0.78,
+        metalness: 0.0
       });
       const frontMat = new THREE.MeshStandardMaterial({
         map: emblemTex,
-        emissiveMap: emblemTex,
-        emissive: 0xffffff,
-        emissiveIntensity: 0.40,
-        roughness: 0.50,
+        roughnessMap: emblemRough,
+        roughness: 0.76,
         metalness: 0.0,
         color: 0xffffff
       });
-      const backMat = new THREE.MeshStandardMaterial({ color: 0x183d63, roughness: 0.78, metalness: 0.0 });
-      this._trackWetMat(sideMat, 0.34, 0x163656);
-      this._trackWetMat(frontMat, 0.28, 0xe8eff0);
+      const backMat = new THREE.MeshStandardMaterial({ color: 0x132d47, roughness: 0.84, metalness: 0.0 });
+      this._trackWetMat(sideMat, 0.40, 0x10273e);
+      this._trackWetMat(frontMat, 0.36, 0xd4dedc);
 
       const emblem = new THREE.Mesh(cylGeo, [sideMat, frontMat, backMat]);
       emblem.castShadow = true;
@@ -846,20 +1295,19 @@ export class StartingArea {
 
       const torusGeo = new THREE.TorusGeometry(radius + 0.005, 0.045, 10, 48);
       const torusMat = new THREE.MeshStandardMaterial({
-        color: 0x183d63,
-        roughness: 0.60,
-        metalness: 0.0,
-        emissive: 0x0e253e,
-        emissiveIntensity: 0.25
+        color: 0x132d47,
+        roughness: 0.76,
+        metalness: 0.0
       });
-      this._trackWetMat(torusMat, 0.32, 0x163656);
+      this._trackWetMat(torusMat, 0.38, 0x10273e);
 
       const torus = new THREE.Mesh(torusGeo, torusMat);
       torus.position.set(emblemX, emblemY, 0.205);
       torus.castShadow = true;
+      torus.receiveShadow = true;
       signGroup.add(torus);
 
-      this._disposables.push(emblemTex, cylGeo, sideMat, frontMat, backMat, torusGeo, torusMat);
+      this._disposables.push(emblemTex, emblemRough, cylGeo, sideMat, frontMat, backMat, torusGeo, torusMat);
     }
 
     // Store structural dimensions on userData for inspection / verification
@@ -1020,6 +1468,12 @@ export class StartingArea {
       metalness: 0.04,
       color: 0xdfe8e0
     });
+    const firDepthMat = new THREE.MeshDepthMaterial({
+      depthPacking: THREE.RGBADepthPacking,
+      alphaMap: g['fir-alpha'],
+      alphaTest: 0.42,
+      side: THREE.DoubleSide
+    });
     const bushMat = new THREE.MeshStandardMaterial({
       map: g['fir-map'],
       alphaMap: g['fir-alpha'],
@@ -1083,7 +1537,7 @@ export class StartingArea {
     this._trackWetMat(rockMat, 0.36, 0xbec8c6);
 
     this._disposables.push(
-      barkMat, firMat, bushMat, bushDepthMat, fernMat, rockMat,
+      barkMat, firMat, firDepthMat, bushMat, bushDepthMat, fernMat, rockMat,
       trunkGeo, crownGeo, sapTrunkGeo, sapCrownGeo, bushGeo, fernGeo, logGeo, rockGeo
     );
 
@@ -1096,6 +1550,7 @@ export class StartingArea {
       trunks.castShadow = true;
       trunks.receiveShadow = true;
       crowns.castShadow = true;
+      crowns.customDepthMaterial = firDepthMat;
       treeItems.forEach((it, i) => {
         const y = getTerrainHeight(it.x, it.z) - 0.2;
         d.position.set(it.x, y, it.z);
@@ -1120,6 +1575,7 @@ export class StartingArea {
       const sCrowns = new THREE.InstancedMesh(sapCrownGeo, firMat, saplingItems.length);
       sTrunks.castShadow = true;
       sCrowns.castShadow = true;
+      sCrowns.customDepthMaterial = firDepthMat;
       saplingItems.forEach((it, i) => {
         const y = getTerrainHeight(it.x, it.z) - 0.05;
         d.position.set(it.x, y, it.z);
@@ -1141,6 +1597,7 @@ export class StartingArea {
 
     if (bushItems.length > 0) {
       const bushes = new THREE.InstancedMesh(bushGeo, bushMat, bushItems.length);
+      bushes.castShadow = true;
       bushes.receiveShadow = true;
       bushes.customDepthMaterial = bushDepthMat;
       bushItems.forEach((it, i) => {
@@ -1197,6 +1654,7 @@ export class StartingArea {
 
     if (rockItems.length > 0) {
       const rocks = new THREE.InstancedMesh(rockGeo, rockMat, rockItems.length);
+      rocks.castShadow = true;
       rocks.receiveShadow = true;
       rockItems.forEach((it, i) => {
         const y = getTerrainHeight(it.x, it.z) - 0.1;
@@ -1256,6 +1714,14 @@ export class StartingArea {
     for (const u of this.windUniforms) {
       if (u.uWindScale) u.uWindScale.value = this._windScale;
     }
+    if (this.clearingFillLight && resolved) {
+      const moodKey = resolved.key;
+      const skyHex = resolved.hemiSky || resolved.dirColor || 0x7a9095;
+      if (this.clearingFillLight.color && typeof this.clearingFillLight.color.setHex === 'function') {
+        this.clearingFillLight.color.setHex(skyHex);
+      }
+      this.clearingFillLight.intensity = moodKey === 'overcast' ? 0.56 : (wet ? 0.34 : 0.46);
+    }
     for (const entry of this._wettableMats) {
       entry.mat.roughness = wet ? entry.wetRoughness : entry.dryRoughness;
       if (entry.mat.color) {
@@ -1286,6 +1752,7 @@ export class StartingArea {
     this._disposables = [];
     this._wettableMats = [];
     this.windUniforms = [];
+    this.clearingFillLight = null;
   }
 }
 
