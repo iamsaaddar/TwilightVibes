@@ -232,53 +232,59 @@ export class MeadowEnvironment {
     // Cool overcast Pacific Northwest woodland clearing — luminous open meadow framed by deep misted shadows
     if (moodKey === 'dawn') {
       return {
-        sky: 0x42535a,
-        fog: 0x4b5c61,
-        fogDensity: 0.0156,
-        dirColor: 0xe6e5d8,
-        dirIntensity: 1.08,
-        hemiSky: 0x8ea6aa,
-        hemiGround: 0x243020,
-        hemiIntensity: 0.96,
-        mistOpacity: 0.27,
-        shaftOpacity: 0.085,
+        sky: 0x3b4d53,
+        fog: 0x43555a,
+        fogDensity: 0.016,
+        dirColor: 0xd8e4e2,
+        dirIntensity: 0.94,
+        hemiSky: 0x849da0,
+        hemiGround: 0x222e22,
+        hemiIntensity: 0.92,
+        mistOpacity: 0.28,
+        shaftOpacity: 0.06,
         cameraFar: 98,
-        bloomStrength: 0.14,
-        godRaysExposure: 0.14
+        bloomStrength: 0.1,
+        godRaysExposure: 0.065,
+        gradeStrength: 0.65,
+        grainAmount: 0.013
       };
     }
     if (moodKey === 'overcast') {
       return {
-        sky: 0x526369,
-        fog: 0x5a6b6e,
-        fogDensity: 0.0118,
-        dirColor: 0xf4f1e3,
-        dirIntensity: 1.28,
-        hemiSky: 0xa7bcbc,
-        hemiGround: 0x2c3a26,
-        hemiIntensity: 1.08,
-        mistOpacity: 0.2,
-        shaftOpacity: 0.105,
+        sky: 0x4f6066,
+        fog: 0x56676b,
+        fogDensity: 0.0124,
+        dirColor: 0xecf0ec,
+        dirIntensity: 1.18,
+        hemiSky: 0xa2b6b8,
+        hemiGround: 0x2c3928,
+        hemiIntensity: 1.06,
+        mistOpacity: 0.18,
+        shaftOpacity: 0.07,
         cameraFar: 98,
-        bloomStrength: 0.15,
-        godRaysExposure: 0.15
+        bloomStrength: 0.1,
+        godRaysExposure: 0.055,
+        gradeStrength: 0.4,
+        grainAmount: 0.012
       };
     }
-    // Default 'twilight' mood tuned specifically for the Twilight-inspired clearing
+    // Default 'twilight' mood tuned specifically for the Twilight (2008) moody Pacific Northwest clearing
     return {
-      sky: 0x47595f,
-      fog: 0x4e6063,
-      fogDensity: 0.0136,
-      dirColor: 0xf0ede0,
-      dirIntensity: 1.22,
-      hemiSky: 0x99b0b0,
-      hemiGround: 0x283522,
-      hemiIntensity: 1.02,
-      mistOpacity: 0.23,
-      shaftOpacity: 0.095,
+      sky: 0x354549,
+      fog: 0x3b4b4d,
+      fogDensity: 0.0205,
+      dirColor: 0xd4e0de,
+      dirIntensity: 0.84,
+      hemiSky: 0x7c9397,
+      hemiGround: 0x1d2822,
+      hemiIntensity: 0.88,
+      mistOpacity: 0.29,
+      shaftOpacity: 0.05,
       cameraFar: 98,
-      bloomStrength: 0.15,
-      godRaysExposure: 0.15
+      bloomStrength: 0.07,
+      godRaysExposure: 0.045,
+      gradeStrength: 1.05,
+      grainAmount: 0.013
     };
   }
 
@@ -1506,9 +1512,9 @@ export class MeadowEnvironment {
     shaftCanvas.height = 256;
     const sctx = shaftCanvas.getContext('2d');
     const sGradX = sctx.createLinearGradient(0, 0, 128, 0);
-    sGradX.addColorStop(0.0, 'rgba(244,242,224,0)');
-    sGradX.addColorStop(0.5, 'rgba(244,242,224,0.85)');
-    sGradX.addColorStop(1.0, 'rgba(244,242,224,0)');
+    sGradX.addColorStop(0.0, 'rgba(226,236,232,0)');
+    sGradX.addColorStop(0.5, 'rgba(226,236,232,0.78)');
+    sGradX.addColorStop(1.0, 'rgba(226,236,232,0)');
     sctx.fillStyle = sGradX;
     sctx.fillRect(0, 0, 128, 256);
     sctx.globalCompositeOperation = 'destination-in';
@@ -1845,7 +1851,11 @@ export class MeadowEnvironment {
   }
 
   setMood(mood) {
-    const key = mood && mood.sky === 0x2d3d47 ? 'overcast' : mood && mood.sky === 0x1e303a ? 'dawn' : 'twilight';
+    const key = mood && (mood.sky === 0x45555d || mood.sky === 0x2d3d47)
+      ? 'overcast'
+      : mood && (mood.sky === 0x2f4048 || mood.sky === 0x1e303a)
+        ? 'dawn'
+        : 'twilight';
     const visual = this.getVisualSettings(key);
     const fogColor = new THREE.Color(visual.fog);
     const mistTint = new THREE.Color(0xc8d6d2).lerp(fogColor, 0.55);

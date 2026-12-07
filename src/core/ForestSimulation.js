@@ -181,9 +181,11 @@ export class ForestSimulation {
       }
       if (this.postProcessing) {
         this.postProcessing.setEnvironmentTuning({
-          bloomStrength: visual.bloomStrength,
-          godRaysExposure: visual.godRaysExposure,
-          cameraFar: visual.cameraFar
+          bloomStrength: visual.bloomStrength ?? baseMood.bloomStrength,
+          godRaysExposure: visual.godRaysExposure ?? baseMood.godRaysExposure,
+          cameraFar: visual.cameraFar || CAMERA_SETTINGS.far,
+          gradeStrength: visual.gradeStrength ?? baseMood.gradeStrength,
+          grainAmount: visual.grainAmount ?? baseMood.grainAmount
         });
       }
       return;
@@ -197,9 +199,11 @@ export class ForestSimulation {
     }
     if (this.postProcessing) {
       this.postProcessing.setEnvironmentTuning({
-        bloomStrength: 0.24,
-        godRaysExposure: 0.28,
-        cameraFar: CAMERA_SETTINGS.far
+        bloomStrength: baseMood.bloomStrength ?? 0.09,
+        godRaysExposure: baseMood.godRaysExposure ?? 0.06,
+        cameraFar: CAMERA_SETTINGS.far,
+        gradeStrength: baseMood.gradeStrength ?? 1.0,
+        grainAmount: baseMood.grainAmount ?? 0.013
       });
     }
   }

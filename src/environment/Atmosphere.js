@@ -21,9 +21,9 @@ export class Atmosphere {
     const ctx = canvas.getContext('2d');
     const h = 128;
     const grad = ctx.createRadialGradient(h, h, 10, h, h, h);
-    grad.addColorStop(0, 'rgba(190,212,225,0.22)');
-    grad.addColorStop(0.45, 'rgba(160,188,205,0.10)');
-    grad.addColorStop(1, 'rgba(130,160,180,0)');
+    grad.addColorStop(0, 'rgba(182,199,197,0.26)');
+    grad.addColorStop(0.45, 'rgba(148,168,167,0.12)');
+    grad.addColorStop(1, 'rgba(116,136,136,0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 256, 256);
     const mistTex = new THREE.CanvasTexture(canvas);
@@ -34,17 +34,24 @@ export class Atmosphere {
       transparent: true,
       opacity: MOOD_PRESETS[this.initialMood].mistOpacity,
       depthWrite: false,
-      blending: THREE.NormalBlending
+      blending: THREE.NormalBlending,
+      fog: true
     });
     this.mistPlanes = [];
-    const mg = new THREE.PlaneGeometry(20, 9);
+    const mg = new THREE.PlaneGeometry(20, 8.6);
     this._mistGeo = mg;
-    for (let i = 0; i < 36; i++) {
+    for (let i = 0; i < 44; i++) {
       const m = new THREE.Mesh(mg, this.mistMat);
-      const z = -44 + (i / 36) * 86;
-      const x = getTrailCenterX(z) + (Math.random() - 0.5) * 24;
-      m.position.set(x, 1.2 + Math.random() * 2.4, z);
-      m.userData = { baseX: x, phase: Math.random() * Math.PI * 2 };
+      const z = -44 + (i / 44) * 86 + (Math.random() - 0.5) * 2.2;
+      // Offset unevenly into the flanking woodland and background so trees blur softly while the path stays clear
+      const side = (i % 2 === 0 ? 1 : -1) * (i % 5 === 0 ? 0.55 : 1);
+      const lateral = side * (3.2 + Math.random() * 13.5);
+      const x = getTrailCenterX(z) + lateral;
+      m.position.set(x, 0.85 + Math.random() * 2.5, z);
+      const sx = 0.9 + Math.random() * 0.78;
+      const sy = 0.8 + Math.random() * 0.68;
+      m.scale.set(sx, sy, 1);
+      m.userData = { baseX: x, phase: Math.random() * Math.PI * 2, sideSign: side };
       this.scene.add(m);
       this.mistPlanes.push(m);
     }
@@ -62,16 +69,16 @@ export class Atmosphere {
     this.drizzlePoints = new THREE.Points(
       pGeo,
       new THREE.PointsMaterial({
-        color: 0xa8c7d8,
-        size: 0.05,
+        color: 0xb2c4c6,
+        size: 0.048,
         transparent: true,
-        opacity: 0.3,
+        opacity: 0.24,
         depthWrite: false
       })
     );
     this.scene.add(this.drizzlePoints);
 
-    const mCount = 180;
+    const mCount = 140;
     const mGeo = new THREE.BufferGeometry();
     const mPos = new Float32Array(mCount * 3);
     for (let i = 0; i < mCount; i++) {
@@ -84,10 +91,10 @@ export class Atmosphere {
     this.motePoints = new THREE.Points(
       mGeo,
       new THREE.PointsMaterial({
-        color: 0xffe8c0,
-        size: 0.07,
+        color: 0xcfdad6,
+        size: 0.055,
         transparent: true,
-        opacity: 0.16,
+        opacity: 0.11,
         blending: THREE.AdditiveBlending,
         depthWrite: false
       })
@@ -109,9 +116,10 @@ export class Atmosphere {
       if (m.position.z > mistBack || m.position.z < mistFront) {
         while (m.position.z > mistBack) m.position.z -= mistSpan;
         while (m.position.z < mistFront) m.position.z += mistSpan;
-        m.userData.baseX = getTrailCenterX(m.position.z) + (Math.random() - 0.5) * 24;
+        const side = m.userData.sideSign || 1;
+        m.userData.baseX = getTrailCenterX(m.position.z) + side * (2.8 + Math.random() * 11.5);
       }
-      m.position.x = m.userData.baseX + Math.sin(elapsed * 0.25 + m.userData.phase) * 2.0;
+      m.position.x = m.userData.baseX + Math.sin(elapsed * 0.2 + m.userData.phase) * 1.6;
       m.lookAt(cameraPos);
     }
 

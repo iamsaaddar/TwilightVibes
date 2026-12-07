@@ -1708,9 +1708,9 @@ export class UphillEnvironment {
     const ctx = canvas.getContext('2d');
     const h = 128;
     const grad = ctx.createRadialGradient(h, h, 10, h, h, h);
-    grad.addColorStop(0, 'rgba(190,212,225,0.22)');
-    grad.addColorStop(0.45, 'rgba(160,188,205,0.10)');
-    grad.addColorStop(1, 'rgba(130,160,180,0)');
+    grad.addColorStop(0, 'rgba(182,199,197,0.26)');
+    grad.addColorStop(0.45, 'rgba(148,168,167,0.12)');
+    grad.addColorStop(1, 'rgba(116,136,136,0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 256, 256);
     const mistTex = new THREE.CanvasTexture(canvas);
@@ -1721,34 +1721,37 @@ export class UphillEnvironment {
       transparent: true,
       opacity: MOOD_PRESETS[this.initialMood].mistOpacity,
       depthWrite: false,
-      blending: THREE.NormalBlending
+      blending: THREE.NormalBlending,
+      fog: true
     });
 
-    const mg = new THREE.PlaneGeometry(20, 9);
+    const mg = new THREE.PlaneGeometry(20, 8.6);
     this._disposables.push(this.mistMat, mg);
     this.mistPlanes = [];
 
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < 26; i++) {
       const m = new THREE.Mesh(mg, this.mistMat);
-      const z = UPHILL_START_Z - (i / 24) * 112;
-      const x = getUphillCenterX(z) + (Math.random() - 0.5) * 18;
-      const y = getUphillTerrainHeight(x, z) + 1.5 + Math.random() * 2.4;
+      const z = UPHILL_START_Z - (i / 26) * 112 + (Math.random() - 0.5) * 2.2;
+      const side = i % 2 === 0 ? 1 : -1;
+      const x = getUphillCenterX(z) + side * (2.8 + Math.random() * 9.5);
+      const y = getUphillTerrainHeight(x, z) + 0.95 + Math.random() * 2.2;
       m.position.set(x, y, z);
+      m.scale.set(0.88 + Math.random() * 0.58, 0.8 + Math.random() * 0.55, 1);
       m.userData = { baseX: x, phase: Math.random() * Math.PI * 2 };
       this.root.add(m);
       this.mistPlanes.push(m);
     }
 
     // Side-banked fog wisps nestled among the flanking trees and silhouette curtains
-    for (let i = 0; i < 28; i++) {
+    for (let i = 0; i < 34; i++) {
       const side = i % 2 === 0 ? -1 : 1;
-      const z = UPHILL_START_Z + 4 - (i / 28) * 116;
+      const z = UPHILL_START_Z + 4 - (i / 34) * 116;
       const halfW = getUphillTrailHalfWidth(z);
-      const x = getUphillCenterX(z) + side * (halfW + 6.5 + (i % 3) * 3.2);
-      const y = getUphillTerrainHeight(x, z) + 1.8 + (i % 4) * 1.1;
+      const x = getUphillCenterX(z) + side * (halfW + 6.0 + (i % 3) * 3.4);
+      const y = getUphillTerrainHeight(x, z) + 1.5 + (i % 4) * 1.1;
       const m = new THREE.Mesh(mg, this.mistMat);
       m.position.set(x, y, z);
-      m.scale.set(1.25, 1.35, 1);
+      m.scale.set(1.35, 1.45, 1);
       m.userData = { baseX: x, phase: Math.random() * Math.PI * 2 };
       this.root.add(m);
       this.mistPlanes.push(m);
@@ -1765,10 +1768,10 @@ export class UphillEnvironment {
     pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
     pGeo.computeBoundingSphere();
     const pMat = new THREE.PointsMaterial({
-      color: 0xa8c7d8,
-      size: 0.05,
+      color: 0xb2c4c6,
+      size: 0.048,
       transparent: true,
-      opacity: 0.3,
+      opacity: 0.24,
       depthWrite: false
     });
     this.drizzlePoints = new THREE.Points(pGeo, pMat);
@@ -1822,7 +1825,7 @@ export class UphillEnvironment {
     }
     if (this.caveLight && mood && mood.dirColor !== undefined) {
       const c = new THREE.Color(mood.dirColor);
-      c.lerp(new THREE.Color(0x9ed4e6), 0.55);
+      c.lerp(new THREE.Color(0x8fb0b2), 0.45);
       this.caveLight.color.copy(c);
     }
     if (this._silhouetteMats.length > 0 && mood && mood.fog !== undefined) {

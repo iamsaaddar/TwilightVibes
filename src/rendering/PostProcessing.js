@@ -14,8 +14,10 @@ export class PostProcessing {
     this.bloomPass = null;
     this.grainPass = null;
     this._sunWorld = new THREE.Vector3();
-    this._bloomStrength = 0.24;
-    this._godRaysExposure = 0.28;
+    this._bloomStrength = 0.07;
+    this._godRaysExposure = 0.05;
+    this._gradeStrength = 1.15;
+    this._grainAmount = 0.014;
 
     this.init();
   }
@@ -55,12 +57,18 @@ export class PostProcessing {
     }
 
     this.bloomPass = new THREE.UnrealBloomPass(
-      new THREE.Vector2(width, height), this._bloomStrength, 0.8, 0.82
+      new THREE.Vector2(width, height), this._bloomStrength, 0.65, 0.86
     );
     this.bloomPass.enabled = this.highDetail;
     this.composer.addPass(this.bloomPass);
 
     this.grainPass = new THREE.ShaderPass(FilmGrainShader);
+    if (this.grainPass.uniforms.uGradeStrength) {
+      this.grainPass.uniforms.uGradeStrength.value = this._gradeStrength;
+    }
+    if (this.grainPass.uniforms.uGrainAmount) {
+      this.grainPass.uniforms.uGrainAmount.value = this._grainAmount;
+    }
     this.composer.addPass(this.grainPass);
   }
 
@@ -94,14 +102,30 @@ export class PostProcessing {
     this.buildComposer(w, h);
   }
 
-  setEnvironmentTuning({ bloomStrength = 0.24, godRaysExposure = 0.28, cameraFar = 56 } = {}) {
+  setEnvironmentTuning({
+    bloomStrength = 0.07,
+    godRaysExposure = 0.05,
+    cameraFar = 56,
+    gradeStrength = 1.15,
+    grainAmount = 0.014
+  } = {}) {
     this._bloomStrength = bloomStrength;
     this._godRaysExposure = godRaysExposure;
+    this._gradeStrength = gradeStrength;
+    this._grainAmount = grainAmount;
     if (this.bloomPass) {
       this.bloomPass.strength = bloomStrength;
     }
     if (this.godRaysPass) {
       this.godRaysPass.uniforms.uCameraFar.value = cameraFar;
+    }
+    if (this.grainPass && this.grainPass.uniforms) {
+      if (this.grainPass.uniforms.uGradeStrength) {
+        this.grainPass.uniforms.uGradeStrength.value = gradeStrength;
+      }
+      if (this.grainPass.uniforms.uGrainAmount) {
+        this.grainPass.uniforms.uGrainAmount.value = grainAmount;
+      }
     }
   }
 
