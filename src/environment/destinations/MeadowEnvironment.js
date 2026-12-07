@@ -145,6 +145,38 @@ function createBoulderGeometry() {
   return geo;
 }
 
+function createMeadowBugGeometry() {
+  // Tiny V-winged moth / meadow bug silhouette (~8cm span), pivot at body spine (y = 0)
+  const positions = [
+    // Left wing (2 triangles)
+    0, 0, 0.018,
+    -0.044, 0.022, 0.012,
+    -0.036, 0.016, -0.022,
+    0, 0, 0.018,
+    -0.036, 0.016, -0.022,
+    0, 0, -0.020,
+    // Right wing (2 triangles)
+    0, 0, 0.018,
+    0.036, 0.016, -0.022,
+    0.044, 0.022, 0.012,
+    0, 0, 0.018,
+    0, 0, -0.020,
+    0.036, 0.016, -0.022
+  ];
+  const uvs = [
+    0, 1, 1, 0.8, 1, 0.1,
+    0, 1, 1, 0.1, 0, 0,
+    0, 1, 1, 0.1, 1, 0.8,
+    0, 1, 0, 0, 1, 0.1
+  ];
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  return geo;
+}
+
 export class MeadowEnvironment {
   constructor(scene, renderer, textures, initialMood = SIMULATION_DEFAULTS.currentMood) {
     this.id = 'meadow';
@@ -166,6 +198,12 @@ export class MeadowEnvironment {
     this.shaftMat = null;
     this.shaftPlanes = [];
     this.motePoints = null;
+    this.fireflyPoints = null;
+    this.fireflyMat = null;
+    this._fireflyHighCount = 0;
+    this._bugMesh = null;
+    this._bugItems = [];
+    this._bugHighCount = 0;
 
     this._grassShortMesh = null;
     this._grassTallMesh = null;
@@ -309,6 +347,12 @@ export class MeadowEnvironment {
     this.shaftPlanes = [];
     this.shaftMat = null;
     this.motePoints = null;
+    this.fireflyPoints = null;
+    this.fireflyMat = null;
+    this._fireflyHighCount = 0;
+    this._bugMesh = null;
+    this._bugItems = [];
+    this._bugHighCount = 0;
     this._grassShortMesh = null;
     this._grassTallMesh = null;
     this._flowerMeshes = [];
@@ -1530,10 +1574,196 @@ export class MeadowEnvironment {
     this.motePoints.frustumCulled = false;
     this.root.add(this.motePoints);
 
+    // 4. Bioluminescent meadow fireflies + little fluttering flower moths/bugs
+    this.buildFirefliesAndBugs(visual);
+
     this._disposables.push(
       mistGeo, lowerMistGeo, this.mistMat, this._lowerMistMat,
       shaftGeo, this.shaftMat, mGeo, moteMat
     );
+  }
+
+  buildFirefliesAndBugs(visual) {
+    const rand = createSeededRandom(82419);
+
+    // A. Bioluminescent fireflies hovering over wildflowers and near the shaded fern edge (1 draw call)
+    const fireflyCount = 96;
+    this._fireflyHighCount = fireflyCount;
+    const fPos = new Float32Array(fireflyCount * 3);
+    const fPhase = new Float32Array(fireflyCount);
+    const fSpeed = new Float32Array(fireflyCount);
+    const fSize = new Float32Array(fireflyCount);
+    const fColorMix = new Float32Array(fireflyCount);
+
+    let placed = 0;
+    let guard = 0;
+    while (placed < fireflyCount && guard < 2400) {
+      guard++;
+      const ang = rand() * Math.PI * 2;
+      const rimR = getMeadowRimRadius(ang);
+      // Mix central wildflower drifts and the shadowy fern/shrub rim
+      const nearEdge = rand() < 0.42;
+      const r = nearEdge
+        ? rimR - 4.8 + rand() * 3.9
+        : 1.8 + Math.sqrt(rand()) * Math.max(4, rimR - 4.2);
+      const fx = Math.cos(ang) * r;
+      const fz = Math.sin(ang) * r;
+      if (fz > MEADOW_RETURN_PASSAGE_START_Z - 0.8 && Math.abs(fx) < 1.55) continue;
+
+      const fy = getMeadowTerrainHeight(fx, fz) + (nearEdge ? 0.45 + rand() * 1.95 : 0.32 + rand() * 1.55);
+      fPos[placed * 3] = fx;
+      fPos[placed * 3 + 1] = fy;
+      fPos[placed * 3 + 2] = fz;
+      fPhase[placed] = rand() * Math.PI * 8.0;
+      fSpeed[placed] = 0.55 + rand() * 0.65;
+      fSize[placed] = 14.0 + rand() * 11.0;
+      fColorMix[placed] = rand();
+      placed++;
+    }
+
+    const fGeo = new THREE.BufferGeometry();
+    fGeo.setAttribute('position', new THREE.BufferAttribute(fPos, 3));
+    fGeo.setAttribute('aPhase', new THREE.BufferAttribute(fPhase, 1));
+    fGeo.setAttribute('aSpeed', new THREE.BufferAttribute(fSpeed, 1));
+    fGeo.setAttribute('aSize', new THREE.BufferAttribute(fSize, 1));
+    fGeo.setAttribute('aColorMix', new THREE.BufferAttribute(fColorMix, 1));
+    fGeo.computeBoundingSphere();
+
+    const moodKey = this.initialMood || 'twilight';
+    const baseIntensity = moodKey === 'overcast' ? 0.72 : moodKey === 'dawn' ? 0.94 : 1.05;
+
+    this.fireflyMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uTime: { value: 0 },
+        uIntensity: { value: baseIntensity },
+        uFogColor: { value: new THREE.Color(visual.fog) },
+        uFogDensity: { value: visual.fogDensity }
+      },
+      vertexShader: `
+        attribute float aPhase;
+        attribute float aSpeed;
+        attribute float aSize;
+        attribute float aColorMix;
+
+        uniform float uTime;
+        uniform float uFogDensity;
+
+        varying float vPulse;
+        varying float vColorMix;
+        varying float vFogFactor;
+
+        void main() {
+          float t = uTime * aSpeed;
+          vec3 p = position;
+          p.x += sin(t * 0.85 + aPhase) * 0.68 + cos(t * 0.37 + aPhase * 1.3) * 0.32;
+          p.y += sin(t * 1.15 + aPhase * 1.7) * 0.26 + cos(t * 0.52 + aPhase) * 0.12;
+          p.z += cos(t * 0.78 + aPhase * 0.9) * 0.68 + sin(t * 0.41 + aPhase * 1.5) * 0.32;
+
+          float wave = sin(t * 0.95 + aPhase) * 0.62 + sin(t * 0.42 + aPhase * 1.73) * 0.42;
+          vPulse = 0.05 + 0.95 * pow(clamp(wave, 0.0, 1.0), 1.8);
+          vColorMix = aColorMix;
+
+          vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
+          float dist = length(mvPosition.xyz);
+          vFogFactor = exp(-uFogDensity * uFogDensity * dist * dist);
+
+          gl_PointSize = clamp(aSize * (0.62 + 0.68 * vPulse) * (16.0 / max(1.2, -mvPosition.z)), 2.5, 26.0);
+          gl_Position = projectionMatrix * mvPosition;
+        }
+      `,
+      fragmentShader: `
+        uniform float uIntensity;
+        uniform vec3 uFogColor;
+
+        varying float vPulse;
+        varying float vColorMix;
+        varying float vFogFactor;
+
+        void main() {
+          vec2 c = gl_PointCoord - vec2(0.5);
+          float r = length(c) * 2.0;
+          if (r > 1.0) discard;
+
+          float halo = exp(-r * r * 4.4);
+          float core = smoothstep(0.45, 0.0, r);
+
+          vec3 chartreuse = vec3(0.84, 0.96, 0.46);
+          vec3 amber = vec3(1.0, 0.87, 0.44);
+          vec3 baseCol = mix(chartreuse, amber, vColorMix);
+          vec3 col = mix(baseCol, vec3(1.0, 0.98, 0.84), core * 0.65);
+
+          float alpha = (halo * 0.78 + core * 0.55) * vPulse * uIntensity * vFogFactor;
+          gl_FragColor = vec4(col * alpha + uFogColor * 0.02 * alpha, alpha);
+        }
+      `
+    });
+
+    this.fireflyPoints = new THREE.Points(fGeo, this.fireflyMat);
+    this.fireflyPoints.frustumCulled = false;
+    this.root.add(this.fireflyPoints);
+    this._disposables.push(fGeo, this.fireflyMat);
+
+    // B. Tiny fluttering meadow moths & flower bugs weaving over blooms (1 InstancedMesh draw call)
+    const bugCount = 44;
+    this._bugHighCount = bugCount;
+    this._bugItems = [];
+    let bugGuard = 0;
+    while (this._bugItems.length < bugCount && bugGuard < 2000) {
+      bugGuard++;
+      const ang = rand() * Math.PI * 2;
+      const rimR = getMeadowRimRadius(ang);
+      const r = 1.4 + Math.sqrt(rand()) * Math.max(4, rimR - 3.0);
+      const bx = Math.cos(ang) * r;
+      const bz = Math.sin(ang) * r;
+      if (bz > MEADOW_RETURN_PASSAGE_START_Z - 0.8 && Math.abs(bx) < 1.65) continue;
+      if (getMeadowFlowerDensity(bx, bz) < 0.25 && rand() < 0.65) continue;
+
+      const by = getMeadowTerrainHeight(bx, bz) + 0.42 + rand() * 1.15;
+      this._bugItems.push({
+        baseX: bx,
+        baseY: by,
+        baseZ: bz,
+        radiusX: 0.38 + rand() * 0.78,
+        radiusZ: 0.38 + rand() * 0.78,
+        bobAmp: 0.09 + rand() * 0.16,
+        speed: 0.75 + rand() * 0.95,
+        flapSpeed: 22.0 + rand() * 14.0,
+        phase: rand() * Math.PI * 2,
+        scale: 0.72 + rand() * 0.55
+      });
+    }
+
+    const bugGeo = createMeadowBugGeometry();
+    const bugMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.7,
+      metalness: 0.02,
+      emissive: 0x3d4030,
+      emissiveIntensity: 0.35,
+      side: THREE.DoubleSide
+    });
+    const bugMesh = new THREE.InstancedMesh(bugGeo, bugMat, this._bugItems.length);
+    const col = new THREE.Color();
+    const bugPalette = [0xf2ecd8, 0xe2ebd8, 0xe8dff0, 0xecdab4];
+    const d = this._dummy;
+    this._bugItems.forEach((it, i) => {
+      d.position.set(it.baseX, it.baseY, it.baseZ);
+      d.rotation.set(0, it.phase, 0);
+      d.scale.setScalar(it.scale);
+      d.updateMatrix();
+      bugMesh.setMatrixAt(i, d.matrix);
+      col.setHex(bugPalette[i % bugPalette.length]);
+      bugMesh.setColorAt(i, col);
+    });
+    bugMesh.instanceMatrix.needsUpdate = true;
+    bugMesh.instanceColor.needsUpdate = true;
+    bugMesh.frustumCulled = false;
+    this.root.add(bugMesh);
+    this._bugMesh = bugMesh;
+    this._disposables.push(bugGeo, bugMat);
   }
 
   updateWind(elapsed) {
@@ -1562,6 +1792,40 @@ export class MeadowEnvironment {
     this._flowerMeshes.forEach((m, idx) => {
       if (m) m.count = Math.floor(this._flowerHighCounts[idx] * (highDetail ? 1.0 : 0.56));
     });
+
+    if (this.fireflyMat && this.fireflyMat.uniforms) {
+      this.fireflyMat.uniforms.uTime.value = elapsed;
+      if (this.fireflyPoints && this.fireflyPoints.geometry && this.fireflyPoints.geometry.setDrawRange) {
+        this.fireflyPoints.geometry.setDrawRange(
+          0,
+          Math.floor(this._fireflyHighCount * (highDetail ? 1.0 : 0.62))
+        );
+      }
+    }
+
+    if (this._bugMesh && this._bugItems.length > 0) {
+      const activeBugs = Math.floor(this._bugItems.length * (highDetail ? 1.0 : 0.6));
+      this._bugMesh.count = activeBugs;
+      const d = this._dummy;
+      for (let i = 0; i < activeBugs; i++) {
+        const it = this._bugItems[i];
+        const t = elapsed * it.speed + it.phase;
+        const px = it.baseX + Math.sin(t) * it.radiusX + Math.cos(t * 2.1) * 0.14;
+        const pz = it.baseZ + Math.sin(t * 0.78 + 0.9) * it.radiusZ + Math.sin(t * 1.9) * 0.14;
+        const py = it.baseY + Math.sin(t * 2.4) * it.bobAmp;
+        const vx = Math.cos(t) * it.radiusX * it.speed;
+        const vz = Math.cos(t * 0.78 + 0.9) * it.radiusZ * it.speed * 0.78;
+        const yaw = Math.atan2(vx, vz);
+        const flap = 0.22 + Math.sin(elapsed * it.flapSpeed + it.phase) * 0.88;
+
+        d.position.set(px, py, pz);
+        d.rotation.set(Math.sin(t * 2.4) * 0.16, yaw, Math.cos(t * 1.7) * 0.18);
+        d.scale.set(it.scale, it.scale * flap, it.scale);
+        d.updateMatrix();
+        this._bugMesh.setMatrixAt(i, d.matrix);
+      }
+      this._bugMesh.instanceMatrix.needsUpdate = true;
+    }
 
     const camPos = camera && camera.position ? camera.position : playerPos;
     for (const mp of this.mistPlanes) {
@@ -1596,6 +1860,11 @@ export class MeadowEnvironment {
     }
     if (this.shaftMat) {
       this.shaftMat.opacity = visual.shaftOpacity;
+    }
+    if (this.fireflyMat && this.fireflyMat.uniforms) {
+      this.fireflyMat.uniforms.uFogColor.value.copy(fogColor);
+      this.fireflyMat.uniforms.uFogDensity.value = visual.fogDensity;
+      this.fireflyMat.uniforms.uIntensity.value = key === 'overcast' ? 0.72 : key === 'dawn' ? 0.94 : 1.05;
     }
     if (this._silhouetteMats.length > 0) {
       for (const mat of this._silhouetteMats) {
