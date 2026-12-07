@@ -250,28 +250,48 @@ export class Junction {
     }
     offset += 1 + rings * ringStride;
 
-    // 3. Three clear diverging trail pathways (Left, Center, Right)
+    // 3. Three clear diverging trail pathways (Left, Center, Right), tapering deep into the background woods
     for (const br of BRANCH_LIST) {
       const startS = 1.8;
-      const visualLen = br.length - startS;
-      const segs = 46;
+      const tailExtend = 6.5;
+      const visualLen = br.length + tailExtend - startS;
+      const segs = 56;
+      const endPt = br.pts[br.pts.length - 1];
+      const endSample = sampleBranchAtDistance(br, br.length);
+
       for (let i = 0; i <= segs; i++) {
         const t = i / segs;
         const s = startS + t * visualLen;
-        const sample = sampleBranchAtDistance(br, s);
-        const endFade = s > br.length - 3.0
-          ? 1.0 - ((s - (br.length - 3.0)) / 3.0) * 0.55
+        let sx, sz, tx, tz;
+        if (s <= br.length) {
+          const sample = sampleBranchAtDistance(br, s);
+          sx = sample.x;
+          sz = sample.z;
+          tx = sample.tx;
+          tz = sample.tz;
+        } else {
+          const extra = s - br.length;
+          sx = endPt.x + endSample.tx * extra;
+          sz = endPt.z + endSample.tz * extra;
+          tx = endSample.tx;
+          tz = endSample.tz;
+        }
+
+        const fadeStart = br.length - 8.5;
+        const fadeSpan = tailExtend + 8.5;
+        const endFade = s > fadeStart
+          ? 1.0 - THREE.MathUtils.clamp((s - fadeStart) / fadeSpan, 0, 1) * 0.72
           : 1.0;
         const halfW = br.width * 0.5 * endFade;
-        const nx = -sample.tz;
-        const nz = sample.tx;
+        const nx = -tz;
+        const nz = tx;
 
-        const lx = sample.x + nx * halfW;
-        const lz = sample.z + nz * halfW;
+        const lx = sx + nx * halfW;
+        const lz = sz + nz * halfW;
         const ly = getTerrainHeight(lx, lz) + 0.062;
 
-        const rx = sample.x - nx * halfW;
-        const rz = sample.z - nz * halfW;
+        const rx = sx - nx * halfW;
+        const rz = sz - nz * halfW;
         const ry = getTerrainHeight(rx, rz) + 0.062;
 
         positions.push(lx, ly, lz, rx, ry, rz);
@@ -351,209 +371,324 @@ export class Junction {
     const g = this.textures;
 
     const treeItems = [];
+    const lowCanopyItems = [];
     const saplingItems = [];
     const bushItems = [];
     const fernItems = [];
     const logItems = [];
     const rockItems = [];
 
-    const hasNearbyTree = (x, z, minSepSq) => {
-      for (let i = 0; i < treeItems.length; i++) {
-        const dx = treeItems[i].x - x;
-        const dz = treeItems[i].z - z;
+    const hasNearby = (list, x, z, minSepSq) => {
+      for (let i = 0; i < list.length; i++) {
+        const dx = list[i].x - x;
+        const dz = list[i].z - z;
         if (dx * dx + dz * dz < minSepSq) return true;
       }
       return false;
     };
 
-    const hasNearbySapling = (x, z, minSepSq) => {
-      for (let i = 0; i < saplingItems.length; i++) {
-        const dx = saplingItems[i].x - x;
-        const dz = saplingItems[i].z - z;
-        if (dx * dx + dz * dz < minSepSq) return true;
-      }
-      return false;
+    const clearingDepth = (x, z) => {
+      const dHub = Math.hypot(x - JUNCTION_X, z - PLAZA_CENTER_Z);
+      return THREE.MathUtils.clamp((dHub - 8.0) / 30.0, 0, 1);
     };
 
-    // 1. Two wooded separator wedges between (Left <-> Center) and (Center <-> Right)
-    // All items are clearance-checked against every path so the 3 trails remain completely clear.
+    const addTree = (x, z, scale, minSep = 1.9, allowLowCanopy = false) => {
+      if (minClearanceFromJunctionPaths(x, z) < 1.8) return false;
+      if (hasNearby(treeItems, x, z, minSep * minSep)) return false;
+      const depth = clearingDepth(x, z);
+      treeItems.push({
+        x,
+        z,
+        scale,
+        rotY: rand() * Math.PI * 2,
+        depth
+      });
+      if (allowLowCanopy) {
+        const lx = x + (rand() - 0.5) * 0.6;
+        const lz = z + (rand() - 0.5) * 0.6;
+        if (minClearanceFromJunctionPaths(lx, lz) >= 1.65 && !hasNearby(lowCanopyItems, lx, lz, 2.5 * 2.5)) {
+          lowCanopyItems.push({
+            x: lx,
+            z: lz,
+            scale: scale * (0.85 + rand() * 0.25),
+            rotY: rand() * Math.PI * 2,
+            depth: Math.min(1, depth + 0.12)
+          });
+        }
+      }
+      return true;
+    };
+
+    const addSapling = (x, z, scale, minSep = 1.35) => {
+      if (minClearanceFromJunctionPaths(x, z) < 1.15) return false;
+      if (hasNearby(saplingItems, x, z, minSep * minSep)) return false;
+      saplingItems.push({
+        x,
+        z,
+        scale,
+        rotY: rand() * Math.PI * 2,
+        depth: clearingDepth(x, z)
+      });
+      return true;
+    };
+
+    const addBush = (x, z, scale, depth = clearingDepth(x, z)) => {
+      if (minClearanceFromJunctionPaths(x, z) < 0.52) return false;
+      bushItems.push({ x, z, scale, rotY: rand() * Math.PI * 2, depth });
+      return true;
+    };
+
+    const addFern = (x, z, scale, depth = clearingDepth(x, z)) => {
+      if (minClearanceFromJunctionPaths(x, z) < 0.24) return false;
+      fernItems.push({ x, z, scale, rotY: rand() * Math.PI * 2, depth });
+      return true;
+    };
+
+    const addRock = (x, z, scale) => {
+      if (minClearanceFromJunctionPaths(x, z) < 0.36) return false;
+      rockItems.push({ x, z, scale, rotY: rand() * Math.PI * 2 });
+      return true;
+    };
+
+    const addLog = (x, z, rotY, sx) => {
+      if (minClearanceFromJunctionPaths(x, z) < 1.75) return false;
+      logItems.push({
+        x,
+        z,
+        yOffset: 0.17,
+        rotX: 0.03,
+        rotY,
+        rotZ: 0.05,
+        sx,
+        sy: 0.9,
+        sz: 0.9
+      });
+      return true;
+    };
+
+    // 1. Dense, dark wooded separator wedges between (Left <-> Center) and (Center <-> Right)
     const wedgePairs = [
       [JUNCTION_ROUTES.branches.left, JUNCTION_ROUTES.branches.center],
       [JUNCTION_ROUTES.branches.center, JUNCTION_ROUTES.branches.right]
     ];
 
     for (const [brA, brB] of wedgePairs) {
-      // Split nose boulders + ferns where the wedge first emerges from the clearing
-      for (let s = 3.8; s <= 7.5; s += 1.2) {
+      for (let s = 3.6; s <= 7.8; s += 1.0) {
         const a = sampleBranchAtDistance(brA, s);
         const b = sampleBranchAtDistance(brB, s);
-        const mx = (a.x + b.x) * 0.5 + (rand() - 0.5) * 0.45;
-        const mz = (a.z + b.z) * 0.5 + (rand() - 0.5) * 0.45;
-        const clear = minClearanceFromJunctionPaths(mx, mz);
-        if (clear >= 0.35) {
-          fernItems.push({ x: mx, z: mz, scale: 0.78 + rand() * 0.5, rotY: rand() * Math.PI * 2 });
-          if (rand() < 0.55) {
-            rockItems.push({
-              x: mx + (rand() - 0.5) * 0.4,
-              z: mz + (rand() - 0.5) * 0.4,
-              scale: 0.5 + rand() * 0.4,
-              rotY: rand() * Math.PI * 2
-            });
+        const mx = (a.x + b.x) * 0.5 + (rand() - 0.5) * 0.5;
+        const mz = (a.z + b.z) * 0.5 + (rand() - 0.5) * 0.5;
+        const depth = clearingDepth(mx, mz);
+        if (addFern(mx, mz, 0.85 + rand() * 0.55, depth)) {
+          if (rand() < 0.6) {
+            addRock(mx + (rand() - 0.5) * 0.45, mz + (rand() - 0.5) * 0.45, 0.5 + rand() * 0.45);
           }
-          if (clear >= 0.75) {
-            bushItems.push({ x: mx, z: mz, scale: 0.8 + rand() * 0.45, rotY: rand() * Math.PI * 2 });
+          addBush(mx, mz, 0.88 + rand() * 0.55, depth);
+          if (rand() < 0.55) {
+            addSapling(mx, mz, 0.58 + rand() * 0.45, 1.45);
           }
         }
       }
 
-      // Rich forested wedge island deeper between adjacent trails
-      for (let s = 7.0; s <= 26.5; s += 1.35) {
-        const a = sampleBranchAtDistance(brA, Math.min(s, brA.length));
-        const b = sampleBranchAtDistance(brB, Math.min(s, brB.length));
+      for (let s = 6.2; s <= 31.0; s += 1.05) {
+        const aEnd = brA.pts[brA.pts.length - 1];
+        const bEnd = brB.pts[brB.pts.length - 1];
+        const aTan = sampleBranchAtDistance(brA, brA.length);
+        const bTan = sampleBranchAtDistance(brB, brB.length);
+        const a = s <= brA.length
+          ? sampleBranchAtDistance(brA, s)
+          : { x: aEnd.x + aTan.tx * (s - brA.length), z: aEnd.z + aTan.tz * (s - brA.length), tx: aTan.tx, tz: aTan.tz };
+        const b = s <= brB.length
+          ? sampleBranchAtDistance(brB, s)
+          : { x: bEnd.x + bTan.tx * (s - brB.length), z: bEnd.z + bTan.tz * (s - brB.length), tx: bTan.tx, tz: bTan.tz };
+
         const span = Math.hypot(b.x - a.x, b.z - a.z);
-        const samplesAcross = Math.max(3, Math.floor(span / 1.45));
+        const samplesAcross = Math.max(4, Math.floor(span / 1.1));
 
         for (let k = 1; k < samplesAcross; k++) {
           const frac = k / samplesAcross;
-          const x = a.x + (b.x - a.x) * frac + (rand() - 0.5) * 0.9;
-          const z = a.z + (b.z - a.z) * frac + (rand() - 0.5) * 0.9;
-          const clear = minClearanceFromJunctionPaths(x, z);
-          if (clear < 0.25) continue;
+          const x = a.x + (b.x - a.x) * frac + (rand() - 0.5) * 0.85;
+          const z = a.z + (b.z - a.z) * frac + (rand() - 0.5) * 0.85;
+          const depth = clearingDepth(x, z);
 
-          if (clear >= 2.25 && !hasNearbyTree(x, z, 2.5 * 2.5) && rand() < 0.52) {
-            treeItems.push({
-              x,
-              z,
-              scale: 0.78 + rand() * 0.65,
-              rotY: rand() * Math.PI * 2
-            });
-          } else if (clear >= 1.35 && !hasNearbySapling(x, z, 1.8 * 1.8) && rand() < 0.48) {
-            saplingItems.push({
-              x,
-              z,
-              scale: 0.6 + rand() * 0.55,
-              rotY: rand() * Math.PI * 2
-            });
+          if (rand() < 0.74) {
+            if (!addTree(x, z, 0.88 + rand() * 0.78, 1.85, rand() < 0.58) && rand() < 0.68) {
+              addSapling(x, z, 0.55 + rand() * 0.65, 1.35);
+            }
+          } else if (rand() < 0.68) {
+            addSapling(x, z, 0.55 + rand() * 0.65, 1.35);
           }
 
-          if (clear >= 0.72 && rand() < 0.76) {
-            bushItems.push({
-              x: x + (rand() - 0.5) * 0.45,
-              z: z + (rand() - 0.5) * 0.45,
-              scale: 0.75 + rand() * 0.65,
-              rotY: rand() * Math.PI * 2
-            });
+          if (rand() < 0.88) {
+            addBush(x + (rand() - 0.5) * 0.5, z + (rand() - 0.5) * 0.5, 0.82 + rand() * 0.75, depth);
           }
-
-          if (clear >= 0.28 && rand() < 0.82) {
-            fernItems.push({
-              x: x + (rand() - 0.5) * 0.5,
-              z: z + (rand() - 0.5) * 0.5,
-              scale: 0.65 + rand() * 0.68,
-              rotY: rand() * Math.PI * 2
-            });
+          if (rand() < 0.92) {
+            addFern(x + (rand() - 0.5) * 0.55, z + (rand() - 0.5) * 0.55, 0.72 + rand() * 0.78, depth);
           }
-
-          if (clear >= 0.42 && rand() < 0.18) {
-            rockItems.push({
-              x,
-              z,
-              scale: 0.48 + rand() * 0.52,
-              rotY: rand() * Math.PI * 2
-            });
+          if (rand() < 0.2) {
+            addRock(x, z, 0.48 + rand() * 0.56);
           }
-
-          // Fallen logs tucked lengthwise inside the separator island (never poking into trails)
-          if (clear >= 2.1 && rand() < 0.08) {
+          if (rand() < 0.11) {
             const spineYaw = Math.atan2(a.tx + b.tx, a.tz + b.tz);
-            logItems.push({
-              x,
-              z,
-              yOffset: 0.2,
-              rotX: 0.03,
-              rotY: spineYaw + Math.PI * 0.5 + (rand() - 0.5) * 0.4,
-              rotZ: 0.05,
-              sx: 0.8 + rand() * 0.35,
-              sy: 0.85,
-              sz: 0.85
-            });
+            addLog(x, z, spineYaw + Math.PI * 0.5 + (rand() - 0.5) * 0.45, 0.85 + rand() * 0.45);
           }
         }
       }
     }
 
-    // 2. Trail border greenery along all three pathways + outer corridor trees on far outer flanks
+    // 2. Crowded trail borders & outer flanks along all three pathways (including outer left & outer right forest walls)
     for (const br of BRANCH_LIST) {
-      for (let s = 3.0; s <= br.length - 1.5; s += 1.45) {
-        const sample = sampleBranchAtDistance(br, s);
+      for (let s = 2.4; s <= br.length + 5.5; s += 1.05) {
+        const endPt = br.pts[br.pts.length - 1];
+        const endTan = sampleBranchAtDistance(br, br.length);
+        const sample = s <= br.length
+          ? sampleBranchAtDistance(br, s)
+          : { x: endPt.x + endTan.tx * (s - br.length), z: endPt.z + endTan.tz * (s - br.length), tx: endTan.tx, tz: endTan.tz };
         const nx = -sample.tz;
         const nz = sample.tx;
+
         for (const side of [-1, 1]) {
-          const edgeDist = br.width * 0.5 + 0.55 + rand() * 0.7;
+          // Immediate lush border hugging path edge
+          const edgeDist = br.width * 0.5 + 0.34 + rand() * 0.55;
           const fx = sample.x + nx * side * edgeDist;
           const fz = sample.z + nz * side * edgeDist;
-          if (minClearanceFromJunctionPaths(fx, fz) >= 0.28) {
-            fernItems.push({
-              x: fx,
-              z: fz,
-              scale: 0.65 + rand() * 0.65,
-              rotY: rand() * Math.PI * 2
-            });
+          const depth = clearingDepth(fx, fz);
+          if (addFern(fx, fz, 0.74 + rand() * 0.72, depth) && rand() < 0.55) {
+            addFern(
+              fx + nx * side * 0.45 + (rand() - 0.5) * 0.4,
+              fz + nz * side * 0.45 + (rand() - 0.5) * 0.4,
+              0.65 + rand() * 0.68,
+              depth
+            );
           }
 
-          const bx = sample.x + nx * side * (edgeDist + 0.65);
-          const bz = sample.z + nz * side * (edgeDist + 0.65);
-          if (minClearanceFromJunctionPaths(bx, bz) >= 0.72 && rand() < 0.72) {
-            bushItems.push({
-              x: bx,
-              z: bz,
-              scale: 0.75 + rand() * 0.55,
-              rotY: rand() * Math.PI * 2
-            });
+          const bx = sample.x + nx * side * (edgeDist + 0.55);
+          const bz = sample.z + nz * side * (edgeDist + 0.55);
+          if (rand() < 0.85) {
+            addBush(bx, bz, 0.84 + rand() * 0.68, clearingDepth(bx, bz));
           }
 
-          if (rand() < 0.22 && minClearanceFromJunctionPaths(fx, fz) >= 0.38) {
-            rockItems.push({
-              x: fx,
-              z: fz,
-              scale: 0.45 + rand() * 0.42,
-              rotY: rand() * Math.PI * 2
-            });
+          // Close flanking saplings & low dark boughs framing each corridor tightly
+          const sx = sample.x + nx * side * (br.width * 0.5 + 1.35 + rand() * 1.1);
+          const sz = sample.z + nz * side * (br.width * 0.5 + 1.35 + rand() * 1.1);
+          if (rand() < 0.66) {
+            addSapling(sx, sz, 0.62 + rand() * 0.62, 1.35);
+          }
+
+          // Towering dark corridor trunks just outside the path edge
+          const tx = sample.x + nx * side * (br.width * 0.5 + 2.15 + rand() * 1.4);
+          const tz = sample.z + nz * side * (br.width * 0.5 + 2.15 + rand() * 1.4);
+          if (rand() < 0.68) {
+            addTree(tx, tz, 0.92 + rand() * 0.72, 2.0, rand() < 0.62);
+          }
+
+          if (rand() < 0.25) {
+            addRock(fx, fz, 0.45 + rand() * 0.48);
+          }
+
+          // Deep outer flank forest wall on far left of Left branch & far right of Right branch
+          const isOuterFlank = (br.id === 'left' && side === -1) || (br.id === 'right' && side === 1);
+          if (isOuterFlank) {
+            for (const belt of [4.2, 7.2, 10.8, 14.8, 18.8]) {
+              const ox = sample.x + nx * side * (belt + (rand() - 0.5) * 1.8);
+              const oz = sample.z + nz * side * (belt + (rand() - 0.5) * 1.8);
+              const oDepth = clearingDepth(ox, oz);
+
+              if (rand() < 0.76) {
+                addTree(ox, oz, 0.88 + rand() * 0.85, 2.05, rand() < 0.52);
+              }
+              if (rand() < 0.65) {
+                addSapling(ox + (rand() - 0.5) * 1.6, oz + (rand() - 0.5) * 1.6, 0.55 + rand() * 0.68, 1.45);
+              }
+              if (rand() < 0.82) {
+                addBush(ox + (rand() - 0.5) * 1.4, oz + (rand() - 0.5) * 1.4, 0.85 + rand() * 0.78, oDepth);
+              }
+              if (rand() < 0.86) {
+                addFern(ox + (rand() - 0.5) * 1.5, oz + (rand() - 0.5) * 1.5, 0.76 + rand() * 0.74, oDepth);
+              }
+              if (rand() < 0.14) {
+                addLog(ox, oz, rand() * Math.PI, 0.8 + rand() * 0.5);
+              }
+            }
+          }
+        }
+      }
+
+      // 2b. Deep, dark enclosing forest corridor extending behind each pathway tip so every path vanishes into thick dark woods
+      const tipPt = br.pts[br.pts.length - 1];
+      const tipTan = sampleBranchAtDistance(br, br.length);
+      const tipNx = -tipTan.tz;
+      const tipNz = tipTan.tx;
+      for (let ext = 1.5; ext <= 30.0; ext += 1.65) {
+        const cx = tipPt.x + tipTan.tx * ext;
+        const cz = tipPt.z + tipTan.tz * ext;
+        const spreadLimit = ext < 5.5 ? 2.4 : 0.4;
+        for (const offset of [-11.5, -7.8, -4.6, -2.5, 0, 2.5, 4.6, 7.8, 11.5]) {
+          if (Math.abs(offset) < spreadLimit && ext < 5.5) continue;
+          const px = cx + tipNx * offset + (rand() - 0.5) * 1.3;
+          const pz = cz + tipNz * offset + (rand() - 0.5) * 1.3;
+          const depth = Math.min(1, 0.58 + (ext / 30.0) * 0.42);
+
+          if (rand() < 0.78) {
+            addTree(px, pz, 0.96 + rand() * 0.85, 2.1, rand() < 0.65);
+          }
+          if (rand() < 0.72) {
+            addSapling(px + (rand() - 0.5) * 1.3, pz + (rand() - 0.5) * 1.3, 0.62 + rand() * 0.7, 1.45);
+          }
+          if (rand() < 0.82) {
+            addBush(px + (rand() - 0.5) * 1.2, pz + (rand() - 0.5) * 1.2, 0.9 + rand() * 0.8, depth);
+          }
+          if (rand() < 0.78) {
+            addFern(px + (rand() - 0.5) * 1.2, pz + (rand() - 0.5) * 1.2, 0.8 + rand() * 0.75, depth);
           }
         }
       }
     }
 
-    // 3. Clearing rim & approach framing so the entrance flares naturally out of the forest
-    for (let a = 0; a < 22; a++) {
-      const ang = (a / 22) * Math.PI * 2;
-      const rad = JUNCTION_ROUTES.plazaDirtRadius + 0.7 + rand() * 1.4;
+    // 3. Clearing rim & incoming approach framing so the hub sits inside an intimate wooded bowl
+    for (let a = 0; a < 30; a++) {
+      const ang = (a / 30) * Math.PI * 2;
+      const rad = JUNCTION_ROUTES.plazaDirtRadius + 0.55 + rand() * 1.5;
       const px = JUNCTION_X + Math.cos(ang) * rad;
       const pz = PLAZA_CENTER_Z + Math.sin(ang) * rad;
-      const clear = minClearanceFromJunctionPaths(px, pz);
-      if (clear >= 0.35) {
-        fernItems.push({ x: px, z: pz, scale: 0.75 + rand() * 0.55, rotY: rand() * Math.PI * 2 });
-        if (clear >= 0.8 && rand() < 0.65) {
-          bushItems.push({ x: px, z: pz, scale: 0.8 + rand() * 0.5, rotY: rand() * Math.PI * 2 });
+      const depth = clearingDepth(px, pz);
+      if (addFern(px, pz, 0.78 + rand() * 0.65, depth)) {
+        if (rand() < 0.82) {
+          addBush(px, pz, 0.82 + rand() * 0.62, depth);
+        }
+        if (rand() < 0.45) {
+          addSapling(px, pz, 0.58 + rand() * 0.45, 1.4);
         }
       }
     }
 
-    for (let zOff = 3; zOff <= 16; zOff += 2.2) {
+    for (let zOff = 2.5; zOff <= 18; zOff += 1.65) {
       const z = JUNCTION_Z + zOff;
       const cx = getTrailCenterX(z);
-      const frac = (zOff - 3) / 13;
-      const edgeHalf = 2.8 + frac * 7.5;
+      const frac = (zOff - 2.5) / 15.5;
+      const edgeHalf = 2.5 + frac * 7.8;
       for (const side of [-1, 1]) {
         const bx = cx + side * edgeHalf + (rand() - 0.5) * 0.9;
         const bz = z + (rand() - 0.5) * 0.9;
-        const clear = minClearanceFromJunctionPaths(bx, bz);
-        if (clear >= 0.75) {
-          bushItems.push({ x: bx, z: bz, scale: 0.75 + rand() * 0.5, rotY: rand() * Math.PI * 2 });
+        const depth = clearingDepth(bx, bz);
+        addBush(bx, bz, 0.8 + rand() * 0.6, depth);
+        addFern(bx - side * 0.45, bz, 0.72 + rand() * 0.55, depth);
+        if (rand() < 0.68) {
+          addSapling(bx + side * 0.75, bz, 0.6 + rand() * 0.55, 1.45);
         }
-        if (clear >= 1.45 && rand() < 0.6) {
-          saplingItems.push({ x: bx + side * 0.8, z: bz, scale: 0.65 + rand() * 0.4, rotY: rand() * Math.PI * 2 });
+        if (rand() < 0.6) {
+          addTree(bx + side * 1.9, bz, 0.9 + rand() * 0.65, 2.2, rand() < 0.45);
         }
+      }
+    }
+
+    // 4. Broad deep-background forest veil across the far junction horizon (z = JUNCTION_Z - 26 to -58)
+    for (let i = 0; i < 85; i++) {
+      const z = JUNCTION_Z - 26 - rand() * 32;
+      const x = JUNCTION_X + (rand() - 0.5) * 76;
+      addTree(x, z, 0.98 + rand() * 0.88, 2.25, rand() < 0.65);
+      if (rand() < 0.6) {
+        addSapling(x + (rand() - 0.5) * 2.0, z + (rand() - 0.5) * 2.0, 0.65 + rand() * 0.7, 1.6);
       }
     }
 
@@ -573,7 +708,13 @@ export class Junction {
       side: THREE.DoubleSide,
       roughness: 0.72,
       metalness: 0.04,
-      color: 0xdfe8e0
+      color: 0xdbe6dc
+    });
+    const firDepthMat = new THREE.MeshDepthMaterial({
+      depthPacking: THREE.RGBADepthPacking,
+      alphaMap: g['fir-alpha'],
+      alphaTest: 0.42,
+      side: THREE.DoubleSide
     });
     const bushMat = new THREE.MeshStandardMaterial({
       map: g['fir-map'],
@@ -582,7 +723,7 @@ export class Junction {
       side: THREE.DoubleSide,
       roughness: 0.76,
       metalness: 0.03,
-      color: 0xd3e4d2
+      color: 0xcbe0cb
     });
     const bushDepthMat = new THREE.MeshDepthMaterial({
       depthPacking: THREE.RGBADepthPacking,
@@ -597,7 +738,7 @@ export class Junction {
       side: THREE.DoubleSide,
       roughness: 0.75,
       metalness: 0.03,
-      color: 0xd8e6d8
+      color: 0xd0e2d0
     });
     const rockMat = new THREE.MeshStandardMaterial({
       map: g['rock-map'],
@@ -612,16 +753,20 @@ export class Junction {
     this.injectWind(bushDepthMat, 1.4, 0.1);
     this.injectWind(fernMat, 1.2, 0.14);
 
-    const trunkGeo = new THREE.CylinderGeometry(0.14, 0.52, 26, 10);
+    const trunkGeo = new THREE.CylinderGeometry(0.14, 0.54, 26, 10);
     trunkGeo.translate(0, 13, 0);
     trunkGeo.computeBoundingSphere();
-    const crownGeo = createCrossCardGeometry(3.5, 4.5, 6);
+    const crownGeo = createCrossCardGeometry(3.6, 4.7, 6);
     crownGeo.computeBoundingSphere();
+
+    // Lower-hanging dark fir boughs creating shadowed canopy tunnels over the 3 diverging paths
+    const lowCrownGeo = createCrossCardGeometry(4.0, 5.2, 5, 2.5, 16);
+    lowCrownGeo.computeBoundingSphere();
 
     const sapTrunkGeo = new THREE.CylinderGeometry(0.05, 0.14, 8, 6);
     sapTrunkGeo.translate(0, 4, 0);
     sapTrunkGeo.computeBoundingSphere();
-    const sapCrownGeo = createCrossCardGeometry(1.8, 2.5, 4, 2, 7);
+    const sapCrownGeo = createCrossCardGeometry(1.9, 2.6, 4, 1.8, 7);
     sapCrownGeo.computeBoundingSphere();
 
     const bushGeo = createUnderstoryBushGeometry();
@@ -632,14 +777,14 @@ export class Junction {
     const rockGeo = createBoulderGeometry();
 
     this._trackWetMat(barkMat, 0.44, 0xbfc7c4);
-    this._trackWetMat(firMat, 0.38, 0xc6d8ca);
-    this._trackWetMat(bushMat, 0.40, 0xbcd4c0);
-    this._trackWetMat(fernMat, 0.38, 0xbcd4c0);
+    this._trackWetMat(firMat, 0.38, 0xc2d5c6);
+    this._trackWetMat(bushMat, 0.40, 0xb8d0bc);
+    this._trackWetMat(fernMat, 0.38, 0xb8d0bc);
     this._trackWetMat(rockMat, 0.36, 0xbec8c6);
 
     this._disposables.push(
-      barkMat, firMat, bushMat, bushDepthMat, fernMat, rockMat,
-      trunkGeo, crownGeo, sapTrunkGeo, sapCrownGeo, bushGeo, fernGeo, logGeo, rockGeo
+      barkMat, firMat, firDepthMat, bushMat, bushDepthMat, fernMat, rockMat,
+      trunkGeo, crownGeo, lowCrownGeo, sapTrunkGeo, sapCrownGeo, bushGeo, fernGeo, logGeo, rockGeo
     );
 
     const d = this._dummy;
@@ -651,15 +796,17 @@ export class Junction {
       trunks.castShadow = true;
       trunks.receiveShadow = true;
       crowns.castShadow = true;
+      crowns.customDepthMaterial = firDepthMat;
       treeItems.forEach((it, i) => {
         const y = getTerrainHeight(it.x, it.z) - 0.2;
         d.position.set(it.x, y, it.z);
         d.rotation.set(0, it.rotY, 0);
-        d.scale.set(it.scale, it.scale * (0.92 + (i % 3) * 0.08), it.scale);
+        d.scale.set(it.scale, it.scale * (0.94 + (i % 3) * 0.08), it.scale);
         d.updateMatrix();
         trunks.setMatrixAt(i, d.matrix);
         crowns.setMatrixAt(i, d.matrix);
-        col.setHSL(0.28 + (i % 5) * 0.015, 0.22, 0.62 + (i % 4) * 0.05);
+        const darkMul = 1.0 - (it.depth || 0) * 0.42;
+        col.setHSL(0.28 + (i % 5) * 0.015, 0.22, (0.56 + (i % 4) * 0.05) * darkMul);
         crowns.setColorAt(i, col);
       });
       trunks.instanceMatrix.needsUpdate = true;
@@ -670,11 +817,33 @@ export class Junction {
       this.root.add(trunks, crowns);
     }
 
+    if (lowCanopyItems.length > 0) {
+      const lowCrowns = new THREE.InstancedMesh(lowCrownGeo, firMat, lowCanopyItems.length);
+      lowCrowns.castShadow = true;
+      lowCrowns.customDepthMaterial = firDepthMat;
+      lowCanopyItems.forEach((it, i) => {
+        const y = getTerrainHeight(it.x, it.z) - 0.25;
+        d.position.set(it.x, y, it.z);
+        d.rotation.set(0, it.rotY, 0);
+        d.scale.set(it.scale, it.scale, it.scale);
+        d.updateMatrix();
+        lowCrowns.setMatrixAt(i, d.matrix);
+        const darkMul = 1.0 - (it.depth || 0) * 0.45;
+        col.setHSL(0.29 + (i % 4) * 0.014, 0.23, (0.48 + (i % 3) * 0.04) * darkMul);
+        lowCrowns.setColorAt(i, col);
+      });
+      lowCrowns.instanceMatrix.needsUpdate = true;
+      lowCrowns.instanceColor.needsUpdate = true;
+      lowCrowns.frustumCulled = false;
+      this.root.add(lowCrowns);
+    }
+
     if (saplingItems.length > 0) {
       const sTrunks = new THREE.InstancedMesh(sapTrunkGeo, barkMat, saplingItems.length);
       const sCrowns = new THREE.InstancedMesh(sapCrownGeo, firMat, saplingItems.length);
       sTrunks.castShadow = true;
       sCrowns.castShadow = true;
+      sCrowns.customDepthMaterial = firDepthMat;
       saplingItems.forEach((it, i) => {
         const y = getTerrainHeight(it.x, it.z) - 0.05;
         d.position.set(it.x, y, it.z);
@@ -683,7 +852,8 @@ export class Junction {
         d.updateMatrix();
         sTrunks.setMatrixAt(i, d.matrix);
         sCrowns.setMatrixAt(i, d.matrix);
-        col.setHSL(0.28 + (i % 4) * 0.018, 0.25, 0.6 + (i % 3) * 0.06);
+        const darkMul = 1.0 - (it.depth || 0) * 0.42;
+        col.setHSL(0.28 + (i % 4) * 0.018, 0.24, (0.55 + (i % 3) * 0.06) * darkMul);
         sCrowns.setColorAt(i, col);
       });
       sTrunks.instanceMatrix.needsUpdate = true;
@@ -706,7 +876,8 @@ export class Junction {
         d.scale.setScalar(it.scale);
         d.updateMatrix();
         bushes.setMatrixAt(i, d.matrix);
-        col.setHSL(0.27 + (i % 6) * 0.012, 0.24, 0.58 + (i % 5) * 0.06);
+        const darkMul = 1.0 - (it.depth || 0) * 0.36;
+        col.setHSL(0.27 + (i % 6) * 0.012, 0.24, (0.54 + (i % 5) * 0.06) * darkMul);
         bushes.setColorAt(i, col);
       });
       bushes.instanceMatrix.needsUpdate = true;
@@ -725,7 +896,8 @@ export class Junction {
         d.scale.setScalar(it.scale);
         d.updateMatrix();
         ferns.setMatrixAt(i, d.matrix);
-        col.setHSL(0.26 + (i % 5) * 0.015, 0.24, 0.72 + (i % 4) * 0.06);
+        const darkMul = 1.0 - (it.depth || 0) * 0.34;
+        col.setHSL(0.26 + (i % 5) * 0.015, 0.24, (0.68 + (i % 4) * 0.06) * darkMul);
         ferns.setColorAt(i, col);
       });
       ferns.instanceMatrix.needsUpdate = true;
@@ -762,7 +934,7 @@ export class Junction {
         d.scale.set(it.scale, it.scale * 0.78, it.scale);
         d.updateMatrix();
         rocks.setMatrixAt(i, d.matrix);
-        col.setHSL(0.26, 0.08, 0.76 + (i % 4) * 0.06);
+        col.setHSL(0.26, 0.08, 0.72 + (i % 4) * 0.06);
         rocks.setColorAt(i, col);
       });
       rocks.instanceMatrix.needsUpdate = true;
@@ -793,7 +965,7 @@ export class Junction {
   }
 
   update(playerZ) {
-    this.root.visible = Math.abs(playerZ - JUNCTION_Z) < 88;
+    this.root.visible = Math.abs(playerZ - JUNCTION_Z) < 96;
   }
 
   dispose() {
