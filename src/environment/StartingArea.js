@@ -3,6 +3,7 @@ import { SIMULATION_DEFAULTS } from '../config/settings.js';
 import {
   minClearanceFromStartingArea,
   START_BACK_LIMIT_Z,
+  START_SIGN_POST_HALF_SPAN,
   START_SIGN_POSTS,
   START_SIGN_X,
   START_SIGN_YAW,
@@ -17,12 +18,34 @@ import { createCrossCardGeometry } from './Vegetation.js';
 
 const THREE = window.THREE;
 
-function createSeededRandom(seed = 200811) {
-  let s = seed >>> 0;
-  return () => {
-    s = (s * 1664525 + 1013904223) >>> 0;
-    return s / 4294967296;
+function mulberry32(a) {
+  return function () {
+    a |= 0;
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+}
+
+function createSeededRandom(seed = 200811) {
+  return mulberry32(seed);
+}
+
+function fillRoundRect(ctx, x, y, w, h, r) {
+  const rad = Math.min(r, w * 0.5, h * 0.5);
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.lineTo(x + w - rad, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+  ctx.lineTo(x + w, y + h - rad);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+  ctx.lineTo(x + rad, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+  ctx.lineTo(x, y + rad);
+  ctx.quadraticCurveTo(x, y, x + rad, y);
+  ctx.closePath();
+  ctx.fill();
 }
 
 function createUnderstoryBushGeometry() {
@@ -127,487 +150,342 @@ function createBoulderGeometry() {
   return geo;
 }
 
-/**
- * Draws a crisp, spaced block word with subtle cutout drop-shadow onto the wooden plank face.
- */
-function drawTrackedBlockText(ctx, text, startX, baselineY, letterAdvance, font) {
-  ctx.save();
-  ctx.font = font;
-  ctx.textBaseline = 'middle';
-  ctx.textAlign = 'center';
-  let cursor = startX;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (ch === ' ') {
-      cursor += letterAdvance * 0.62;
-      continue;
-    }
-    const w = ctx.measureText(ch).width;
-    const cx = cursor + w * 0.5;
-    // Slight wooden cutout bevel shadow
-    ctx.fillStyle = 'rgba(6, 20, 17, 0.72)';
-    ctx.fillText(ch, cx + 2.5, baselineY + 3.0);
-    // Painted white-sage cutout lettering
-    ctx.fillStyle = '#e7efea';
-    ctx.fillText(ch, cx, baselineY);
-    cursor += w + letterAdvance;
+/* ============================================================
+   PROCEDURAL WOOD & POST TEXTURES (from prototype model)
+   ============================================================ */
+function makeWoodTexture(baseColor, darkColor, seed, anisotropy = 8) {
+  const S = 512;
+  const H = 128;
+  const cv = document.createElement('canvas');
+  cv.width = S;
+  cv.height = H;
+  const ctx = cv.getContext('2d');
+  const rnd = mulberry32(seed);
+
+  ctx.fillStyle = baseColor;
+  ctx.fillRect(0, 0, S, H);
+
+  for (let i = 0; i < 60; i++) {
+    const x = rnd() * S;
+    const y = rnd() * H;
+    const w = 20 + rnd() * 90;
+    const h = 8 + rnd() * 30;
+    ctx.fillStyle = darkColor;
+    ctx.globalAlpha = 0.10 + rnd() * 0.18;
+    ctx.beginPath();
+    ctx.ellipse(x, y, w * 0.5, h * 0.5, 0, 0, Math.PI * 2);
+    ctx.fill();
   }
-  ctx.restore();
-}
+  ctx.globalAlpha = 1;
 
-/**
- * Builds the 1024x512 painted plank texture for the front face of the Forks Welcome Sign:
- * - 7 dark forest-green weathered wooden planks with wood-grain & seam grooves
- * - Top row: "THE CITY OF"
- * - Left staggered descent: F / O / R / K / S
- * - Bottom row: "WELCOMES YOU"
- * (The circular emblem is rendered on its own raised 3D medallion overlapping planks 1..5 on the right.)
- */
-function createForksBoardTextures() {
-  const width = 1024;
-  const height = 512;
-  const plankCount = 7;
-  const plankH = height / plankCount;
+  for (let i = 0; i < 340; i++) {
+    const y = rnd() * H;
+    const len = 30 + rnd() * 300;
+    const x = rnd() * S - 100;
+    const v = rnd();
+    ctx.strokeStyle = `rgba(${v < 0.6 ? '0,0,0' : '255,255,255'},${0.03 + rnd() * 0.14})`;
+    ctx.lineWidth = 0.4 + rnd() * 1.6;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + len, y + (rnd() - 0.5) * 2.5);
+    ctx.stroke();
+  }
 
-  const frontCanvas = document.createElement('canvas');
-  frontCanvas.width = width;
-  frontCanvas.height = height;
-  const fctx = frontCanvas.getContext('2d');
-
-  const backCanvas = document.createElement('canvas');
-  backCanvas.width = 512;
-  backCanvas.height = 512;
-  const bctx = backCanvas.getContext('2d');
-
-  const rand = createSeededRandom(200805);
-
-  const paintPlanks = (ctx, cw, ch) => {
-    const ph = ch / plankCount;
-    for (let p = 0; p < plankCount; p++) {
-      const y0 = p * ph;
-      const toneShift = (rand() - 0.5) * 8;
-      const r = Math.round(18 + toneShift * 0.4);
-      const g = Math.round(62 + toneShift);
-      const b = Math.round(55 + toneShift * 0.8);
-
-      const plankGrad = ctx.createLinearGradient(0, y0, 0, y0 + ph);
-      plankGrad.addColorStop(0.0, `rgb(${r + 5}, ${g + 8}, ${b + 7})`);
-      plankGrad.addColorStop(0.14, `rgb(${r}, ${g}, ${b})`);
-      plankGrad.addColorStop(0.86, `rgb(${r - 2}, ${g - 4}, ${b - 3})`);
-      plankGrad.addColorStop(1.0, `rgb(${Math.max(5, r - 9)}, ${Math.max(15, g - 16)}, ${Math.max(14, b - 14)})`);
-      ctx.fillStyle = plankGrad;
-      ctx.fillRect(0, y0, cw, ph);
-
-      // Subtle horizontal timber grain striations
-      for (let s = 0; s < 26; s++) {
-        const sy = y0 + 3 + rand() * (ph - 6);
-        const alpha = 0.04 + rand() * 0.08;
-        ctx.fillStyle = rand() > 0.45
-          ? `rgba(8, 22, 19, ${alpha})`
-          : `rgba(54, 108, 96, ${alpha * 0.65})`;
-        ctx.fillRect(0, sy, cw, 1 + rand() * 1.8);
-      }
-
-      // Plank bevel shadow groove
-      ctx.fillStyle = 'rgba(4, 12, 10, 0.85)';
-      ctx.fillRect(0, y0 + ph - 2.5, cw, 2.5);
-      ctx.fillStyle = 'rgba(72, 122, 110, 0.22)';
-      ctx.fillRect(0, y0, cw, 1.5);
-    }
-
-    // Subtle Pacific Northwest weathering & mossy speckles near edges and bottom
-    for (let m = 0; m < 120; m++) {
-      const mx = rand() * cw;
-      const my = rand() * ch;
-      const mr = 4 + rand() * 18;
-      const edgeBias = my > ch * 0.72 || mx < cw * 0.08 || mx > cw * 0.92 ? 0.09 : 0.035;
-      const mg = ctx.createRadialGradient(mx, my, 0, mx, my, mr);
-      mg.addColorStop(0, `rgba(22, 46, 28, ${edgeBias})`);
-      mg.addColorStop(1, 'rgba(22, 46, 28, 0)');
-      ctx.fillStyle = mg;
+  for (let i = 0; i < 4; i++) {
+    const x = rnd() * S;
+    const y = rnd() * H;
+    const r = 2 + rnd() * 4;
+    ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+    ctx.lineWidth = 1;
+    for (let k = 0; k < 3; k++) {
       ctx.beginPath();
-      ctx.arc(mx, my, mr, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.ellipse(x, y, r * (1 + k * 0.6), r * 0.5 * (1 + k * 0.6), 0, 0, Math.PI * 2);
+      ctx.stroke();
     }
-  };
-
-  paintPlanks(fctx, width, height);
-  paintPlanks(bctx, 512, 512);
-
-  // Top plank: "THE CITY OF"
-  drawTrackedBlockText(
-    fctx,
-    'THE  CITY  OF',
-    118,
-    plankH * 0.54,
-    13,
-    '900 44px "Arial Black", "Segoe UI Black", Impact, sans-serif'
-  );
-
-  // Staggered descending "F / O / R / K / S" down the left side (planks 1..5)
-  const forksLetters = [
-    { ch: 'F', x: 112, plank: 1 },
-    { ch: 'O', x: 158, plank: 2 },
-    { ch: 'R', x: 194, plank: 3 },
-    { ch: 'K', x: 266, plank: 4 },
-    { ch: 'S', x: 344, plank: 5 }
-  ];
-  fctx.save();
-  fctx.font = '900 60px "Arial Black", "Segoe UI Black", Impact, sans-serif';
-  fctx.textBaseline = 'middle';
-  fctx.textAlign = 'center';
-  for (const item of forksLetters) {
-    const cy = (item.plank + 0.52) * plankH;
-    fctx.fillStyle = 'rgba(6, 20, 17, 0.75)';
-    fctx.fillText(item.ch, item.x + 2.8, cy + 3.2);
-    fctx.fillStyle = '#eaf2ed';
-    fctx.fillText(item.ch, item.x, cy);
-  }
-  fctx.restore();
-
-  // Bottom plank (plank 6): "WELCOMES  YOU"
-  drawTrackedBlockText(
-    fctx,
-    'WELCOMES   YOU',
-    92,
-    plankH * 6.53,
-    14,
-    '900 46px "Arial Black", "Segoe UI Black", Impact, sans-serif'
-  );
-
-  const frontTex = new THREE.CanvasTexture(frontCanvas);
-  frontTex.encoding = THREE.sRGBEncoding;
-  frontTex.needsUpdate = true;
-
-  const backTex = new THREE.CanvasTexture(backCanvas);
-  backTex.encoding = THREE.sRGBEncoding;
-  backTex.needsUpdate = true;
-
-  return { frontTex, backTex };
-}
-
-/**
- * Draws the 512x512 circular Forks emblem texture matching the reference sign:
- * Olympic mountains + cloud in pale blue sky, tall evergreen tree on the left,
- * brown stacked logging truck + blue cab on the right, dark blue curving wave/river
- * below, and white salmon at the bottom inside a teal-rimmed dark green medallion.
- */
-function createForksEmblemTexture() {
-  const size = 512;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-
-  const cx = size * 0.5;
-  const cy = size * 0.5;
-  const outerR = size * 0.485;
-  const innerR = size * 0.445;
-
-  // Outer dark green bezel matching the signboard
-  ctx.fillStyle = '#0f332e';
-  ctx.fillRect(0, 0, size, size);
-
-  ctx.beginPath();
-  ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
-  ctx.fillStyle = '#123e38';
-  ctx.fill();
-
-  // Crisp bright teal-blue ring border
-  ctx.beginPath();
-  ctx.arc(cx, cy, innerR + 6, 0, Math.PI * 2);
-  ctx.strokeStyle = '#3da3c4';
-  ctx.lineWidth = 8;
-  ctx.stroke();
-
-  // Clip interior emblem scene
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(cx, cy, innerR, 0, Math.PI * 2);
-  ctx.clip();
-
-  // 1. Pale blue sky background
-  const skyGrad = ctx.createLinearGradient(0, cy - innerR, 0, cy + 40);
-  skyGrad.addColorStop(0, '#6db6d8');
-  skyGrad.addColorStop(1, '#a9d7ec');
-  ctx.fillStyle = skyGrad;
-  ctx.fillRect(0, 0, size, size);
-
-  // Small puffy white cloud upper-right
-  ctx.fillStyle = '#eef7fb';
-  ctx.beginPath();
-  ctx.arc(286, 98, 16, 0, Math.PI * 2);
-  ctx.arc(308, 94, 21, 0, Math.PI * 2);
-  ctx.arc(332, 99, 15, 0, Math.PI * 2);
-  ctx.arc(312, 105, 16, 0, Math.PI * 2);
-  ctx.fill();
-
-  // 2. Jagged snowy Olympic mountains across the upper-mid horizon
-  ctx.fillStyle = '#dceef7';
-  ctx.beginPath();
-  ctx.moveTo(20, 220);
-  ctx.lineTo(84, 154);
-  ctx.lineTo(126, 178);
-  ctx.lineTo(176, 128);
-  ctx.lineTo(222, 162);
-  ctx.lineTo(266, 146);
-  ctx.lineTo(316, 174);
-  ctx.lineTo(368, 134);
-  ctx.lineTo(426, 168);
-  ctx.lineTo(492, 150);
-  ctx.lineTo(492, 275);
-  ctx.lineTo(20, 275);
-  ctx.closePath();
-  ctx.fill();
-
-  // Mountain ridge shadows for crisp faceted depth
-  ctx.fillStyle = '#6da0bf';
-  ctx.beginPath();
-  ctx.moveTo(84, 154);
-  ctx.lineTo(106, 205);
-  ctx.lineTo(126, 178);
-  ctx.closePath();
-  ctx.moveTo(176, 128);
-  ctx.lineTo(198, 198);
-  ctx.lineTo(222, 162);
-  ctx.closePath();
-  ctx.moveTo(266, 146);
-  ctx.lineTo(292, 204);
-  ctx.lineTo(316, 174);
-  ctx.closePath();
-  ctx.moveTo(368, 134);
-  ctx.lineTo(395, 196);
-  ctx.lineTo(426, 168);
-  ctx.closePath();
-  ctx.fill();
-
-  // Light snowy/misty ground bench beneath mountains
-  ctx.fillStyle = '#d3e9f4';
-  ctx.fillRect(0, 215, size, 110);
-
-  // 3. Lower dark blue ocean/river basin
-  ctx.fillStyle = '#0d3f6b';
-  ctx.beginPath();
-  ctx.moveTo(20, 315);
-  ctx.quadraticCurveTo(155, 295, 290, 316);
-  ctx.quadraticCurveTo(400, 330, 492, 305);
-  ctx.lineTo(492, 492);
-  ctx.lineTo(20, 492);
-  ctx.closePath();
-  ctx.fill();
-
-  // Sweeping dark-blue wave curl on the lower-left under the tree
-  ctx.fillStyle = '#0b3861';
-  ctx.beginPath();
-  ctx.arc(134, 326, 72, Math.PI, Math.PI * 1.98);
-  ctx.quadraticCurveTo(180, 286, 155, 314);
-  ctx.quadraticCurveTo(132, 324, 118, 344);
-  ctx.lineTo(54, 344);
-  ctx.closePath();
-  ctx.fill();
-
-  // Jagged river reflection/shore ripples below the logging truck
-  ctx.fillStyle = '#0e416d';
-  ctx.beginPath();
-  ctx.moveTo(210, 298);
-  ctx.lineTo(255, 292);
-  ctx.lineTo(300, 304);
-  ctx.lineTo(355, 292);
-  ctx.lineTo(418, 305);
-  ctx.lineTo(458, 294);
-  ctx.lineTo(445, 318);
-  ctx.lineTo(378, 328);
-  ctx.lineTo(310, 322);
-  ctx.lineTo(245, 332);
-  ctx.closePath();
-  ctx.fill();
-
-  // 4. Tall evergreen conifer tree on the left-center
-  ctx.fillStyle = '#124f3c';
-  // Trunk
-  ctx.fillRect(184, 272, 16, 46);
-  // Tiered fir boughs (top to bottom)
-  const tiers = [
-    { topY: 138, botY: 186, halfW: 26 },
-    { topY: 168, botY: 222, halfW: 38 },
-    { topY: 204, botY: 258, halfW: 48 },
-    { topY: 238, botY: 288, halfW: 56 }
-  ];
-  for (const t of tiers) {
-    ctx.beginPath();
-    ctx.moveTo(192, t.topY);
-    ctx.lineTo(192 + t.halfW, t.botY);
-    ctx.lineTo(192 - t.halfW, t.botY);
-    ctx.closePath();
-    ctx.fill();
   }
 
-  // 5. Logging truck (center-right): stacked logs + chassis + steel-blue cab facing right
-  // Stacked brown logs trailer
-  const logColors = ['#5b3729', '#734736', '#4c2c21', '#693f2f'];
-  for (let row = 0; row < 3; row++) {
-    ctx.fillStyle = logColors[row];
-    ctx.fillRect(262, 224 + row * 12, 118, 10);
-    ctx.fillStyle = '#331c14';
-    ctx.fillRect(262, 233 + row * 12, 118, 2);
+  const img = ctx.getImageData(0, 0, S, H);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const n = (rnd() - 0.5) * 16;
+    d[i] += n;
+    d[i + 1] += n * 0.9;
+    d[i + 2] += n * 0.85;
   }
-  // Vertical log bunk stakes
-  ctx.fillStyle = '#1c262b';
-  ctx.fillRect(272, 222, 5, 42);
-  ctx.fillRect(365, 222, 5, 42);
-  // Truck bed / chassis rail
-  ctx.fillStyle = '#1a2328';
-  ctx.fillRect(260, 260, 174, 8);
-  // Wheels
-  const wheelXs = [278, 300, 352, 372, 418];
-  for (const wx of wheelXs) {
-    ctx.beginPath();
-    ctx.arc(wx, 272, 7.5, 0, Math.PI * 2);
-    ctx.fillStyle = '#141b1e';
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(wx, 272, 3, 0, Math.PI * 2);
-    ctx.fillStyle = '#6c8594';
-    ctx.fill();
-  }
-  // Steel-blue logging truck cab on the right
-  ctx.fillStyle = '#477691';
-  ctx.beginPath();
-  ctx.moveTo(392, 260);
-  ctx.lineTo(392, 222);
-  ctx.lineTo(422, 222);
-  ctx.lineTo(432, 240);
-  ctx.lineTo(444, 244);
-  ctx.lineTo(444, 260);
-  ctx.closePath();
-  ctx.fill();
-  // Cab window
-  ctx.fillStyle = '#b9dced';
-  ctx.beginPath();
-  ctx.moveTo(400, 228);
-  ctx.lineTo(418, 228);
-  ctx.lineTo(425, 241);
-  ctx.lineTo(400, 241);
-  ctx.closePath();
-  ctx.fill();
+  ctx.putImageData(img, 0, 0);
 
-  // 6. White salmon swimming left near the bottom of the blue basin
-  ctx.fillStyle = '#eef7fb';
-  ctx.beginPath();
-  ctx.moveTo(222, 398);
-  ctx.quadraticCurveTo(256, 378, 294, 394);
-  ctx.lineTo(312, 384);
-  ctx.lineTo(308, 398);
-  ctx.lineTo(312, 412);
-  ctx.lineTo(294, 402);
-  ctx.quadraticCurveTo(256, 418, 222, 398);
-  ctx.closePath();
-  ctx.fill();
-  // Small dorsal fin & eye dot
-  ctx.beginPath();
-  ctx.moveTo(258, 386);
-  ctx.lineTo(268, 378);
-  ctx.lineTo(274, 387);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = '#0d3f6b';
-  ctx.beginPath();
-  ctx.arc(233, 396, 2.2, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.restore();
-
-  // Crisp inner ring shadow stroke
-  ctx.beginPath();
-  ctx.arc(cx, cy, innerR, 0, Math.PI * 2);
-  ctx.strokeStyle = 'rgba(7, 25, 22, 0.55)';
-  ctx.lineWidth = 4;
-  ctx.stroke();
-
-  const tex = new THREE.CanvasTexture(canvas);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.encoding = THREE.sRGBEncoding;
-  tex.needsUpdate = true;
+  tex.anisotropy = anisotropy;
   return tex;
 }
 
-/**
- * Builds one merged BufferGeometry of 7 thick horizontal wooden planks with slight rustic
- * end-length irregularities. Group 0 = front (+Z) face mapped seamlessly across the whole
- * signboard; Group 1 = back (-Z), top, bottom, and plank ends.
- */
-function createMergedPlankBoardGeometry(boardW, boardH, boardD, plankCount = 7) {
-  const plankH = boardH / plankCount;
-  const frontPos = [];
-  const frontNor = [];
-  const frontUv = [];
-  const woodPos = [];
-  const woodNor = [];
-  const woodUv = [];
+function makePostTexture(anisotropy = 8) {
+  const S = 256;
+  const H = 512;
+  const cv = document.createElement('canvas');
+  cv.width = S;
+  cv.height = H;
+  const ctx = cv.getContext('2d');
+  const rnd = mulberry32(99173);
 
-  // Subtle authentic end overhang/recess per plank (matches rustic timber slabs in reference)
-  const leftJagged = [-0.02, 0.04, -0.04, 0.02, -0.05, 0.03, -0.01];
-  const rightJagged = [0.03, -0.03, 0.05, -0.02, 0.04, -0.03, 0.02];
+  ctx.fillStyle = '#5a4d3f';
+  ctx.fillRect(0, 0, S, H);
 
-  for (let p = 0; p < plankCount; p++) {
-    const lx = leftJagged[p % leftJagged.length];
-    const rx = rightJagged[p % rightJagged.length];
-    const w = boardW - lx + rx;
-    const centerX = (lx + rx) * 0.5;
-    // Top-to-bottom indexing: p=0 is top plank
-    const centerY = boardH * 0.5 - (p + 0.5) * plankH;
-    // Tiny visible 4mm horizontal gap/chamfer between planks
-    const h = plankH - 0.012;
-
-    const box = new THREE.BoxGeometry(w, h, boardD);
-    const nonIdx = box.toNonIndexed();
-    box.dispose();
-
-    const pos = nonIdx.attributes.position;
-    const nor = nonIdx.attributes.normal;
-    const uv = nonIdx.attributes.uv;
-
-    // In non-indexed BoxGeometry, faces are 6 vertices each: +x, -x, +y, -y, +z (idx 24..29), -z (30..35)
-    for (let i = 0; i < pos.count; i++) {
-      const vx = pos.getX(i) + centerX;
-      const vy = pos.getY(i) + centerY;
-      const vz = pos.getZ(i);
-      const nx = nor.getX(i);
-      const ny = nor.getY(i);
-      const nz = nor.getZ(i);
-
-      if (nz > 0.8) {
-        // Front face: map seamlessly to [0..1] across full board so text & seams align
-        frontPos.push(vx, vy, vz);
-        frontNor.push(nx, ny, nz);
-        const u = THREE.MathUtils.clamp(vx / boardW + 0.5, 0, 1);
-        const v = THREE.MathUtils.clamp(vy / boardH + 0.5, 0, 1);
-        frontUv.push(u, v);
-      } else {
-        woodPos.push(vx, vy, vz);
-        woodNor.push(nx, ny, nz);
-        const u = uv.getX(i);
-        const v = (p + uv.getY(i)) / plankCount;
-        woodUv.push(u, v);
-      }
-    }
-    nonIdx.dispose();
+  for (let i = 0; i < 500; i++) {
+    const x = rnd() * S;
+    const y = rnd() * H;
+    const len = 8 + rnd() * 90;
+    const v = rnd();
+    const dark = v < 0.55;
+    const r = dark ? 25 + v * 20 : 95 + v * 45;
+    const g = dark ? 20 + v * 15 : 82 + v * 40;
+    const b = dark ? 14 + v * 12 : 66 + v * 32;
+    ctx.strokeStyle = `rgba(${r | 0},${g | 0},${b | 0},${0.06 + rnd() * 0.20})`;
+    ctx.lineWidth = 0.5 + rnd() * 1.8;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + (rnd() - 0.5) * 3, y + len);
+    ctx.stroke();
   }
 
-  const frontVertCount = frontPos.length / 3;
-  const woodVertCount = woodPos.length / 3;
+  for (let i = 0; i < 30; i++) {
+    const x = rnd() * S;
+    const y = rnd() * H;
+    ctx.fillStyle = `rgba(140,140,130,${0.05 + rnd() * 0.10})`;
+    ctx.beginPath();
+    ctx.ellipse(x, y, 10 + rnd() * 40, 20 + rnd() * 80, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
-  const allPos = new Float32Array(frontPos.concat(woodPos));
-  const allNor = new Float32Array(frontNor.concat(woodNor));
-  const allUv = new Float32Array(frontUv.concat(woodUv));
+  const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.encoding = THREE.sRGBEncoding;
+  tex.anisotropy = anisotropy;
+  return tex;
+}
 
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(allPos, 3));
-  geo.setAttribute('normal', new THREE.BufferAttribute(allNor, 3));
-  geo.setAttribute('uv', new THREE.BufferAttribute(allUv, 2));
-  geo.addGroup(0, frontVertCount, 0);
-  geo.addGroup(frontVertCount, woodVertCount, 1);
-  geo.computeBoundingSphere();
-  return geo;
+/* ============================================================
+   TEXT & EMBLEM TEXTURES (from prototype model)
+   ============================================================ */
+const TEXT_COLOR = '#e4ede8';
+
+function makeLineTexture(text, fontSize = 110, letterSpacing = 8, anisotropy = 8) {
+  const cv = document.createElement('canvas');
+  const ctx = cv.getContext('2d');
+  const font = `900 ${fontSize}px "Arial Narrow", "Impact", sans-serif`;
+
+  ctx.font = font;
+  const chars = text.split('');
+  const widths = chars.map(ch => ctx.measureText(ch).width);
+  const total = widths.reduce((a, b) => a + b, 0) + letterSpacing * (chars.length - 1);
+
+  cv.width = Math.max(64, Math.ceil(total) + 60);
+  cv.height = Math.ceil(fontSize * 1.45);
+
+  ctx.font = font;
+  ctx.fillStyle = TEXT_COLOR;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+
+  let x = 30;
+  const y = cv.height * 0.54;
+  for (let i = 0; i < chars.length; i++) {
+    ctx.fillText(chars[i], x, y);
+    x += widths[i] + letterSpacing;
+  }
+
+  const tex = new THREE.CanvasTexture(cv);
+  tex.encoding = THREE.sRGBEncoding;
+  tex.anisotropy = anisotropy;
+  return { texture: tex, aspect: cv.width / cv.height };
+}
+
+function makeLetterTexture(letter, fontSize = 110, anisotropy = 8) {
+  const cv = document.createElement('canvas');
+  const ctx = cv.getContext('2d');
+  const font = `900 ${fontSize}px "Arial Narrow", "Impact", sans-serif`;
+
+  ctx.font = font;
+  const w = ctx.measureText(letter).width;
+  cv.width = Math.max(48, Math.ceil(w) + 40);
+  cv.height = Math.ceil(fontSize * 1.45);
+
+  ctx.font = font;
+  ctx.fillStyle = TEXT_COLOR;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'center';
+  ctx.fillText(letter, cv.width / 2, cv.height * 0.54);
+
+  const tex = new THREE.CanvasTexture(cv);
+  tex.encoding = THREE.sRGBEncoding;
+  tex.anisotropy = anisotropy;
+  return { texture: tex, aspect: cv.width / cv.height };
+}
+
+function makeEmblemTexture(anisotropy = 8) {
+  const S = 512;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = S;
+  const ctx = cv.getContext('2d');
+  const cx = S / 2;
+  const cy = S / 2;
+  const R = S * 0.46;
+
+  ctx.fillStyle = '#1b2e4a';
+  ctx.fillRect(0, 0, S, S);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, R, 0, Math.PI * 2);
+  ctx.clip();
+
+  const skyGrad = ctx.createLinearGradient(0, cy - R, 0, cy + R);
+  skyGrad.addColorStop(0, '#b8dcec');
+  skyGrad.addColorStop(0.55, '#a8d0e4');
+  skyGrad.addColorStop(1, '#8cbcd8');
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
+
+  ctx.fillStyle = 'rgba(255,255,255,0.75)';
+  for (const c of [
+    { x: 140, y: 150, rx: 42, ry: 16 },
+    { x: 175, y: 138, rx: 30, ry: 12 },
+    { x: 380, y: 175, rx: 36, ry: 14 },
+    { x: 410, y: 165, rx: 26, ry: 10 }
+  ]) {
+    ctx.beginPath();
+    ctx.ellipse(c.x, c.y, c.rx, c.ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.fillStyle = '#cfe4ee';
+  ctx.beginPath();
+  ctx.moveTo(60, 300);
+  ctx.lineTo(130, 200);
+  ctx.lineTo(180, 250);
+  ctx.lineTo(230, 190);
+  ctx.lineTo(300, 260);
+  ctx.lineTo(350, 210);
+  ctx.lineTo(430, 290);
+  ctx.lineTo(460, 300);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#a8c8dc';
+  ctx.beginPath();
+  ctx.moveTo(50, 320);
+  ctx.lineTo(110, 240);
+  ctx.lineTo(160, 285);
+  ctx.lineTo(210, 230);
+  ctx.lineTo(270, 290);
+  ctx.lineTo(330, 250);
+  ctx.lineTo(390, 300);
+  ctx.lineTo(470, 320);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle = '#5a7a94';
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(110, 240); ctx.lineTo(130, 265); ctx.lineTo(150, 255); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(210, 230); ctx.lineTo(230, 255); ctx.lineTo(250, 245); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(330, 250); ctx.lineTo(350, 270); ctx.lineTo(370, 262); ctx.stroke();
+
+  ctx.fillStyle = '#3d80a8';
+  ctx.beginPath();
+  ctx.moveTo(cx - R, cy + 100);
+  ctx.quadraticCurveTo(cx - R * 0.4, cy + 80, cx, cy + 100);
+  ctx.quadraticCurveTo(cx + R * 0.5, cy + 120, cx + R, cy + 100);
+  ctx.lineTo(cx + R, cy + R);
+  ctx.lineTo(cx - R, cy + R);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#5a9ac0';
+  ctx.beginPath();
+  ctx.moveTo(cx - R, cy + 150);
+  ctx.quadraticCurveTo(cx - R * 0.3, cy + 130, cx, cy + 150);
+  ctx.quadraticCurveTo(cx + R * 0.4, cy + 170, cx + R, cy + 150);
+  ctx.lineTo(cx + R, cy + R);
+  ctx.lineTo(cx - R, cy + R);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 6; i++) {
+    const y = cy + 130 + i * 18;
+    const off = (i % 2) * 20;
+    ctx.beginPath();
+    ctx.moveTo(cx - 160 + off, y);
+    ctx.bezierCurveTo(cx - 120 + off, y - 6, cx - 80 + off, y + 6, cx - 40 + off, y);
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = '#1b3a5a';
+  ctx.beginPath();
+  ctx.ellipse(cx + 120, cy + 200, 90, 30, -0.15, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#2c5a3a';
+  ctx.beginPath(); ctx.moveTo(180, 250); ctx.lineTo(160, 300); ctx.lineTo(200, 300); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(180, 270); ctx.lineTo(155, 320); ctx.lineTo(205, 320); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#4a2e1a';
+  ctx.fillRect(176, 318, 8, 20);
+
+  ctx.fillStyle = '#6a4a3a';
+  fillRoundRect(ctx, 320, 300, 55, 20, 4);
+  ctx.fillStyle = '#4a3226';
+  fillRoundRect(ctx, 330, 288, 32, 16, 4);
+  ctx.fillStyle = '#9cc2d8';
+  ctx.fillRect(334, 291, 10, 8);
+  ctx.fillRect(348, 291, 10, 8);
+  ctx.fillStyle = '#1a1a1a';
+  ctx.beginPath(); ctx.arc(332, 322, 6, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(362, 322, 6, 0, Math.PI * 2); ctx.fill();
+
+  ctx.restore();
+
+  ctx.strokeStyle = '#1b2e4a';
+  ctx.lineWidth = 16;
+  ctx.beginPath();
+  ctx.arc(cx, cy, R - 6, 0, Math.PI * 2);
+  ctx.stroke();
+
+  const tex = new THREE.CanvasTexture(cv);
+  tex.encoding = THREE.sRGBEncoding;
+  tex.anisotropy = anisotropy;
+  return tex;
+}
+
+function makePlankShape(width, height, rough, rnd) {
+  const shape = new THREE.Shape();
+  const pts = [];
+  const W = width * 0.5;
+  const H = height * 0.5;
+
+  for (let i = 0; i <= 14; i++) pts.push([-W + width * (i / 14), H + (rnd() - 0.5) * rough]);
+  for (let i = 1; i <= 3; i++) pts.push([W + (rnd() - 0.5) * rough, H - height * (i / 3)]);
+  for (let i = 1; i <= 14; i++) pts.push([W - width * (i / 14), -H + (rnd() - 0.5) * rough]);
+  for (let i = 1; i < 3; i++) pts.push([-W + (rnd() - 0.5) * rough, -H + height * (i / 3)]);
+
+  shape.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) shape.lineTo(pts[i][0], pts[i][1]);
+  shape.closePath();
+  return shape;
+}
+
+function remapPlankUVs(geo, width, height) {
+  const pos = geo.attributes.position;
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < uv.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    uv.setXY(i, (x + width * 0.5) / width, (y + height * 0.5) / height);
+  }
+  uv.needsUpdate = true;
 }
 
 export class StartingArea {
@@ -641,12 +519,50 @@ export class StartingArea {
     return mat;
   }
 
-  _applyTextureQuality(tex) {
-    if (!tex) return;
-    const maxAniso = this.renderer && this.renderer.capabilities && typeof this.renderer.capabilities.getMaxAnisotropy === 'function'
-      ? Math.min(8, this.renderer.capabilities.getMaxAnisotropy())
-      : 4;
-    tex.anisotropy = maxAniso;
+  _getMaxAnisotropy() {
+    if (this.renderer && this.renderer.capabilities && typeof this.renderer.capabilities.getMaxAnisotropy === 'function') {
+      return Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+    }
+    return 4;
+  }
+
+  _createTextMesh(texture, aspect, worldHeight, z, shadowOffset = 0.014) {
+    const group = new THREE.Group();
+    const w = worldHeight * aspect;
+
+    const frontGeo = new THREE.PlaneGeometry(w, worldHeight);
+    const frontMat = new THREE.MeshStandardMaterial({
+      map: texture,
+      transparent: true,
+      alphaTest: 0.45,
+      side: THREE.DoubleSide,
+      depthWrite: true,
+      roughness: 0.85,
+      metalness: 0.02,
+      color: 0xffffff
+    });
+    this._trackWetMat(frontMat, 0.44, 0xc8d2ce);
+    const front = new THREE.Mesh(frontGeo, frontMat);
+    front.position.z = z;
+    group.add(front);
+
+    const shadowGeo = frontGeo.clone();
+    const shadowMat = new THREE.MeshStandardMaterial({
+      map: texture,
+      transparent: true,
+      alphaTest: 0.45,
+      side: THREE.DoubleSide,
+      color: 0x0a1a14,
+      roughness: 0.92,
+      metalness: 0.0,
+      depthWrite: false
+    });
+    const shadow = new THREE.Mesh(shadowGeo, shadowMat);
+    shadow.position.set(-shadowOffset, -shadowOffset, z - 0.012);
+    group.add(shadow);
+
+    this._disposables.push(frontGeo, shadowGeo, frontMat, shadowMat);
+    return group;
   }
 
   build() {
@@ -656,10 +572,6 @@ export class StartingArea {
     this.setMood(this.initialMood);
   }
 
-  /**
-   * Subtle flared gravel/dirt trailhead apron seated cleanly at the start clearing
-   * and blending into the continuous Trails.js ribbon beneath the Forks sign.
-   */
   buildTrailheadApron() {
     if (!this.trails || !this.trails.trailTexture) return;
 
@@ -676,7 +588,6 @@ export class StartingArea {
       const t = i / segs;
       const z = zStart + (zEnd - zStart) * t;
       const cx = getTrailCenterX(z);
-      // Slight natural trailhead turnout pad around z=0..+3.5 tapering smoothly into main 3.1m trail
       const padBell = Math.sin(Math.min(1, t * 1.15) * Math.PI);
       const tailTaper = t < 0.18 ? t / 0.18 : 1.0;
       const width = (2.9 + padBell * 1.65) * (0.65 + 0.35 * tailTaper);
@@ -736,185 +647,196 @@ export class StartingArea {
   }
 
   /**
-   * Constructs the fixed "THE CITY OF FORKS WELCOMES YOU" wooden sign straddling the trail
-   * at START_SIGN_Z with full walking & camera clearance underneath.
+   * Builds the 3D Forks Welcome Sign adapted from the user's isolated prototype:
+   * - 6 extruded rough-edged dark forest-green wooden planks
+   * - Elevated bottom height (2.85m above ground) so the 1.72m player & camera pass underneath cleanly
+   * - Support posts placed on the trail shoulders (±1.88m)
+   * - Dimensional offset text ("THE CITY OF", diagonal "F O R K S", "WELCOMES YOU")
+   * - Circular 3D emblem medallion + torus frame ring
    */
   buildForksWelcomeSign() {
-    const g = this.textures;
     const signGroup = new THREE.Group();
     signGroup.name = 'ForksWelcomeSign';
 
     const centerGroundY = getTerrainHeight(START_SIGN_X, START_SIGN_Z);
-    // Elevate board bottom 2.82m above trail ground so 1.72m camera passes underneath with >1.0m headroom
-    const boardBottomClearance = 2.82;
-    const boardW = 5.18;
-    const boardH = 2.42;
-    const boardD = 0.16;
-    const boardCenterY = centerGroundY + boardBottomClearance + boardH * 0.5;
+    signGroup.position.set(START_SIGN_X, centerGroundY, START_SIGN_Z);
+    signGroup.rotation.y = START_SIGN_YAW;
 
-    // 1. Two thick cylindrical weathered timber posts seated into ground on either side of the trail
+    const rnd = mulberry32(20240517);
+    const rr = (a, b) => a + (b - a) * rnd();
+    const aniso = this._getMaxAnisotropy();
+
+    // Elevated high enough above ground (2.85m vs 1.72m camera) for unobstructed walk-through clearance
+    const BOARD_BOTTOM_Y = 2.85;
+    const BOARD_WIDTH = 5.5;
+    const PLANK_COUNT = 6;
+    const BOARD_HEIGHT = 3.72;
+    const PLANK_HEIGHT = BOARD_HEIGHT / PLANK_COUNT;
+    const BOARD_FRONT_Z = 0.10;
+
+    const woodTextures = [
+      makeWoodTexture('#173e35', '#0d2823', 101, aniso),
+      makeWoodTexture('#1a4238', '#0f2a25', 202, aniso),
+      makeWoodTexture('#153a32', '#0a241f', 303, aniso),
+      makeWoodTexture('#1d463c', '#102b26', 404, aniso)
+    ];
+    this._disposables.push(...woodTextures);
+
+    let cumulativeY = BOARD_BOTTOM_Y;
+    for (let i = 0; i < PLANK_COUNT; i++) {
+      const pw = BOARD_WIDTH + rr(-0.09, 0.06);
+      const ph = PLANK_HEIGHT + rr(-0.015, 0.015);
+      const pd = 0.18 + rr(-0.02, 0.02);
+
+      const shape = makePlankShape(pw, ph, 0.012, rnd);
+      const geo = new THREE.ExtrudeGeometry(shape, { depth: pd, bevelEnabled: false, curveSegments: 1 });
+      remapPlankUVs(geo, pw, ph);
+      geo.translate(0, cumulativeY + ph * 0.5, BOARD_FRONT_Z - pd);
+      geo.computeBoundingSphere();
+
+      const woodTex = woodTextures[i % woodTextures.length];
+      const mat = new THREE.MeshStandardMaterial({
+        map: woodTex,
+        roughness: 0.92,
+        metalness: 0.0,
+        bumpMap: woodTex,
+        bumpScale: 0.008,
+        color: 0xffffff
+      });
+      this._trackWetMat(mat, 0.42, 0xc8d2ce);
+
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      signGroup.add(mesh);
+
+      this._disposables.push(geo, mat);
+      cumulativeY += ph + 0.006;
+    }
+
+    const boardTopY = cumulativeY;
+    const boardMidY = BOARD_BOTTOM_Y + (boardTopY - BOARD_BOTTOM_Y) * 0.5;
+
+    // Two thick weathered timber support posts straddling the 3.1m trail cleanly at ±1.88m
+    const postTex = makePostTexture(aniso);
     const postMat = new THREE.MeshStandardMaterial({
-      map: g['bark-map'],
-      normalMap: g['bark-nor'],
-      normalScale: new THREE.Vector2(1.15, 1.15),
-      roughnessMap: g['bark-rough'],
-      roughness: 0.94,
+      map: postTex,
+      roughness: 0.96,
       metalness: 0.0,
-      color: 0x6c6e62
-    });
-    this._trackWetMat(postMat, 0.44, 0x4b4f4a);
-
-    const postGeo = new THREE.CylinderGeometry(0.20, 0.25, 1.0, 12);
-    postGeo.translate(0, 0.5, 0);
-    postGeo.computeBoundingSphere();
-
-    const boardTopY = boardCenterY + boardH * 0.5;
-    for (let i = 0; i < START_SIGN_POSTS.length; i++) {
-      const p = START_SIGN_POSTS[i];
-      const py = getTerrainHeight(p.x, p.z);
-      const baseDepth = 0.55;
-      const topTarget = boardTopY - 0.16;
-      const totalH = Math.max(4.5, topTarget - (py - baseDepth));
-
-      const postMesh = new THREE.Mesh(postGeo, postMat);
-      postMesh.position.set(p.x, py - baseDepth, p.z);
-      postMesh.scale.set(1, totalH, 1);
-      postMesh.rotation.y = i === 0 ? 0.4 : 2.1;
-      postMesh.castShadow = true;
-      postMesh.receiveShadow = true;
-      this.root.add(postMesh);
-    }
-
-    // Group positioned at trail center & oriented perpendicular to the trail tangent
-    const boardAnchor = new THREE.Group();
-    boardAnchor.position.set(START_SIGN_X, boardCenterY, START_SIGN_Z);
-    boardAnchor.rotation.y = START_SIGN_YAW;
-    signGroup.add(boardAnchor);
-
-    // 2. 7-plank rustic signboard geometry with front painted face & weathered dark green wood body
-    const { frontTex, backTex } = createForksBoardTextures();
-    this._applyTextureQuality(frontTex);
-    this._applyTextureQuality(backTex);
-
-    const frontMat = new THREE.MeshStandardMaterial({
-      map: frontTex,
-      normalMap: g['bark-nor'],
-      normalScale: new THREE.Vector2(0.18, 0.18),
-      roughness: 0.84,
-      metalness: 0.03,
       color: 0xffffff
     });
-    const backWoodMat = new THREE.MeshStandardMaterial({
-      map: backTex,
-      normalMap: g['bark-nor'],
-      normalScale: new THREE.Vector2(0.28, 0.28),
-      roughness: 0.90,
-      metalness: 0.02,
-      color: 0xf4f7f5
-    });
-    this._trackWetMat(frontMat, 0.42, 0xc8d2ce);
-    this._trackWetMat(backWoodMat, 0.44, 0xc2ccc8);
+    this._trackWetMat(postMat, 0.46, 0xc0c8c4);
+    this._disposables.push(postTex, postMat);
 
-    const boardGeo = createMergedPlankBoardGeometry(boardW, boardH, boardD, 7);
-    const boardMesh = new THREE.Mesh(boardGeo, [frontMat, backWoodMat]);
-    // Very slight organic tilt (~0.7 deg) like the weathered roadside timber sign
-    boardMesh.rotation.z = 0.012;
-    boardMesh.castShadow = true;
-    boardMesh.receiveShadow = true;
-    boardAnchor.add(boardMesh);
+    const postOffsets = [-START_SIGN_POST_HALF_SPAN, START_SIGN_POST_HALF_SPAN];
+    for (let i = 0; i < postOffsets.length; i++) {
+      const px = postOffsets[i];
+      const worldPost = START_SIGN_POSTS[i];
+      const postGroundLocalY = (worldPost ? getTerrainHeight(worldPost.x, worldPost.z) : centerGroundY) - centerGroundY;
+      const baseY = postGroundLocalY - 0.55;
+      const topY = boardTopY - 0.14;
+      const postH = Math.max(5.8, topY - baseY);
 
-    // 3. Raised circular Forks emblem medallion mounted proud on the right side of the front face
-    const emblemTex = createForksEmblemTexture();
-    this._applyTextureQuality(emblemTex);
+      const pg = new THREE.CylinderGeometry(0.22, 0.28, postH, 10, 1);
+      pg.translate(px, baseY + postH * 0.5, -0.22);
+      pg.computeBoundingSphere();
 
-    const emblemRimMat = new THREE.MeshStandardMaterial({
-      roughness: 0.85,
-      metalness: 0.04,
-      color: 0x103832
-    });
-    const emblemFaceMat = new THREE.MeshStandardMaterial({
-      map: emblemTex,
-      roughness: 0.68,
-      metalness: 0.05,
-      color: 0xffffff
-    });
-    this._trackWetMat(emblemRimMat, 0.4, 0x0c2c28);
-    this._trackWetMat(emblemFaceMat, 0.34, 0xc8d4d2);
-
-    const emblemR = 0.74;
-    const emblemGeo = new THREE.CylinderGeometry(emblemR, emblemR * 1.02, 0.046, 36);
-    emblemGeo.rotateX(Math.PI / 2);
-    const ePos = emblemGeo.attributes.position;
-    const eUv = emblemGeo.attributes.uv;
-    for (let i = 0; i < ePos.count; i++) {
-      eUv.setXY(
-        i,
-        THREE.MathUtils.clamp(ePos.getX(i) / (emblemR * 2) + 0.5, 0, 1),
-        THREE.MathUtils.clamp(ePos.getY(i) / (emblemR * 2) + 0.5, 0, 1)
-      );
-    }
-    eUv.needsUpdate = true;
-    emblemGeo.computeBoundingSphere();
-    // CylinderGeometry groups: 0=side, 1=top (+Z after rotateX(+PI/2)), 2=bottom
-    const emblemMesh = new THREE.Mesh(emblemGeo, [emblemRimMat, emblemFaceMat, emblemRimMat]);
-    emblemMesh.position.set(0.93, 0.06, boardD * 0.5 + 0.024);
-    emblemMesh.rotation.z = 0.012;
-    emblemMesh.receiveShadow = true;
-    boardAnchor.add(emblemMesh);
-
-    // 4. Two horizontal rear timber cross-rails behind the board tying into the support posts
-    const railGeo = new THREE.BoxGeometry(4.25, 0.13, 0.11);
-    railGeo.computeBoundingSphere();
-    const railMat = new THREE.MeshStandardMaterial({
-      map: g['bark-map'],
-      roughness: 0.93,
-      metalness: 0.0,
-      color: 0x4f544a
-    });
-    this._trackWetMat(railMat, 0.46, 0x3b403c);
-    for (const ry of [-0.56, 0.56]) {
-      const rail = new THREE.Mesh(railGeo, railMat);
-      rail.position.set(0, ry, -boardD * 0.5 - 0.055);
-      boardAnchor.add(rail);
+      const pMesh = new THREE.Mesh(pg, postMat);
+      pMesh.castShadow = true;
+      pMesh.receiveShadow = true;
+      signGroup.add(pMesh);
+      this._disposables.push(pg);
     }
 
-    // 5. Two small top dark-metal floodlight hoods perched above "THE" and "OF" as in the reference
-    const metalMat = new THREE.MeshStandardMaterial({
-      roughness: 0.62,
-      metalness: 0.45,
-      color: 0x22292a
-    });
-    this._trackWetMat(metalMat, 0.28, 0x1c2324);
-    const armGeo = new THREE.BoxGeometry(0.05, 0.14, 0.18);
-    const hoodGeo = new THREE.CylinderGeometry(0.075, 0.105, 0.16, 10);
-    hoodGeo.rotateX(0.75);
-    for (const lx of [-1.42, 1.06]) {
-      const arm = new THREE.Mesh(armGeo, metalMat);
-      arm.position.set(lx, boardH * 0.5 + 0.06, 0.08);
-      boardAnchor.add(arm);
-
-      const hood = new THREE.Mesh(hoodGeo, metalMat);
-      hood.position.set(lx, boardH * 0.5 + 0.13, 0.19);
-      boardAnchor.add(hood);
+    // "THE CITY OF"
+    {
+      const { texture, aspect } = makeLineTexture('THE CITY OF', 110, 10, aniso);
+      const mesh = this._createTextMesh(texture, aspect, 0.44, BOARD_FRONT_Z + 0.035);
+      mesh.position.set(0.15, boardTopY - 0.50, 0);
+      signGroup.add(mesh);
+      this._disposables.push(texture);
     }
 
+    // "WELCOMES YOU"
+    {
+      const { texture, aspect } = makeLineTexture('WELCOMES YOU', 110, 9, aniso);
+      const mesh = this._createTextMesh(texture, aspect, 0.42, BOARD_FRONT_Z + 0.035);
+      mesh.position.set(0.25, BOARD_BOTTOM_Y + PLANK_HEIGHT * 0.48, 0);
+      signGroup.add(mesh);
+      this._disposables.push(texture);
+    }
+
+    // "FORKS" — staggered diagonal cascade on the left side
+    {
+      const letters = ['F', 'O', 'R', 'K', 'S'];
+      const startY = boardTopY - 1.02;
+      const startX = -1.95;
+      const stepY = -0.50;
+      const stepX = 0.22;
+      const letterH = 0.43;
+
+      for (let i = 0; i < letters.length; i++) {
+        const { texture, aspect } = makeLetterTexture(letters[i], 110, aniso);
+        const mesh = this._createTextMesh(texture, aspect, letterH, BOARD_FRONT_Z + 0.035, 0.012);
+        mesh.position.set(startX + i * stepX, startY + i * stepY, 0);
+        signGroup.add(mesh);
+        this._disposables.push(texture);
+      }
+    }
+
+    // Circular Emblem + Torus Rim positioned on the right side
+    {
+      const emblemTex = makeEmblemTexture(aniso);
+      const radius = 0.68;
+      const depth = 0.08;
+      const emblemX = 1.42;
+      const emblemY = boardMidY + 0.04;
+
+      const cylGeo = new THREE.CylinderGeometry(radius, radius, depth, 48, 1, false);
+      cylGeo.rotateX(Math.PI / 2);
+      const ePos = cylGeo.attributes.position;
+      const eUv = cylGeo.attributes.uv;
+      for (let i = 0; i < ePos.count; i++) {
+        eUv.setXY(
+          i,
+          THREE.MathUtils.clamp(ePos.getX(i) / (radius * 2) + 0.5, 0, 1),
+          THREE.MathUtils.clamp(ePos.getY(i) / (radius * 2) + 0.5, 0, 1)
+        );
+      }
+      eUv.needsUpdate = true;
+      cylGeo.translate(emblemX, emblemY, 0.16);
+      cylGeo.computeBoundingSphere();
+
+      const sideMat = new THREE.MeshStandardMaterial({ color: 0x1b2e4a, roughness: 0.7, metalness: 0.0 });
+      const frontMat = new THREE.MeshStandardMaterial({ map: emblemTex, roughness: 0.55, metalness: 0.0, color: 0xffffff });
+      const backMat = new THREE.MeshStandardMaterial({ color: 0x1b2e4a, roughness: 0.8, metalness: 0.0 });
+      this._trackWetMat(sideMat, 0.36, 0x15253c);
+      this._trackWetMat(frontMat, 0.30, 0xcad4d6);
+
+      const emblem = new THREE.Mesh(cylGeo, [sideMat, frontMat, backMat]);
+      emblem.castShadow = true;
+      emblem.receiveShadow = true;
+      signGroup.add(emblem);
+
+      const torusGeo = new THREE.TorusGeometry(radius + 0.005, 0.045, 10, 48);
+      const torusMat = new THREE.MeshStandardMaterial({ color: 0x1b2e4a, roughness: 0.65, metalness: 0.0 });
+      this._trackWetMat(torusMat, 0.34, 0x15253c);
+
+      const torus = new THREE.Mesh(torusGeo, torusMat);
+      torus.position.set(emblemX, emblemY, 0.205);
+      torus.castShadow = true;
+      signGroup.add(torus);
+
+      this._disposables.push(emblemTex, cylGeo, sideMat, frontMat, backMat, torusGeo, torusMat);
+    }
+
+    // Store structural dimensions on userData for inspection / verification
+    signGroup.userData.boardBottomY = BOARD_BOTTOM_Y;
+    signGroup.userData.boardTopY = boardTopY;
+    signGroup.userData.boardMidY = boardMidY;
     this.root.add(signGroup);
-    this._disposables.push(
-      postGeo, postMat,
-      frontTex, backTex, frontMat, backWoodMat, boardGeo,
-      emblemTex, emblemGeo, emblemRimMat, emblemFaceMat,
-      railGeo, railMat,
-      metalMat, armGeo, hoodGeo
-    );
   }
 
-  /**
-   * Understated Pacific Northwest surroundings:
-   * - Framing evergreens flanking the sign shoulders without crowding it
-   * - Dense natural evergreen back-stop grove behind START_BACK_LIMIT_Z (+5.5) so turning around
-   *   shows real deep forest rather than an empty corridor
-   * - Mossy boulders, ferns, and understory shrubs around post bases & trailhead perimeter
-   */
   buildStartingScenery() {
     const rand = createSeededRandom(200911);
     const g = this.textures;
@@ -926,14 +848,13 @@ export class StartingArea {
     const rockItems = [];
     const logItems = [];
 
-    // 1. Flanking framing evergreens & saplings near the sign shoulders (always clear of sign width)
     const signFlankOffsets = [
-      { dx: -5.4, dz: -1.8, scale: 1.08 },
-      { dx: 5.5, dz: -1.4, scale: 1.12 },
-      { dx: -6.8, dz: 2.2, scale: 0.96 },
-      { dx: 6.7, dz: 2.8, scale: 1.02 },
-      { dx: -4.9, dz: -5.2, scale: 0.92 },
-      { dx: 5.1, dz: -5.6, scale: 0.98 }
+      { dx: -5.6, dz: -1.8, scale: 1.08 },
+      { dx: 5.7, dz: -1.4, scale: 1.12 },
+      { dx: -6.9, dz: 2.2, scale: 0.96 },
+      { dx: 6.8, dz: 2.8, scale: 1.02 },
+      { dx: -5.1, dz: -5.2, scale: 0.92 },
+      { dx: 5.3, dz: -5.6, scale: 0.98 }
     ];
     for (const f of signFlankOffsets) {
       treeItems.push({
@@ -945,10 +866,10 @@ export class StartingArea {
     }
 
     const flankSaplings = [
-      { dx: -4.2, dz: -0.9, scale: 0.75 },
-      { dx: 4.3, dz: -1.1, scale: 0.8 },
-      { dx: -4.6, dz: 3.1, scale: 0.68 },
-      { dx: 4.8, dz: 2.4, scale: 0.72 }
+      { dx: -4.4, dz: -0.9, scale: 0.75 },
+      { dx: 4.5, dz: -1.1, scale: 0.8 },
+      { dx: -4.7, dz: 3.1, scale: 0.68 },
+      { dx: 4.9, dz: 2.4, scale: 0.72 }
     ];
     for (const s of flankSaplings) {
       saplingItems.push({
@@ -959,7 +880,6 @@ export class StartingArea {
       });
     }
 
-    // 2. Natural wooded back-stop grove behind START_BACK_LIMIT_Z (+5.5 -> +20)
     for (let i = 0; i < 24; i++) {
       const z = 7.4 + (i / 24) * 14.5 + (rand() - 0.5) * 1.1;
       const cx = getTrailCenterX(z);
@@ -984,7 +904,6 @@ export class StartingArea {
       });
     }
 
-    // Fallen mossy nurse log partially framing the rear trailhead boundary (at z = +6.7)
     logItems.push({
       x: getTrailCenterX(6.8) - 1.2,
       z: 6.8,
@@ -996,10 +915,8 @@ export class StartingArea {
       sz: 0.95
     });
 
-    // 3. Mossy rocks, ferns & understory bushes nestled around sign post bases & clearing edges
     for (const post of START_SIGN_POSTS) {
       const side = post.x >= START_SIGN_X ? 1 : -1;
-      // 2 mossy rocks & fern tufts tucked just outside each post base
       rockItems.push({
         x: post.x + side * 0.62,
         z: post.z + 0.35,
@@ -1032,7 +949,6 @@ export class StartingArea {
       });
     }
 
-    // Subtle trailside & rear perimeter ferns, bushes, and moss rocks
     for (let i = 0; i < 42; i++) {
       const z = -18 + rand() * 31;
       const cx = getTrailCenterX(z);
@@ -1055,7 +971,6 @@ export class StartingArea {
       }
     }
 
-    // Materials reusing shared SceneManager textures (never disposed by StartingArea)
     const barkMat = new THREE.MeshStandardMaterial({
       map: g['bark-map'],
       normalMap: g['bark-nor'],

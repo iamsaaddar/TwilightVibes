@@ -155,7 +155,7 @@ export class EnvironmentBuilder {
         z: startZ
       },
       yaw: signYaw,
-      pitch: 0.03
+      pitch: 0.06
     };
   }
 
