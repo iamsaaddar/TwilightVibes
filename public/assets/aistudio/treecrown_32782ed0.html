@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Douglas-fir Crown — Ultra-lightweight</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0f1418; }
+  body { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  canvas { display: block; }
+  #hint {
+    position: fixed; bottom: 14px; left: 16px; font-size: 11px;
+    color: rgba(200, 210, 220, 0.4); pointer-events: none;
+    letter-spacing: 0.06em; text-shadow: 0 1px 2px rgba(0,0,0,0.8);
+  }
+</style>
+</head>
+<body>
+<div id="hint">drag to orbit · scroll to zoom</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* ============================================================
+   DETERMINISTIC RNG
+   ============================================================ */
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const rand = mulberry32(20240517);
+const rr = (a, b) => a + (b - a) * rand();
+
+/* ============================================================
+   RENDERER / SCENE / CAMERA
+   ============================================================ */
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x141a1e);
+scene.fog = new THREE.FogExp2(0x141a1e, 0.012);
+
+const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 60);
+camera.position.set(9, 9.5, 12);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 5.2, 0);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.minDistance = 3;
+controls.maxDistance = 26;
+controls.maxPolarAngle = Math.PI * 0.58;
+controls.update();
+
+/* ============================================================
+   LIGHTING
+   ============================================================ */
+scene.add(new THREE.HemisphereLight(0xb8d0e8, 0x1a2018, 1.2));
+
+const sun = new THREE.DirectionalLight(0xfff2dc, 2.0);
+sun.position.set(10, 14, 8);
+scene.add(sun);
+
+const fill = new THREE.DirectionalLight(0x8fb0d0, 0.5);
+fill.position.set(-8, 6, -6);
+scene.add(fill);
+
+/* ============================================================
+   NEEDLE SPRAY TEXTURE
+   Single 512×512 alpha texture used by every card.
+   ============================================================ */
+function makeNeedleSpray() {
+  const S = 512;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = S;
+  const ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, S, S);
+
+  const cx = S / 2, cy = S / 2;
+
+  // Dense radial needle spray — 1400 strokes
+  const NEEDLES = 1400;
+  for (let i = 0; i < NEEDLES; i++) {
+    const angle = rand() * Math.PI * 2;
+    const dist = Math.pow(rand(), 0.65) * (S * 0.47);
+    const x = cx + Math.cos(angle) * dist;
+    const y = cy + Math.sin(angle) * dist;
+
+    const ang = angle + (rand() - 0.5) * 0.8;
+    const len = 7 + rand() * 14;
+
+    const v = rand();
+    let r, g, b, a;
+    if (v < 0.45) {
+      r = 14 + rand() * 14; g = 32 + rand() * 22; b = 14 + rand() * 14;
+      a = 0.8 + rand() * 0.2;
+    } else if (v < 0.82) {
+      r = 28 + rand() * 26; g = 62 + rand() * 42; b = 24 + rand() * 22;
+      a = 0.85 + rand() * 0.15;
+    } else {
+      r = 65 + rand() * 45; g = 110 + rand() * 55; b = 50 + rand() * 35;
+      a = 0.85 + rand() * 0.15;
+    }
+
+    ctx.strokeStyle = `rgba(${r|0},${g|0},${b|0},${a})`;
+    ctx.lineWidth = 1.1 + rand() * 1.4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+    ctx.stroke();
+  }
+
+  // Silhouette anchors
+  for (let i = 0; i < 140; i++) {
+    const angle = rand() * Math.PI * 2;
+    const dist = Math.pow(rand(), 0.8) * (S * 0.45);
+    const x = cx + Math.cos(angle) * dist;
+    const y = cy + Math.sin(angle) * dist;
+    const len = 6 + rand() * 12;
+    ctx.strokeStyle = `rgba(8,18,10,${0.65 + rand() * 0.35})`;
+    ctx.lineWidth = 1.1 + rand() * 1.2;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + Math.cos(angle) * len, y + Math.sin(angle) * len);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  return tex;
+}
+
+/* ============================================================
+   CROSS-QUAD GEOMETRY
+   Two quads at 90° → 4 triangles total.
+   Also includes a white `color` attribute so `vertexColors: true`
+   plays nicely with `instanceColor`.
+   ============================================================ */
+function makeCrossQuad() {
+  const pos = [
+    -1, -1, 0,   1, -1, 0,   1, 1, 0,   -1, 1, 0,
+     0, -1, -1,  0, -1, 1,   0, 1, 1,    0, 1, -1
+  ];
+  const nor = [
+    0, 0, 1,  0, 0, 1,  0, 0, 1,  0, 0, 1,
+    1, 0, 0,  1, 0, 0,  1, 0, 0,  1, 0, 0
+  ];
+  const uv = [
+    0, 0,  1, 0,  1, 1,  0, 1,
+    0, 0,  1, 0,  1, 1,  0, 1
+  ];
+  // White vertex colors — multiplied by instanceColor in the shader
+  const col = [
+    1, 1, 1,  1, 1, 1,  1, 1, 1,  1, 1, 1,
+    1, 1, 1,  1, 1, 1,  1, 1, 1,  1, 1, 1
+  ];
+  const idx = [0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7];
+
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal',   new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv',       new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color',    new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  return g;
+}
+
+/* ============================================================
+   INSTANCE PLACEMENT — DOUGLAS-FIR PROFILE
+   ============================================================ */
+const CROWN_H = 10.5;
+const BASE_R  = 4.6;
+
+const instances = [];
+
+function placeWhorl(whorlIndex, whorlCount) {
+  const t = whorlIndex / (whorlCount - 1);
+  const profileR = BASE_R * Math.pow(1 - t, 0.85);
+  const y = 1.0 + t * (CROWN_H - 1.0);
+
+  const nBranches = Math.max(3, Math.round(10 - t * 6 + rr(-1, 1)));
+  const angleOffset = whorlIndex * 2.3999 + rr(-0.2, 0.2);
+
+  for (let b = 0; b < nBranches; b++) {
+    const angle = (b / nBranches) * Math.PI * 2 + angleOffset;
+    const dir = new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle));
+
+    const branchLen = profileR * rr(0.85, 1.15) + 0.35;
+    const nCards = Math.max(3, Math.round(branchLen * 1.6));
+
+    for (let c = 0; c < nCards; c++) {
+      const u = (c + 0.5) / nCards;
+      const droop = THREE.MathUtils.lerp(0.15, 0.55, t) * u * u;
+
+      const px = dir.x * branchLen * u;
+      const pz = dir.z * branchLen * u;
+      const py = y - branchLen * droop * 0.35;
+
+      const distFrac = u;
+      const rimBias  = Math.sin(distFrac * Math.PI);
+      const size = (0.55 + 0.35 * (1 - t)) * (0.85 + 0.3 * (1 - distFrac)) * rr(0.85, 1.15);
+
+      const jx = (rand() - 0.5) * 0.35;
+      const jy = (rand() - 0.5) * 0.30;
+      const jz = (rand() - 0.5) * 0.35;
+
+      const q = new THREE.Quaternion();
+      const outward = new THREE.Vector3(dir.x, 0, dir.z).normalize();
+      const face = new THREE.Vector3(
+        outward.x + (rand() - 0.5) * 0.8,
+        (rand() - 0.5) * 0.5,
+        outward.z + (rand() - 0.5) * 0.8
+      ).normalize();
+      const baseQuat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), face);
+      const spin = new THREE.Quaternion().setFromAxisAngle(face, rand() * Math.PI * 2);
+      q.multiplyQuaternions(spin, baseQuat);
+
+      const lightness = 0.18 + 0.42 * Math.pow(distFrac, 1.2) + rimBias * 0.10 + rr(-0.05, 0.05);
+      const hue = 0.30 + (rand() - 0.5) * 0.04;
+      const sat = 0.45 + rand() * 0.20;
+      const col = new THREE.Color().setHSL(
+        hue, sat,
+        Math.min(0.65, Math.max(0.12, lightness)),
+        THREE.SRGBColorSpace
+      );
+
+      instances.push({
+        pos: new THREE.Vector3(px + jx, py + jy, pz + jz),
+        scale: size,
+        quat: q,
+        color: col
+      });
+    }
+  }
+}
+
+const WHORL_COUNT = 11;
+for (let w = 0; w < WHORL_COUNT; w++) placeWhorl(w, WHORL_COUNT);
+
+// Apex spire
+for (let i = 0; i < 22; i++) {
+  const t = i / 21;
+  const y = CROWN_H - 0.1 + t * 1.0;
+  const r = (1 - t) * 0.55 + 0.05;
+  const a = i * 2.3999;
+  const pos = new THREE.Vector3(
+    Math.cos(a) * r + (rand() - 0.5) * 0.15,
+    y + (rand() - 0.5) * 0.2,
+    Math.sin(a) * r + (rand() - 0.5) * 0.15
+  );
+  const face = new THREE.Vector3(
+    Math.cos(a) * 0.4, 1, Math.sin(a) * 0.4
+  ).normalize();
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), face);
+  const spin = new THREE.Quaternion().setFromAxisAngle(face, rand() * Math.PI * 2);
+  q.multiply(spin);
+
+  const col = new THREE.Color().setHSL(
+    0.30 + (rand() - 0.5) * 0.04,
+    0.5 + rand() * 0.15,
+    0.32 + rand() * 0.18,
+    THREE.SRGBColorSpace
+  );
+  instances.push({
+    pos,
+    scale: 0.32 + rand() * 0.22,
+    quat: q,
+    color: col
+  });
+}
+
+/* ============================================================
+   MATERIAL + INSTANCED MESH
+   ============================================================ */
+const sprayTex = makeNeedleSpray();
+
+const foliageMat = new THREE.MeshStandardMaterial({
+  map: sprayTex,
+  alphaTest: 0.25,
+  side: THREE.DoubleSide,
+  vertexColors: true,        // ← CRITICAL: lets instanceColor reach fragment shader
+  roughness: 0.92,
+  metalness: 0.0,
+  transparent: false,
+  depthWrite: true,
+  fog: true
+});
+
+// Coherent wind applied in world space (after instance transform)
+foliageMat.onBeforeCompile = (shader) => {
+  shader.uniforms.uTime = { value: 0 };
+
+  shader.vertexShader = 'uniform float uTime;\n' + shader.vertexShader;
+
+  shader.vertexShader = shader.vertexShader.replace(
+    '#include <project_vertex>',
+    `
+    vec4 mvPosition = vec4( transformed, 1.0 );
+    #ifdef USE_INSTANCING
+      mvPosition = instanceMatrix * mvPosition;
+
+      // World-space position now in mvPosition
+      float phase = mvPosition.x * 0.45 + mvPosition.z * 0.45 + mvPosition.y * 0.6;
+      float wave = sin(uTime * 1.4 + phase) * 0.55
+                 + sin(uTime * 2.3 + phase * 1.6 + 1.7) * 0.25;
+      float heightAmt = smoothstep(0.5, 11.0, mvPosition.y);
+      float flutter = sin(uTime * 3.7 + mvPosition.x * 3.0 + position.y * 4.0) * 0.35;
+      float amt = (wave + flutter) * 0.04 * heightAmt;
+      mvPosition.x += amt;
+      mvPosition.z += amt * 0.55;
+    #endif
+    mvPosition = modelViewMatrix * mvPosition;
+    gl_Position = projectionMatrix * mvPosition;
+    `
+  );
+
+  // Stash the shader so the animation loop can update uTime
+  foliageMat.userData.shader = shader;
+};
+
+const foliageGeo = makeCrossQuad();
+const foliageMesh = new THREE.InstancedMesh(foliageGeo, foliageMat, instances.length);
+foliageMesh.frustumCulled = false;
+
+const dummy = new THREE.Object3D();
+const colorArr = new Float32Array(instances.length * 3);
+
+for (let i = 0; i < instances.length; i++) {
+  const it = instances[i];
+  dummy.position.copy(it.pos);
+  dummy.quaternion.copy(it.quat);
+  dummy.scale.setScalar(it.scale);
+  dummy.updateMatrix();
+  foliageMesh.setMatrixAt(i, dummy.matrix);
+
+  colorArr[i * 3]     = it.color.r;
+  colorArr[i * 3 + 1] = it.color.g;
+  colorArr[i * 3 + 2] = it.color.b;
+}
+
+foliageMesh.instanceMatrix.needsUpdate = true;
+foliageMesh.instanceColor = new THREE.InstancedBufferAttribute(colorArr, 3);
+foliageMesh.instanceColor.needsUpdate = true;
+
+scene.add(foliageMesh);
+
+/* ============================================================
+   RESIZE + RENDER LOOP
+   ============================================================ */
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+const clock = new THREE.Clock();
+
+renderer.setAnimationLoop(() => {
+  const time = clock.getElapsedTime();
+
+  if (foliageMat.userData.shader?.uniforms?.uTime) {
+    foliageMat.userData.shader.uniforms.uTime.value = time;
+  }
+
+  controls.update();
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>

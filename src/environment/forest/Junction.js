@@ -1,7 +1,7 @@
 import { SIMULATION_DEFAULTS } from '../../config/settings.js';
 import { getTerrainHeight } from '../Terrain.js';
 import { getTrailCenterX } from '../Trails.js';
-import { createCrossCardGeometry } from '../Vegetation.js';
+import { createCrossCardGeometry, getCrownTextures } from '../Vegetation.js';
 import {
   BRANCH_LIST,
   JUNCTION_ROUTES,
@@ -701,19 +701,21 @@ export class Junction {
       roughness: 0.95,
       metalness: 0.0
     });
+    const crownTex = getCrownTextures(g);
     const firMat = new THREE.MeshStandardMaterial({
-      map: g['fir-map'],
-      alphaMap: g['fir-alpha'],
-      alphaTest: 0.42,
+      map: crownTex.map,
+      alphaMap: crownTex.alpha,
+      alphaTest: 0.25,
       side: THREE.DoubleSide,
-      roughness: 0.72,
-      metalness: 0.04,
-      color: 0xdbe6dc
+      vertexColors: true,
+      roughness: 0.85,
+      metalness: 0.02,
+      color: 0xe6efe6
     });
     const firDepthMat = new THREE.MeshDepthMaterial({
       depthPacking: THREE.RGBADepthPacking,
-      alphaMap: g['fir-alpha'],
-      alphaTest: 0.42,
+      alphaMap: crownTex.alpha,
+      alphaTest: 0.25,
       side: THREE.DoubleSide
     });
     const bushMat = new THREE.MeshStandardMaterial({
@@ -756,7 +758,7 @@ export class Junction {
     const trunkGeo = new THREE.CylinderGeometry(0.14, 0.54, 26, 10);
     trunkGeo.translate(0, 13, 0);
     trunkGeo.computeBoundingSphere();
-    const crownGeo = createCrossCardGeometry(3.6, 4.7, 6);
+    const crownGeo = createCrossCardGeometry(3.6, 4.7, 6, 5.4, 25.4);
     crownGeo.computeBoundingSphere();
 
     // Lower-hanging dark fir boughs creating shadowed canopy tunnels over the 3 diverging paths
@@ -766,7 +768,7 @@ export class Junction {
     const sapTrunkGeo = new THREE.CylinderGeometry(0.05, 0.14, 8, 6);
     sapTrunkGeo.translate(0, 4, 0);
     sapTrunkGeo.computeBoundingSphere();
-    const sapCrownGeo = createCrossCardGeometry(1.9, 2.6, 4, 1.8, 7);
+    const sapCrownGeo = createCrossCardGeometry(1.9, 2.6, 4, 1.8, 7.6);
     sapCrownGeo.computeBoundingSphere();
 
     const bushGeo = createUnderstoryBushGeometry();
@@ -777,7 +779,7 @@ export class Junction {
     const rockGeo = createBoulderGeometry();
 
     this._trackWetMat(barkMat, 0.44, 0xbfc7c4);
-    this._trackWetMat(firMat, 0.38, 0xc2d5c6);
+    this._trackWetMat(firMat, 0.42, 0xcadacb);
     this._trackWetMat(bushMat, 0.40, 0xb8d0bc);
     this._trackWetMat(fernMat, 0.38, 0xb8d0bc);
     this._trackWetMat(rockMat, 0.36, 0xbec8c6);

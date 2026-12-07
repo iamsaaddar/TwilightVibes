@@ -2,7 +2,7 @@ import { WORLD_SETTINGS } from '../config/settings.js';
 import { resolveJunctionExclusionX, resolveStartingAreaExclusionX } from './forest/ForestRoutes.js';
 import { getTerrainHeight } from './Terrain.js';
 import { getTrailCenterX } from './Trails.js';
-import { createCrossCardGeometry } from './Vegetation.js';
+import { createCrossCardGeometry, getCrownTextures } from './Vegetation.js';
 
 const THREE = window.THREE;
 
@@ -19,6 +19,9 @@ export class Trees {
     this.logInstanced = null;
     this._barkMat = null;
     this._foliageMat = null;
+    this._foliageDepthMat = null;
+    this._windUniforms = [];
+    this._windScale = 1.0;
     this.treeItems = [];
     this.logItems = [];
     this._dummy = new THREE.Object3D();
@@ -50,23 +53,34 @@ export class Trees {
     this.trunkInstanced.receiveShadow = true;
     this.scene.add(this.trunkInstanced);
 
+    const crownTex = getCrownTextures(g);
     const foliageMat = new THREE.MeshStandardMaterial({
-      map: g['fir-map'],
-      alphaMap: g['fir-alpha'],
-      alphaTest: 0.42,
+      map: crownTex.map,
+      alphaMap: crownTex.alpha,
+      alphaTest: 0.25,
       side: THREE.DoubleSide,
-      roughness: 0.7,
-      metalness: 0.04,
-      color: 0xdfe8e0
+      vertexColors: true,
+      roughness: 0.85,
+      metalness: 0.02,
+      color: 0xe6efe6
     });
+    const foliageDepthMat = new THREE.MeshDepthMaterial({
+      depthPacking: THREE.RGBADepthPacking,
+      alphaMap: crownTex.alpha,
+      alphaTest: 0.25,
+      side: THREE.DoubleSide
+    });
+    this._injectCrownWind(foliageMat);
     this._foliageMat = foliageMat;
+    this._foliageDepthMat = foliageDepthMat;
 
-    const foliageGeo = createCrossCardGeometry(3.5, 4.5, 6);
+    const foliageGeo = createCrossCardGeometry(3.5, 4.5, 6, 5.4, 25.4);
     foliageGeo.computeBoundingSphere();
 
     this.foliageInstanced = new THREE.InstancedMesh(foliageGeo, foliageMat, this.treesPerChunk);
     this.foliageInstanced.castShadow = true;
     this.foliageInstanced.receiveShadow = false;
+    this.foliageInstanced.customDepthMaterial = foliageDepthMat;
 
     const color = new THREE.Color();
     for (let i = 0; i < this.treesPerChunk; i++) {
@@ -126,7 +140,47 @@ export class Trees {
     }
   }
 
-  updateWind() {}
+  _injectCrownWind(material) {
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = { value: 0 };
+      shader.uniforms.uWindDir = { value: new THREE.Vector2(0.7, 0.3) };
+      shader.uniforms.uWindScale = { value: this._windScale };
+      this._windUniforms.push(shader.uniforms);
+
+      shader.vertexShader = `
+        uniform float uTime;
+        uniform vec2 uWindDir;
+        uniform float uWindScale;
+      ` + shader.vertexShader;
+
+      shader.vertexShader = shader.vertexShader.replace(
+        `#include <begin_vertex>`,
+        `
+        #include <begin_vertex>
+        float radialAmt = clamp(length(position.xz) / 2.2, 0.0, 1.0);
+        float heightAmt = clamp((position.y - 5.0) / 20.0, 0.0, 1.0);
+        float crownMask = max(radialAmt * 0.8, pow(heightAmt, 1.8));
+        #ifdef USE_INSTANCING
+          vec3 crownWorld = (instanceMatrix * vec4(position, 1.0)).xyz;
+        #else
+          vec3 crownWorld = position;
+        #endif
+        float phase = crownWorld.x * 0.38 + crownWorld.z * 0.38 + crownWorld.y * 0.42;
+        float wave = sin(uTime * 1.3 + phase) * 0.55 + sin(uTime * 2.15 + phase * 1.55 + 1.4) * 0.25;
+        float flutter = sin(uTime * 3.4 + crownWorld.x * 2.1 + position.y * 2.8) * 0.25 * radialAmt;
+        float sway = (wave + flutter) * 0.09 * crownMask * uWindScale;
+        transformed.x += uWindDir.x * sway;
+        transformed.z += uWindDir.y * sway;
+        `
+      );
+    };
+  }
+
+  updateWind(elapsed) {
+    for (let i = 0; i < this._windUniforms.length; i++) {
+      this._windUniforms[i].uTime.value = elapsed;
+    }
+  }
 
   updateTrees(playerZ, highDetail) {
     const d = this._dummy;
@@ -196,13 +250,19 @@ export class Trees {
 
   setMood(mood) {
     const wet = Boolean(mood && mood.wetness);
+    this._windScale = mood && mood.windScale !== undefined ? mood.windScale : 1.0;
+    for (let i = 0; i < this._windUniforms.length; i++) {
+      if (this._windUniforms[i].uWindScale) {
+        this._windUniforms[i].uWindScale.value = this._windScale;
+      }
+    }
     if (this._barkMat) {
       this._barkMat.roughness = wet ? 0.44 : 0.95;
       this._barkMat.color.setHex(wet ? 0xbfc7c4 : 0xffffff);
     }
     if (this._foliageMat) {
-      this._foliageMat.roughness = wet ? 0.38 : 0.7;
-      this._foliageMat.color.setHex(wet ? 0xc6d8ca : 0xdfe8e0);
+      this._foliageMat.roughness = wet ? 0.42 : 0.85;
+      this._foliageMat.color.setHex(wet ? 0xcadacb : 0xe6efe6);
     }
   }
 
@@ -221,10 +281,15 @@ export class Trees {
         disposed.add(m.material);
       }
     }
+    if (this._foliageDepthMat) {
+      this._foliageDepthMat.dispose();
+      this._foliageDepthMat = null;
+    }
     this.trunkInstanced = null;
     this.foliageInstanced = null;
     this.logInstanced = null;
     this._barkMat = null;
     this._foliageMat = null;
+    this._windUniforms = [];
   }
 }

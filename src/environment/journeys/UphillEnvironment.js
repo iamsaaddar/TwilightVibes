@@ -2,7 +2,7 @@ import { MOOD_PRESETS } from '../../config/moods.js';
 import { SIMULATION_DEFAULTS } from '../../config/settings.js';
 import { ENV_STATE } from '../../world/JourneyRegistry.js';
 import { createRainSystem, updateRainSystem } from '../Atmosphere.js';
-import { createCrossCardGeometry } from '../Vegetation.js';
+import { createCrossCardGeometry, getCrownTextures } from '../Vegetation.js';
 import { UphillNavigation } from './UphillNavigation.js';
 import {
   getUphillCenterX,
@@ -1031,7 +1031,8 @@ export class UphillEnvironment {
     const sapTrunkGeo = new THREE.CylinderGeometry(0.04, 0.13, 7.2, 6);
     sapTrunkGeo.translate(0, 3.6, 0);
     sapTrunkGeo.computeBoundingSphere();
-    const sapCrownGeo = createCrossCardGeometry(2.0, 2.7, 4, 2, 6.4);
+    const crownTex = getCrownTextures(g);
+    const sapCrownGeo = createCrossCardGeometry(2.0, 2.7, 4, 1.8, 7.0);
     sapCrownGeo.computeBoundingSphere();
 
     const sapBarkMat = new THREE.MeshStandardMaterial({
@@ -1042,16 +1043,24 @@ export class UphillEnvironment {
       metalness: 0.0
     });
     const sapFirMat = new THREE.MeshStandardMaterial({
-      map: g['fir-map'],
-      alphaMap: g['fir-alpha'],
-      alphaTest: 0.4,
+      map: crownTex.map,
+      alphaMap: crownTex.alpha,
+      alphaTest: 0.25,
       side: THREE.DoubleSide,
-      roughness: 0.72,
-      metalness: 0.04,
-      color: 0xd6e6d8
+      vertexColors: true,
+      roughness: 0.85,
+      metalness: 0.02,
+      color: 0xdce8dc
     });
+    const sapFirDepthMat = new THREE.MeshDepthMaterial({
+      depthPacking: THREE.RGBADepthPacking,
+      alphaMap: crownTex.alpha,
+      alphaTest: 0.25,
+      side: THREE.DoubleSide
+    });
+    this._disposables.push(sapFirDepthMat);
     this._trackWetMat(sapBarkMat, 0.45, 0xbfc7c4);
-    this._trackWetMat(sapFirMat, 0.38, 0xc0d4c2);
+    this._trackWetMat(sapFirMat, 0.42, 0xc4d8c6);
 
     const sapEntries = [];
     for (let z = 0.6; z >= -8.0; z -= 1.35) {
@@ -1071,6 +1080,7 @@ export class UphillEnvironment {
     const sapCrowns = new THREE.InstancedMesh(sapCrownGeo, sapFirMat, sapEntries.length);
     sapTrunks.castShadow = true;
     sapCrowns.castShadow = true;
+    sapCrowns.customDepthMaterial = sapFirDepthMat;
     sapEntries.forEach((it, idx) => {
       d.position.set(it.x, it.y, it.z);
       d.rotation.set(0, it.rotY, it.rotZ);
@@ -1331,14 +1341,22 @@ export class UphillEnvironment {
       roughness: 0.95,
       metalness: 0.0
     });
+    const crownTexMain = getCrownTextures(g);
     const firMat = new THREE.MeshStandardMaterial({
-      map: g['fir-map'],
-      alphaMap: g['fir-alpha'],
-      alphaTest: 0.42,
+      map: crownTexMain.map,
+      alphaMap: crownTexMain.alpha,
+      alphaTest: 0.25,
       side: THREE.DoubleSide,
-      roughness: 0.72,
-      metalness: 0.04,
-      color: 0xdfe8e0
+      vertexColors: true,
+      roughness: 0.85,
+      metalness: 0.02,
+      color: 0xe6efe6
+    });
+    const firDepthMat = new THREE.MeshDepthMaterial({
+      depthPacking: THREE.RGBADepthPacking,
+      alphaMap: crownTexMain.alpha,
+      alphaTest: 0.25,
+      side: THREE.DoubleSide
     });
     const bushMat = new THREE.MeshStandardMaterial({
       map: g['fir-map'],
@@ -1366,7 +1384,7 @@ export class UphillEnvironment {
     });
 
     this._trackWetMat(barkMat, 0.44, 0xbfc7c4);
-    this._trackWetMat(firMat, 0.38, 0xc6d8ca);
+    this._trackWetMat(firMat, 0.42, 0xcadacb);
     this._trackWetMat(bushMat, 0.40, 0xbcd4c0);
     this._trackWetMat(fernMat, 0.38, 0xbcd4c0);
 
@@ -1377,13 +1395,13 @@ export class UphillEnvironment {
     const trunkGeo = new THREE.CylinderGeometry(0.14, 0.52, 26, 10);
     trunkGeo.translate(0, 13, 0);
     trunkGeo.computeBoundingSphere();
-    const crownGeo = createCrossCardGeometry(3.5, 4.5, 6);
+    const crownGeo = createCrossCardGeometry(3.5, 4.5, 6, 5.4, 25.4);
     crownGeo.computeBoundingSphere();
 
     const sapTrunkGeo = new THREE.CylinderGeometry(0.05, 0.14, 8, 6);
     sapTrunkGeo.translate(0, 4, 0);
     sapTrunkGeo.computeBoundingSphere();
-    const sapCrownGeo = createCrossCardGeometry(1.8, 2.5, 4, 2, 7);
+    const sapCrownGeo = createCrossCardGeometry(1.8, 2.5, 4, 1.8, 7.6);
     sapCrownGeo.computeBoundingSphere();
 
     const bushGeo = createUnderstoryBushGeometry();
@@ -1393,7 +1411,7 @@ export class UphillEnvironment {
     logGeo.computeBoundingSphere();
 
     this._disposables.push(
-      barkMat, firMat, bushMat, bushDepthMat, fernMat,
+      barkMat, firMat, firDepthMat, bushMat, bushDepthMat, fernMat,
       trunkGeo, crownGeo, sapTrunkGeo, sapCrownGeo, bushGeo, fernGeo, logGeo
     );
 
@@ -1406,6 +1424,7 @@ export class UphillEnvironment {
       trunks.castShadow = true;
       trunks.receiveShadow = true;
       crowns.castShadow = true;
+      crowns.customDepthMaterial = firDepthMat;
       treeItems.forEach((it, i) => {
         const y = typeof it.yOverride === 'number'
           ? it.yOverride
@@ -1432,6 +1451,7 @@ export class UphillEnvironment {
       const sCrowns = new THREE.InstancedMesh(sapCrownGeo, firMat, saplingItems.length);
       sTrunks.castShadow = true;
       sCrowns.castShadow = true;
+      sCrowns.customDepthMaterial = firDepthMat;
       saplingItems.forEach((it, i) => {
         const y = getUphillTerrainHeight(it.x, it.z) - 0.08;
         d.position.set(it.x, y, it.z);

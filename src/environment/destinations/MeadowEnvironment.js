@@ -1,7 +1,7 @@
 import { SIMULATION_DEFAULTS } from '../../config/settings.js';
 import { ENV_STATE } from '../../world/JourneyRegistry.js';
 import { createRainSystem, updateRainSystem } from '../Atmosphere.js';
-import { createCrossCardGeometry } from '../Vegetation.js';
+import { createCrossCardGeometry, getCrownTextures } from '../Vegetation.js';
 import { preloadMeadowTextures } from './MeadowAssets.js';
 import { MeadowNavigation } from './MeadowNavigation.js';
 import {
@@ -926,7 +926,8 @@ export class MeadowEnvironment {
     const sapTrunkGeo = new THREE.CylinderGeometry(0.05, 0.15, 7.6, 6);
     sapTrunkGeo.translate(0, 3.8, 0);
     sapTrunkGeo.computeBoundingSphere();
-    const sapCrownGeo = createCrossCardGeometry(2.25, 2.95, 5, 1.35, 6.8);
+    const crownTex = getCrownTextures(g);
+    const sapCrownGeo = createCrossCardGeometry(2.25, 2.95, 5, 1.35, 7.4);
     sapCrownGeo.computeBoundingSphere();
 
     const barkMat = new THREE.MeshStandardMaterial({
@@ -937,25 +938,27 @@ export class MeadowEnvironment {
       metalness: 0.0
     });
     const firMat = new THREE.MeshStandardMaterial({
-      map: g['fir-map'],
-      alphaMap: g['fir-alpha'],
-      alphaTest: 0.4,
+      map: crownTex.map,
+      alphaMap: crownTex.alpha,
+      alphaTest: 0.25,
       side: THREE.DoubleSide,
-      roughness: 0.76,
-      metalness: 0.03,
-      color: 0xc5d8c5
+      vertexColors: true,
+      roughness: 0.85,
+      metalness: 0.02,
+      color: 0xd0e2d0
     });
     this._trackWetMat(barkMat, 0.45, 0xbfc7c4);
-    this._trackWetMat(firMat, 0.38, 0xb4cab8);
+    this._trackWetMat(firMat, 0.42, 0xc0d6c4);
     const firDepthMat = new THREE.MeshDepthMaterial({
       depthPacking: THREE.RGBADepthPacking,
-      alphaMap: g['fir-alpha'],
-      alphaTest: 0.4,
+      alphaMap: crownTex.alpha,
+      alphaTest: 0.25,
       side: THREE.DoubleSide
     });
 
     const sapTrunks = new THREE.InstancedMesh(sapTrunkGeo, barkMat, sapItems.length);
     const sapCrowns = new THREE.InstancedMesh(sapCrownGeo, firMat, sapItems.length);
+    sapCrowns.customDepthMaterial = firDepthMat;
     sapItems.forEach((it, i) => {
       const y = getMeadowTerrainHeight(it.x, it.z) - 0.1;
       d.position.set(it.x, y, it.z);
@@ -1001,7 +1004,7 @@ export class MeadowEnvironment {
     const treeTrunkGeo = new THREE.CylinderGeometry(0.22, 0.48, 25, 7);
     treeTrunkGeo.translate(0, 12.5, 0);
     treeTrunkGeo.computeBoundingSphere();
-    const treeCrownGeo = createCrossCardGeometry(4.65, 5.15, 7, 2.45, 22.8);
+    const treeCrownGeo = createCrossCardGeometry(4.65, 5.15, 7, 2.8, 24.8);
     treeCrownGeo.computeBoundingSphere();
 
     const treeTrunks = new THREE.InstancedMesh(treeTrunkGeo, barkMat, treeItems.length);

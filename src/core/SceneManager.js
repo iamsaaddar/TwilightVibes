@@ -1,6 +1,7 @@
 import { ASSETS } from '../config/assets.js';
 import { MOOD_PRESETS } from '../config/moods.js';
 import { CAMERA_SETTINGS, RENDER_SETTINGS } from '../config/settings.js';
+import { createNeedleSprayTextures } from '../environment/Vegetation.js';
 
 const THREE = window.THREE;
 
@@ -148,6 +149,10 @@ export class SceneManager {
     };
 
     await Promise.all(Array.from({ length: concurrency }, () => worker()));
+
+    const crownTex = createNeedleSprayTextures();
+    this.textures['crown-map'] = crownTex.map;
+    this.textures['crown-alpha'] = crownTex.alpha;
 
     if (hud) hud.setLoadingProgress(100, 'Assets ready');
     else if (label) label.textContent = 'Assets ready';

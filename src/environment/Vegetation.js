@@ -5,61 +5,348 @@ import { getTrailCenterX } from './Trails.js';
 
 const THREE = window.THREE;
 
-export function createCrossCardGeometry(w, h, layers, yMin = 6, yMax = 23) {
+function createCrownSeededRng(seed = 20240517) {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function createNeedleSprayTextures() {
+  const S = 512;
+  const colorCanvas = document.createElement('canvas');
+  colorCanvas.width = colorCanvas.height = S;
+  const ctx = colorCanvas.getContext('2d');
+
+  const alphaCanvas = document.createElement('canvas');
+  alphaCanvas.width = alphaCanvas.height = S;
+  const actx = alphaCanvas.getContext('2d');
+
+  // Solid deep-pine bleed fill on RGB map prevents dark/white mipmap halos along alpha edges
+  ctx.fillStyle = '#243a21';
+  ctx.fillRect(0, 0, S, S);
+  actx.fillStyle = '#000000';
+  actx.fillRect(0, 0, S, S);
+
+  const rand = createCrownSeededRng(20240517);
+  const cx = S * 0.5;
+  const cy = S * 0.5;
+
+  // Subtle woody twig ribs radiating from cluster center
+  for (let i = 0; i < 16; i++) {
+    const ang = (i / 16) * Math.PI * 2 + (rand() - 0.5) * 0.28;
+    const len = S * (0.18 + rand() * 0.22);
+    const ex = cx + Math.cos(ang) * len;
+    const ey = cy + Math.sin(ang) * len;
+    ctx.strokeStyle = 'rgba(56, 46, 34, 0.9)';
+    ctx.lineWidth = 1.6 + rand() * 1.4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+
+    actx.strokeStyle = '#ffffff';
+    actx.lineWidth = 1.8 + rand() * 1.2;
+    actx.lineCap = 'round';
+    actx.beginPath();
+    actx.moveTo(cx, cy);
+    actx.lineTo(ex, ey);
+    actx.stroke();
+  }
+
+  // Dense radial needle spray — 1400 strokes
+  const NEEDLES = 1400;
+  for (let i = 0; i < NEEDLES; i++) {
+    const angle = rand() * Math.PI * 2;
+    const dist = Math.pow(rand(), 0.65) * (S * 0.465);
+    const x = cx + Math.cos(angle) * dist;
+    const y = cy + Math.sin(angle) * dist;
+
+    const ang = angle + (rand() - 0.5) * 0.85;
+    const len = 7 + rand() * 14;
+    const ex = x + Math.cos(ang) * len;
+    const ey = y + Math.sin(ang) * len;
+
+    const v = rand();
+    let r;
+    let g;
+    let b;
+    let a;
+    if (v < 0.42) {
+      r = 34 + rand() * 20;
+      g = 58 + rand() * 26;
+      b = 30 + rand() * 18;
+      a = 0.82 + rand() * 0.18;
+    } else if (v < 0.82) {
+      r = 56 + rand() * 32;
+      g = 94 + rand() * 42;
+      b = 44 + rand() * 26;
+      a = 0.86 + rand() * 0.14;
+    } else {
+      r = 92 + rand() * 44;
+      g = 136 + rand() * 48;
+      b = 64 + rand() * 34;
+      a = 0.88 + rand() * 0.12;
+    }
+
+    const lw = 1.15 + rand() * 1.45;
+    ctx.strokeStyle = `rgb(${r | 0},${g | 0},${b | 0})`;
+    ctx.lineWidth = lw;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+
+    const alphaByte = Math.min(255, Math.max(160, Math.round(a * 255)));
+    actx.strokeStyle = `rgb(${alphaByte},${alphaByte},${alphaByte})`;
+    actx.lineWidth = lw;
+    actx.lineCap = 'round';
+    actx.beginPath();
+    actx.moveTo(x, y);
+    actx.lineTo(ex, ey);
+    actx.stroke();
+  }
+
+  // Inner silhouette depth anchors
+  for (let i = 0; i < 160; i++) {
+    const angle = rand() * Math.PI * 2;
+    const dist = Math.pow(rand(), 0.85) * (S * 0.42);
+    const x = cx + Math.cos(angle) * dist;
+    const y = cy + Math.sin(angle) * dist;
+    const ang = angle + (rand() - 0.5) * 1.1;
+    const len = 6 + rand() * 11;
+    const ex = x + Math.cos(ang) * len;
+    const ey = y + Math.sin(ang) * len;
+
+    const lw = 1.2 + rand() * 1.3;
+    ctx.strokeStyle = 'rgb(26, 44, 24)';
+    ctx.lineWidth = lw;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+
+    actx.strokeStyle = '#ffffff';
+    actx.lineWidth = lw;
+    actx.lineCap = 'round';
+    actx.beginPath();
+    actx.moveTo(x, y);
+    actx.lineTo(ex, ey);
+    actx.stroke();
+  }
+
+  const map = new THREE.CanvasTexture(colorCanvas);
+  map.encoding = THREE.sRGBEncoding;
+  map.anisotropy = 4;
+  map.generateMipmaps = true;
+  map.minFilter = THREE.LinearMipmapLinearFilter;
+  map.magFilter = THREE.LinearFilter;
+
+  const alpha = new THREE.CanvasTexture(alphaCanvas);
+  alpha.anisotropy = 4;
+  alpha.generateMipmaps = true;
+  alpha.minFilter = THREE.LinearMipmapLinearFilter;
+  alpha.magFilter = THREE.LinearFilter;
+
+  return { map, alpha };
+}
+
+export function getCrownTextures(textures) {
+  if (textures && textures['crown-map'] && textures['crown-alpha']) {
+    return { map: textures['crown-map'], alpha: textures['crown-alpha'] };
+  }
+  if (typeof document !== 'undefined') {
+    const generated = createNeedleSprayTextures();
+    if (textures) {
+      textures['crown-map'] = generated.map;
+      textures['crown-alpha'] = generated.alpha;
+    }
+    return generated;
+  }
+  return {
+    map: textures ? textures['fir-map'] : null,
+    alpha: textures ? textures['fir-alpha'] : null
+  };
+}
+
+export function createCrossCardGeometry(w, h, layers, yMin = 5.4, yMax = 25.4) {
+  const crownHeight = Math.max(1.2, yMax - yMin);
+  const isCompactBough = layers <= 3 && crownHeight < 3.0;
+  const isSapling = !isCompactBough && crownHeight < 10.0;
+  const baseRadius = isCompactBough
+    ? w * 0.65
+    : isSapling
+      ? w * 0.85
+      : w * 0.95;
+
+  const whorlCount = isCompactBough
+    ? 3
+    : isSapling
+      ? 6
+      : Math.max(7, Math.min(11, Math.round(layers + 3)));
+
+  const seed = ((Math.round(w * 100) * 73856093) ^ (Math.round(crownHeight * 100) * 19349663) ^ (layers * 83492791)) >>> 0;
+  const rand = createCrownSeededRng(seed || 20240517);
+  const rr = (a, b) => a + (b - a) * rand();
+
+  const basePos = [
+    -1, -1, 0,   1, -1, 0,   1, 1, 0,   -1, 1, 0,
+     0, -1, -1,  0, -1, 1,   0, 1, 1,    0, 1, -1
+  ];
+  const baseNor = [
+    0, 0, 1,  0, 0, 1,  0, 0, 1,  0, 0, 1,
+    1, 0, 0,  1, 0, 0,  1, 0, 0,  1, 0, 0
+  ];
+  const baseUv = [
+    0, 0,  1, 0,  1, 1,  0, 1,
+    0, 0,  1, 0,  1, 1,  0, 1
+  ];
+  const quadIdx = [0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7];
+
   const pos = [];
   const nor = [];
   const uv = [];
-  const baseQuads = 6;
-  for (let l = 0; l < layers; l++) {
-    const t = l / Math.max(1, layers - 1);
-    const yBase = yMin + t * (yMax - yMin);
-    const layerScale = 1.0 - t * 0.65;
-    const quadsPerLayer = Math.max(3, Math.round(baseQuads - t * 3));
-    const layerYJitter = (Math.random() - 0.5) * 0.8;
+  const col = [];
+  const idx = [];
 
-    for (let q = 0; q < quadsPerLayer; q++) {
-      const ang = (q / quadsPerLayer) * Math.PI * 2 + l * 0.7 + (Math.random() - 0.5) * 0.3;
-      const cardScale = layerScale * (0.7 + Math.random() * 0.6);
+  const yMid = yMin + crownHeight * 0.42;
+  const zAxis = new THREE.Vector3(0, 0, 1);
+  const tmpPos = new THREE.Vector3();
+  const tmpCardNor = new THREE.Vector3();
+  const tmpRadialNor = new THREE.Vector3();
+  const baseQuat = new THREE.Quaternion();
+  const spinQuat = new THREE.Quaternion();
+  const cardQuat = new THREE.Quaternion();
+  const cardColor = new THREE.Color();
 
-      const plane = new THREE.PlaneGeometry(w * cardScale, h * cardScale, 1, 1);
-      const p = plane.attributes.position;
-      const u = plane.attributes.uv;
+  const appendCrossQuad = (px, py, pz, scale, quat, aoLight, hueShift) => {
+    const baseVertexOffset = pos.length / 3;
+    const h = 0.29 + hueShift;
+    const s = 0.11;
+    cardColor.setHSL(h, s, Math.min(1.0, Math.max(0.42, aoLight)));
 
-      const tiltX = (Math.random() - 0.5) * 0.5;
-      const halfH = h * cardScale * 0.5;
+    for (let v = 0; v < 8; v++) {
+      tmpPos.set(basePos[v * 3] * scale, basePos[v * 3 + 1] * scale, basePos[v * 3 + 2] * scale);
+      tmpPos.applyQuaternion(quat);
+      const wx = px + tmpPos.x;
+      const wy = py + tmpPos.y;
+      const wz = pz + tmpPos.z;
+      pos.push(wx, wy, wz);
 
-      for (let i = 0; i < p.count; i++) {
-        const x = p.getX(i);
-        const y = p.getY(i);
-        const ty = y * Math.cos(tiltX);
-        const tz = y * Math.sin(tiltX);
-        const rx = x * Math.cos(ang) - tz * Math.sin(ang);
-        const rz = x * Math.sin(ang) + tz * Math.cos(ang);
-        const ry = ty + yBase + layerYJitter + halfH;
-        p.setXYZ(i, rx, ry, rz);
+      tmpCardNor.set(baseNor[v * 3], baseNor[v * 3 + 1], baseNor[v * 3 + 2]).applyQuaternion(quat);
+      tmpRadialNor.set(wx, (wy - yMid) * 0.35 + crownHeight * 0.14, wz).normalize();
+      tmpRadialNor.multiplyScalar(0.75).addScaledVector(tmpCardNor, 0.25).normalize();
+      nor.push(tmpRadialNor.x, tmpRadialNor.y, tmpRadialNor.z);
+
+      uv.push(baseUv[v * 2], baseUv[v * 2 + 1]);
+      col.push(cardColor.r, cardColor.g, cardColor.b);
+    }
+
+    for (let i = 0; i < quadIdx.length; i++) {
+      idx.push(baseVertexOffset + quadIdx[i]);
+    }
+  };
+
+  // Resized Douglas-fir whorl hierarchy: drooping lower skirts tapering up to dense mid-crown
+  const cardSizeFactor = isCompactBough
+    ? 0.54
+    : isSapling
+      ? 0.52
+      : Math.max(0.90, crownHeight * 0.065);
+  const yStart = yMin + (isCompactBough ? 0.4 : cardSizeFactor * 0.65);
+  const crownBodySpan = isCompactBough
+    ? Math.max(0.6, crownHeight - 0.5)
+    : Math.max(1.0, (yMin + crownHeight * 0.90) - yStart);
+
+  for (let w = 0; w < whorlCount; w++) {
+    const t = w / Math.max(1, whorlCount - 1);
+    const profileR = baseRadius * Math.pow(1 - t * 0.88, 0.84);
+    const y = yStart + t * crownBodySpan;
+
+    const maxBranches = isCompactBough ? 4 : isSapling ? 5 : 7;
+    const minBranches = 3;
+    const nBranches = Math.max(minBranches, Math.round(maxBranches - t * (maxBranches - minBranches) + rr(-0.4, 0.5)));
+    const angleOffset = w * 2.3999 + rr(-0.2, 0.2);
+
+    for (let b = 0; b < nBranches; b++) {
+      const angle = (b / nBranches) * Math.PI * 2 + angleOffset;
+      const dx = Math.cos(angle);
+      const dz = Math.sin(angle);
+      const branchLen = profileR * rr(0.86, 1.14) + (isSapling ? 0.18 : 0.32);
+      const nCards = isCompactBough
+        ? 2
+        : isSapling
+          ? (t > 0.72 ? 1 : 2)
+          : Math.max(2, Math.round(1.45 + branchLen * 0.42));
+
+      for (let c = 0; c < nCards; c++) {
+        const u = (c + 0.52) / nCards;
+        const droop = THREE.MathUtils.lerp(0.14, 0.50, t) * u * u;
+        const px = dx * branchLen * u + (rand() - 0.5) * 0.28;
+        const pz = dz * branchLen * u + (rand() - 0.5) * 0.28;
+        const py = y - branchLen * droop * 0.36 + (rand() - 0.5) * 0.26;
+
+        const rimBias = Math.sin(u * Math.PI);
+        const cardScale = cardSizeFactor
+          * (0.64 + 0.38 * (1 - t))
+          * (0.86 + 0.28 * (1 - u))
+          * rr(0.88, 1.14);
+
+        const face = new THREE.Vector3(
+          dx + (rand() - 0.5) * 0.8,
+          (rand() - 0.5) * 0.45,
+          dz + (rand() - 0.5) * 0.8
+        ).normalize();
+        baseQuat.setFromUnitVectors(zAxis, face);
+        spinQuat.setFromAxisAngle(face, rand() * Math.PI * 2);
+        cardQuat.multiplyQuaternions(spinQuat, baseQuat);
+
+        const aoLight = 0.48 + 0.40 * Math.pow(u, 1.15) + rimBias * 0.10 + t * 0.06 + rr(-0.04, 0.04);
+        appendCrossQuad(px, py, pz, cardScale, cardQuat, aoLight, (rand() - 0.5) * 0.035);
       }
-
-      const flipU = Math.random() < 0.5;
-      const flipV = Math.random() < 0.5;
-      const uArr = u.array;
-      for (let i = 0; i < uArr.length; i += 2) {
-        if (flipU) uArr[i] = 1 - uArr[i];
-        if (flipV) uArr[i + 1] = 1 - uArr[i + 1];
-      }
-
-      plane.computeVertexNormals();
-      const np = plane.toNonIndexed();
-      pos.push(...np.attributes.position.array);
-      nor.push(...np.attributes.normal.array);
-      uv.push(...np.attributes.uv.array);
-      plane.dispose();
-      np.dispose();
     }
   }
+
+  // Tapered apex spire crowning the top of the trunk
+  if (!isCompactBough) {
+    const apexCount = isSapling ? 6 : 10;
+    const apexStart = yMin + crownBodySpan - (isSapling ? 0.15 : 0.45);
+    const apexHeight = crownHeight * 0.14 + (isSapling ? 0.35 : 0.85);
+    const apexBaseR = isSapling ? 0.34 : 0.68;
+    for (let i = 0; i < apexCount; i++) {
+      const t = i / Math.max(1, apexCount - 1);
+      const y = apexStart + t * apexHeight;
+      const r = (1 - t) * apexBaseR + 0.06;
+      const a = i * 2.3999;
+      const px = Math.cos(a) * r + (rand() - 0.5) * 0.14;
+      const pz = Math.sin(a) * r + (rand() - 0.5) * 0.14;
+      const py = y + (rand() - 0.5) * 0.18;
+
+      const face = new THREE.Vector3(Math.cos(a) * 0.45, 1.0, Math.sin(a) * 0.45).normalize();
+      baseQuat.setFromUnitVectors(zAxis, face);
+      spinQuat.setFromAxisAngle(face, rand() * Math.PI * 2);
+      cardQuat.multiplyQuaternions(spinQuat, baseQuat);
+
+      const scale = cardSizeFactor * (isSapling ? 0.40 : 0.46) * (0.95 - t * 0.38) * rr(0.88, 1.12);
+      const aoLight = 0.68 + t * 0.24 + rr(-0.04, 0.04);
+      appendCrossQuad(px, py, pz, scale, cardQuat, aoLight, (rand() - 0.5) * 0.03);
+    }
+  }
+
   const out = new THREE.BufferGeometry();
   out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   out.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  out.setIndex(idx);
+  out.computeBoundingSphere();
   return out;
 }
 
@@ -115,16 +402,25 @@ export class Vegetation {
     });
     this._saplingBarkMat = barkMat;
 
-    const foliageGeo = createCrossCardGeometry(1.8, 2.5, 4, 2, 7);
+    const crownTex = getCrownTextures(g);
+    const foliageGeo = createCrossCardGeometry(1.8, 2.5, 4, 1.8, 7.6);
     const foliageMat = new THREE.MeshStandardMaterial({
-      map: g['fir-map'],
-      alphaMap: g['fir-alpha'],
-      alphaTest: 0.42,
+      map: crownTex.map,
+      alphaMap: crownTex.alpha,
+      alphaTest: 0.25,
       side: THREE.DoubleSide,
-      roughness: 0.72,
-      metalness: 0.04,
-      color: 0xdfe8e0
+      vertexColors: true,
+      roughness: 0.85,
+      metalness: 0.02,
+      color: 0xe6efe6
     });
+    const foliageDepthMat = new THREE.MeshDepthMaterial({
+      depthPacking: THREE.RGBADepthPacking,
+      alphaMap: crownTex.alpha,
+      alphaTest: 0.25,
+      side: THREE.DoubleSide
+    });
+    this.injectCrownWind(foliageMat, 7.6, 0.05);
     this._saplingFoliageMat = foliageMat;
 
     trunkGeo.computeBoundingSphere();
@@ -134,6 +430,8 @@ export class Vegetation {
     this.saplingFoliage = new THREE.InstancedMesh(foliageGeo, foliageMat, this.saplingsPerChunk);
     this.saplingTrunks.castShadow = true;
     this.saplingFoliage.castShadow = true;
+    this.saplingFoliage.customDepthMaterial = foliageDepthMat;
+    this._disposables = [foliageDepthMat];
     this.scene.add(this.saplingTrunks);
     this.scene.add(this.saplingFoliage);
 
@@ -312,6 +610,42 @@ export class Vegetation {
     };
   }
 
+  injectCrownWind(material, heightDiv = 25.0, strength = 0.07) {
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = { value: 0 };
+      shader.uniforms.uWindDir = { value: new THREE.Vector2(0.7, 0.3) };
+      shader.uniforms.uWindScale = { value: this._windScale };
+      this.windUniforms.push(shader.uniforms);
+
+      shader.vertexShader = `
+        uniform float uTime;
+        uniform vec2 uWindDir;
+        uniform float uWindScale;
+      ` + shader.vertexShader;
+
+      shader.vertexShader = shader.vertexShader.replace(
+        `#include <begin_vertex>`,
+        `
+        #include <begin_vertex>
+        float radialAmt = clamp(length(position.xz) / 1.4, 0.0, 1.0);
+        float heightAmt = clamp(position.y / ${heightDiv.toFixed(2)}, 0.0, 1.0);
+        float crownMask = max(radialAmt, pow(heightAmt, 1.8));
+        #ifdef USE_INSTANCING
+          vec3 crownWorld = (instanceMatrix * vec4(position, 1.0)).xyz;
+        #else
+          vec3 crownWorld = position;
+        #endif
+        float phase = crownWorld.x * 0.42 + crownWorld.z * 0.42 + crownWorld.y * 0.45;
+        float wave = sin(uTime * 1.35 + phase) * 0.55 + sin(uTime * 2.2 + phase * 1.55 + 1.4) * 0.25;
+        float flutter = sin(uTime * 3.5 + crownWorld.x * 2.4 + position.y * 3.2) * 0.28 * radialAmt;
+        float sway = (wave + flutter) * ${strength.toFixed(3)} * crownMask * uWindScale;
+        transformed.x += uWindDir.x * sway;
+        transformed.z += uWindDir.y * sway;
+        `
+      );
+    };
+  }
+
   createFernCrossGeometry() {
     const pos = [], nor = [], uv = [];
     const quads = 3;
@@ -460,8 +794,8 @@ export class Vegetation {
       this._saplingBarkMat.color.setHex(wet ? 0xbfc7c4 : 0xffffff);
     }
     if (this._saplingFoliageMat) {
-      this._saplingFoliageMat.roughness = wet ? 0.38 : 0.72;
-      this._saplingFoliageMat.color.setHex(wet ? 0xc6d8ca : 0xdfe8e0);
+      this._saplingFoliageMat.roughness = wet ? 0.42 : 0.85;
+      this._saplingFoliageMat.color.setHex(wet ? 0xcadacb : 0xe6efe6);
     }
     if (this._fernMat) {
       this._fernMat.roughness = wet ? 0.38 : 0.75;
@@ -651,6 +985,12 @@ export class Vegetation {
         m.material.dispose();
         disposed.add(m.material);
       }
+    }
+    if (this._disposables) {
+      for (const item of this._disposables) {
+        if (item && typeof item.dispose === 'function') item.dispose();
+      }
+      this._disposables = [];
     }
     if (this._grassTex) {
       if (this._grassTex.map) this._grassTex.map.dispose();
