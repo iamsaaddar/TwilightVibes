@@ -7,7 +7,8 @@ export const GodRaysShader = {
     uSunScreenPos: { value: new THREE.Vector2(0.5, 0.8) },
     uExposure: { value: 0.06 },
     uCameraNear: { value: 0.1 },
-    uCameraFar: { value: 56.0 }
+    uCameraFar: { value: 56.0 },
+    uTint: { value: new THREE.Vector3(0.80, 0.89, 0.89) }
   },
   vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
   fragmentShader: `
@@ -15,6 +16,7 @@ export const GodRaysShader = {
     uniform sampler2D tDiffuse; uniform sampler2D tDepth;
     uniform vec2 uSunScreenPos; uniform float uExposure;
     uniform float uCameraNear; uniform float uCameraFar;
+    uniform vec3 uTint;
     varying vec2 vUv;
     void main(){
       vec4 base = texture2D(tDiffuse, vUv);
@@ -33,8 +35,7 @@ export const GodRaysShader = {
         rays += s * skyWeight * (1.0 - t);
       }
       rays /= float(SAMPLES);
-      vec3 tint = vec3(0.80, 0.89, 0.89);
-      gl_FragColor = vec4(base.rgb + rays * mask * uExposure * tint, base.a);
+      gl_FragColor = vec4(base.rgb + rays * mask * uExposure * uTint, base.a);
     }`
 };
 
@@ -43,11 +44,12 @@ export const FilmGrainShader = {
     tDiffuse: { value: null },
     uTime: { value: 0 },
     uGrainAmount: { value: 0.014 },
-    uGradeStrength: { value: 1.15 }
+    uGradeStrength: { value: 1.15 },
+    uNewMoonStrength: { value: 0.0 }
   },
   vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
   fragmentShader: `
-    uniform sampler2D tDiffuse; uniform float uTime; uniform float uGrainAmount; uniform float uGradeStrength; varying vec2 vUv;
+    uniform sampler2D tDiffuse; uniform float uTime; uniform float uGrainAmount; uniform float uGradeStrength; uniform float uNewMoonStrength; varying vec2 vUv;
     float rand(vec2 c){ return fract(sin(dot(c.xy,vec2(12.9898,78.233)))*43758.5453); }
     void main(){
       vec4 t = texture2D(tDiffuse, vUv);
@@ -61,7 +63,9 @@ export const FilmGrainShader = {
         texture2D(tDiffuse, vUv - vec2(0.0, softOff.y)).rgb
       ) * 0.25;
       float gStr = clamp(uGradeStrength, 0.0, 1.3);
-      vec3 baseCol = mix(t.rgb, softAvg, 0.22 * clamp(gStr, 0.0, 1.0));
+      float nmStr = clamp(uNewMoonStrength, 0.0, 1.0);
+      float diffBlend = max(clamp(gStr, 0.0, 1.0), nmStr * 0.72);
+      vec3 baseCol = mix(t.rgb, softAvg, 0.22 * diffBlend);
 
       float l = dot(baseCol, vec3(0.2126, 0.7152, 0.0722));
 
@@ -83,6 +87,29 @@ export const FilmGrainShader = {
       // Balanced soft cinematic contrast
       vec3 softCurve = graded * graded * (3.0 - 2.0 * clamp(graded, 0.0, 1.0));
       graded = mix(graded, clamp(softCurve, 0.0, 1.0), 0.16 * clamp(gStr, 0.0, 1.15));
+
+      // New Moon (2009) Pacific Northwest woodland grade: rich natural greens, olive earthiness,
+      // cool blue-grey shadow depth, neutral/slightly warm highlights, and cinematic contrast
+      if (nmStr > 0.0) {
+        vec3 nm = mix(vec3(l), baseCol, 0.89);
+        float nmGreen = clamp(baseCol.g - max(baseCol.r, baseCol.b), 0.0, 0.30);
+        nm += vec3(0.016, 0.055, -0.022) * nmGreen;
+        float nmEarth = clamp(baseCol.r - baseCol.b, 0.0, 0.25) * smoothstep(0.55, 0.08, l);
+        nm += vec3(0.010, 0.004, -0.006) * nmEarth;
+
+        float nmShadow = smoothstep(0.52, 0.04, l);
+        nm *= mix(1.0, 0.87, nmShadow * 0.8);
+        nm += vec3(0.005, 0.006, 0.008) * smoothstep(0.22, 0.0, l);
+        nm += vec3(-0.008, 0.001, 0.012) * nmShadow;
+
+        nm = nm / (1.0 + max(vec3(0.0), nm - 0.62) * 0.45);
+        float nmHigh = smoothstep(0.42, 0.86, l);
+        nm += vec3(0.008, 0.005, -0.004) * nmHigh;
+
+        vec3 nmCurve = nm * nm * (3.0 - 2.0 * clamp(nm, 0.0, 1.0));
+        nm = mix(nm, clamp(nmCurve, 0.0, 1.0), 0.22);
+        graded = mix(graded, nm, nmStr);
+      }
 
       // Restrained 35mm film grain
       float n = (rand(vUv + fract(uTime)) - 0.5) * uGrainAmount * (1.0 - l * 0.7);

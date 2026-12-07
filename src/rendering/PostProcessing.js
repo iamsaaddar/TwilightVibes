@@ -16,7 +16,9 @@ export class PostProcessing {
     this._sunWorld = new THREE.Vector3();
     this._bloomStrength = 0.07;
     this._godRaysExposure = 0.05;
+    this._godRaysTint = [0.80, 0.89, 0.89];
     this._gradeStrength = 1.15;
+    this._newMoonStrength = 0.0;
     this._grainAmount = 0.014;
 
     this.init();
@@ -50,6 +52,9 @@ export class PostProcessing {
       this.godRaysPass.uniforms.tDepth.value = renderTarget.depthTexture;
       this.godRaysPass.uniforms.uCameraNear.value = this.camera.near;
       this.godRaysPass.uniforms.uCameraFar.value = this.camera.far;
+      if (this.godRaysPass.uniforms.uTint) {
+        this.godRaysPass.uniforms.uTint.value.set(...this._godRaysTint);
+      }
       this.godRaysPass.enabled = this.highDetail;
       this.composer.addPass(this.godRaysPass);
     } else {
@@ -65,6 +70,9 @@ export class PostProcessing {
     this.grainPass = new THREE.ShaderPass(FilmGrainShader);
     if (this.grainPass.uniforms.uGradeStrength) {
       this.grainPass.uniforms.uGradeStrength.value = this._gradeStrength;
+    }
+    if (this.grainPass.uniforms.uNewMoonStrength) {
+      this.grainPass.uniforms.uNewMoonStrength.value = this._newMoonStrength;
     }
     if (this.grainPass.uniforms.uGrainAmount) {
       this.grainPass.uniforms.uGrainAmount.value = this._grainAmount;
@@ -105,23 +113,33 @@ export class PostProcessing {
   setEnvironmentTuning({
     bloomStrength = 0.07,
     godRaysExposure = 0.05,
+    godRaysTint = [0.80, 0.89, 0.89],
     cameraFar = 56,
     gradeStrength = 1.15,
+    newMoonStrength = 0.0,
     grainAmount = 0.014
   } = {}) {
     this._bloomStrength = bloomStrength;
     this._godRaysExposure = godRaysExposure;
+    this._godRaysTint = godRaysTint;
     this._gradeStrength = gradeStrength;
+    this._newMoonStrength = newMoonStrength;
     this._grainAmount = grainAmount;
     if (this.bloomPass) {
       this.bloomPass.strength = bloomStrength;
     }
     if (this.godRaysPass) {
       this.godRaysPass.uniforms.uCameraFar.value = cameraFar;
+      if (this.godRaysPass.uniforms.uTint) {
+        this.godRaysPass.uniforms.uTint.value.set(...godRaysTint);
+      }
     }
     if (this.grainPass && this.grainPass.uniforms) {
       if (this.grainPass.uniforms.uGradeStrength) {
         this.grainPass.uniforms.uGradeStrength.value = gradeStrength;
+      }
+      if (this.grainPass.uniforms.uNewMoonStrength) {
+        this.grainPass.uniforms.uNewMoonStrength.value = newMoonStrength;
       }
       if (this.grainPass.uniforms.uGrainAmount) {
         this.grainPass.uniforms.uGrainAmount.value = grainAmount;

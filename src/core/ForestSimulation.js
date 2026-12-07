@@ -183,8 +183,10 @@ export class ForestSimulation {
         this.postProcessing.setEnvironmentTuning({
           bloomStrength: visual.bloomStrength ?? baseMood.bloomStrength,
           godRaysExposure: visual.godRaysExposure ?? baseMood.godRaysExposure,
+          godRaysTint: visual.godRaysTint ?? baseMood.godRaysTint ?? [0.80, 0.89, 0.89],
           cameraFar: visual.cameraFar || CAMERA_SETTINGS.far,
           gradeStrength: visual.gradeStrength ?? baseMood.gradeStrength,
+          newMoonStrength: visual.newMoonStrength ?? baseMood.newMoonStrength ?? 0.0,
           grainAmount: visual.grainAmount ?? baseMood.grainAmount
         });
       }
@@ -201,8 +203,10 @@ export class ForestSimulation {
       this.postProcessing.setEnvironmentTuning({
         bloomStrength: baseMood.bloomStrength ?? 0.09,
         godRaysExposure: baseMood.godRaysExposure ?? 0.06,
+        godRaysTint: baseMood.godRaysTint ?? [0.80, 0.89, 0.89],
         cameraFar: CAMERA_SETTINGS.far,
         gradeStrength: baseMood.gradeStrength ?? 1.0,
+        newMoonStrength: baseMood.newMoonStrength ?? 0.0,
         grainAmount: baseMood.grainAmount ?? 0.013
       });
     }

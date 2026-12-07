@@ -1707,19 +1707,22 @@ export class UphillEnvironment {
     canvas.width = canvas.height = 256;
     const ctx = canvas.getContext('2d');
     const h = 128;
-    const grad = ctx.createRadialGradient(h, h, 10, h, h, h);
+    const grad = ctx.createRadialGradient(h, h, 4, h, h, h * 0.9);
     grad.addColorStop(0, 'rgba(182,199,197,0.26)');
-    grad.addColorStop(0.45, 'rgba(148,168,167,0.12)');
+    grad.addColorStop(0.32, 'rgba(162,182,180,0.14)');
+    grad.addColorStop(0.65, 'rgba(136,156,156,0.045)');
     grad.addColorStop(1, 'rgba(116,136,136,0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 256, 256);
     const mistTex = new THREE.CanvasTexture(canvas);
     this._localTextures.push(mistTex);
 
+    const moodCfg = MOOD_PRESETS[this.initialMood];
     this.mistMat = new THREE.MeshBasicMaterial({
       map: mistTex,
+      color: moodCfg.mistColor ?? 0xffffff,
       transparent: true,
-      opacity: MOOD_PRESETS[this.initialMood].mistOpacity,
+      opacity: moodCfg.mistOpacity,
       depthWrite: false,
       blending: THREE.NormalBlending,
       fog: true
@@ -1819,6 +1822,7 @@ export class UphillEnvironment {
   setMood(mood) {
     if (this.mistMat) {
       this.mistMat.opacity = mood.mistOpacity;
+      if (this.mistMat.color) this.mistMat.color.setHex(mood.mistColor ?? 0xffffff);
     }
     if (this.caveMistMat) {
       this.caveMistMat.opacity = Math.min(0.62, Math.max(0.32, mood.mistOpacity * 0.72));

@@ -222,6 +222,17 @@ export class Trails {
     return forks;
   }
 
+  setMood(mood) {
+    if (!this.trailMat) return;
+    if (mood && mood.wetness) {
+      this.trailMat.roughness = 0.42;
+      this.trailMat.color.setHex(0xb8a895);
+    } else {
+      this.trailMat.roughness = 0.95;
+      this.trailMat.color.setHex(0xffffff);
+    }
+  }
+
   dispose() {
     if (this.trailMesh) {
       this.scene.remove(this.trailMesh);

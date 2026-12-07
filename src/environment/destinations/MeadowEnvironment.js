@@ -251,20 +251,22 @@ export class MeadowEnvironment {
     }
     if (moodKey === 'overcast') {
       return {
-        sky: 0x4f6066,
-        fog: 0x56676b,
-        fogDensity: 0.0124,
-        dirColor: 0xecf0ec,
-        dirIntensity: 1.18,
-        hemiSky: 0xa2b6b8,
-        hemiGround: 0x2c3928,
-        hemiIntensity: 1.06,
-        mistOpacity: 0.18,
-        shaftOpacity: 0.07,
+        sky: 0x455356,
+        fog: 0x4d5b5b,
+        fogDensity: 0.0136,
+        dirColor: 0xe8ece6,
+        dirIntensity: 1.12,
+        hemiSky: 0x8ea4a8,
+        hemiGround: 0x222d21,
+        hemiIntensity: 0.88,
+        mistOpacity: 0.17,
+        shaftOpacity: 0.06,
         cameraFar: 98,
-        bloomStrength: 0.1,
-        godRaysExposure: 0.055,
-        gradeStrength: 0.4,
+        bloomStrength: 0.08,
+        godRaysExposure: 0.05,
+        godRaysTint: [0.89, 0.91, 0.87],
+        gradeStrength: 0.0,
+        newMoonStrength: 0.95,
         grainAmount: 0.012
       };
     }
@@ -1444,9 +1446,10 @@ export class MeadowEnvironment {
     const mistCanvas = document.createElement('canvas');
     mistCanvas.width = mistCanvas.height = 256;
     const mctx = mistCanvas.getContext('2d');
-    const mg = mctx.createRadialGradient(128, 128, 10, 128, 128, 128);
-    mg.addColorStop(0.0, 'rgba(218,228,224,0.34)');
-    mg.addColorStop(0.45, 'rgba(196,210,206,0.18)');
+    const mg = mctx.createRadialGradient(128, 128, 4, 128, 128, 114);
+    mg.addColorStop(0.0, 'rgba(218,228,224,0.32)');
+    mg.addColorStop(0.32, 'rgba(196,210,206,0.16)');
+    mg.addColorStop(0.65, 'rgba(170,188,184,0.05)');
     mg.addColorStop(1.0, 'rgba(160,180,176,0)');
     mctx.fillStyle = mg;
     mctx.fillRect(0, 0, 256, 256);
@@ -1851,9 +1854,9 @@ export class MeadowEnvironment {
   }
 
   setMood(mood) {
-    const key = mood && (mood.sky === 0x45555d || mood.sky === 0x2d3d47)
+    const key = mood && (mood.key === 'overcast' || mood.sky === 0x3b484b || mood.sky === 0x45555d || mood.sky === 0x2d3d47)
       ? 'overcast'
-      : mood && (mood.sky === 0x2f4048 || mood.sky === 0x1e303a)
+      : mood && (mood.key === 'dawn' || mood.sky === 0x2f4048 || mood.sky === 0x1e303a)
         ? 'dawn'
         : 'twilight';
     const visual = this.getVisualSettings(key);

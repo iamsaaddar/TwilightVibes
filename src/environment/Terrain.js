@@ -125,6 +125,17 @@ export class Terrain {
     });
   }
 
+  setMood(mood) {
+    if (!this.groundMat) return;
+    if (mood && mood.wetness) {
+      this.groundMat.roughness = 0.54;
+      this.groundMat.color.setHex(0xd4c7b6);
+    } else {
+      this.groundMat.roughness = 0.88;
+      this.groundMat.color.setHex(0xffffff);
+    }
+  }
+
   dispose() {
     if (this.groundMesh) {
       this.scene.remove(this.groundMesh);

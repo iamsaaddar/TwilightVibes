@@ -80,6 +80,13 @@ export class Vegetation {
     this.grassInstanced = null;
     this.rockInstanced = null;
 
+    this._saplingBarkMat = null;
+    this._saplingFoliageMat = null;
+    this._fernMat = null;
+    this._grassMat = null;
+    this._rockMat = null;
+    this._windScale = 1.0;
+
     this.saplingItems = [];
     this.fernItems = [];
     this.grassItems = [];
@@ -106,6 +113,7 @@ export class Vegetation {
       roughness: 0.95,
       metalness: 0.0
     });
+    this._saplingBarkMat = barkMat;
 
     const foliageGeo = createCrossCardGeometry(1.8, 2.5, 4, 2, 7);
     const foliageMat = new THREE.MeshStandardMaterial({
@@ -117,6 +125,7 @@ export class Vegetation {
       metalness: 0.04,
       color: 0xdfe8e0
     });
+    this._saplingFoliageMat = foliageMat;
 
     trunkGeo.computeBoundingSphere();
     foliageGeo.computeBoundingSphere();
@@ -162,6 +171,7 @@ export class Vegetation {
       metalness: 0.03,
       color: 0xd8e6d8
     });
+    this._fernMat = fernMat;
 
     const grassTex = this.createGrassTexture();
     this._grassTex = grassTex;
@@ -174,6 +184,7 @@ export class Vegetation {
       metalness: 0.02,
       color: 0xc8dcc8
     });
+    this._grassMat = grassMat;
 
     this.injectWind(fernMat, 1.2, 0.16);
     this.injectWind(grassMat, 1.2, 0.16);
@@ -231,6 +242,7 @@ export class Vegetation {
       roughness: 0.92,
       metalness: 0.02
     });
+    this._rockMat = rockMat;
 
     const rockGeo = this.createMossRockGeometry();
     rockGeo.computeBoundingSphere();
@@ -270,11 +282,13 @@ export class Vegetation {
     material.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = { value: 0 };
       shader.uniforms.uWindDir = { value: new THREE.Vector2(0.7, 0.3) };
+      shader.uniforms.uWindScale = { value: this._windScale };
       this.windUniforms.push(shader.uniforms);
 
       shader.vertexShader = `
         uniform float uTime;
         uniform vec2 uWindDir;
+        uniform float uWindScale;
       ` + shader.vertexShader;
 
       shader.vertexShader = shader.vertexShader.replace(
@@ -290,9 +304,9 @@ export class Vegetation {
         float t = uTime * 0.9;
         float wave = sin(dot(worldXZ, uWindDir) * 2.1 + t) * 0.5
                    + sin(dot(worldXZ, uWindDir * 3.7) + t * 1.8) * 0.18;
-        transformed.x += uWindDir.x * wave * pow(windHeight, 2.0) * ${strength.toFixed(3)};
-        transformed.z += uWindDir.y * wave * pow(windHeight, 2.0) * ${strength.toFixed(3)};
-        transformed.y -= abs(wave) * pow(windHeight, 2.0) * 0.018;
+        transformed.x += uWindDir.x * wave * pow(windHeight, 2.0) * ${strength.toFixed(3)} * uWindScale;
+        transformed.z += uWindDir.y * wave * pow(windHeight, 2.0) * ${strength.toFixed(3)} * uWindScale;
+        transformed.y -= abs(wave) * pow(windHeight, 2.0) * 0.018 * uWindScale;
         `
       );
     };
@@ -433,6 +447,34 @@ export class Vegetation {
     }
     geo.computeVertexNormals();
     return geo;
+  }
+
+  setMood(mood) {
+    const wet = Boolean(mood && mood.wetness);
+    this._windScale = mood && mood.windScale !== undefined ? mood.windScale : 1.0;
+    for (const u of this.windUniforms) {
+      if (u.uWindScale) u.uWindScale.value = this._windScale;
+    }
+    if (this._saplingBarkMat) {
+      this._saplingBarkMat.roughness = wet ? 0.62 : 0.95;
+      this._saplingBarkMat.color.setHex(wet ? 0xd8cbb8 : 0xffffff);
+    }
+    if (this._saplingFoliageMat) {
+      this._saplingFoliageMat.roughness = wet ? 0.50 : 0.72;
+      this._saplingFoliageMat.color.setHex(wet ? 0xcbc4a8 : 0xdfe8e0);
+    }
+    if (this._fernMat) {
+      this._fernMat.roughness = wet ? 0.50 : 0.75;
+      this._fernMat.color.setHex(wet ? 0xc7c29e : 0xd8e6d8);
+    }
+    if (this._grassMat) {
+      this._grassMat.roughness = wet ? 0.48 : 0.7;
+      this._grassMat.color.setHex(wet ? 0xc2b992 : 0xc8dcc8);
+    }
+    if (this._rockMat) {
+      this._rockMat.roughness = wet ? 0.58 : 0.92;
+      this._rockMat.color.setHex(wet ? 0xd0c6b6 : 0xffffff);
+    }
   }
 
   updateWind(elapsed) {
@@ -620,6 +662,11 @@ export class Vegetation {
     this.fernInstanced = null;
     this.grassInstanced = null;
     this.rockInstanced = null;
+    this._saplingBarkMat = null;
+    this._saplingFoliageMat = null;
+    this._fernMat = null;
+    this._grassMat = null;
+    this._rockMat = null;
     this.windUniforms = [];
   }
 }

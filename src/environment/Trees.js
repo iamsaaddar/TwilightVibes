@@ -17,6 +17,8 @@ export class Trees {
     this.trunkInstanced = null;
     this.foliageInstanced = null;
     this.logInstanced = null;
+    this._barkMat = null;
+    this._foliageMat = null;
     this.treeItems = [];
     this.logItems = [];
     this._dummy = new THREE.Object3D();
@@ -41,6 +43,7 @@ export class Trees {
       metalness: 0.0,
       color: 0xffffff
     });
+    this._barkMat = barkMat;
 
     this.trunkInstanced = new THREE.InstancedMesh(trunkGeo, barkMat, this.treesPerChunk);
     this.trunkInstanced.castShadow = true;
@@ -56,6 +59,7 @@ export class Trees {
       metalness: 0.04,
       color: 0xdfe8e0
     });
+    this._foliageMat = foliageMat;
 
     const foliageGeo = createCrossCardGeometry(3.5, 4.5, 6);
     foliageGeo.computeBoundingSphere();
@@ -190,6 +194,18 @@ export class Trees {
     this.logInstanced.instanceMatrix.needsUpdate = true;
   }
 
+  setMood(mood) {
+    const wet = Boolean(mood && mood.wetness);
+    if (this._barkMat) {
+      this._barkMat.roughness = wet ? 0.60 : 0.95;
+      this._barkMat.color.setHex(wet ? 0xd8cbb8 : 0xffffff);
+    }
+    if (this._foliageMat) {
+      this._foliageMat.roughness = wet ? 0.48 : 0.7;
+      this._foliageMat.color.setHex(wet ? 0xcbc4a8 : 0xdfe8e0);
+    }
+  }
+
   dispose() {
     const meshes = [this.trunkInstanced, this.foliageInstanced, this.logInstanced];
     const disposed = new Set();
@@ -208,5 +224,7 @@ export class Trees {
     this.trunkInstanced = null;
     this.foliageInstanced = null;
     this.logInstanced = null;
+    this._barkMat = null;
+    this._foliageMat = null;
   }
 }

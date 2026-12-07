@@ -187,7 +187,10 @@ export class EnvironmentBuilder {
   }
 
   setMood(mood) {
-    if (this.atmosphere) this.atmosphere.setMistOpacity(mood.mistOpacity);
+    if (this.atmosphere) {
+      if (typeof this.atmosphere.setMood === 'function') this.atmosphere.setMood(mood);
+      else this.atmosphere.setMistOpacity(mood.mistOpacity);
+    }
     if (this.junction) this.junction.setMood(mood);
   }
 

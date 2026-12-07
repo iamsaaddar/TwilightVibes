@@ -1,5 +1,6 @@
 export const MOOD_PRESETS = {
   twilight: {
+    key: 'twilight',
     label: 'Twilight · 47°F · Moody Mist',
     sky: 0x28363b,
     fog: 0x314145,
@@ -12,26 +13,33 @@ export const MOOD_PRESETS = {
     mistOpacity: 0.33,
     bloomStrength: 0.07,
     godRaysExposure: 0.05,
+    godRaysTint: [0.80, 0.89, 0.89],
     gradeStrength: 1.15,
+    newMoonStrength: 0.0,
     grainAmount: 0.014
   },
   overcast: {
-    label: 'Overcast Afternoon · 53°F · Drizzle',
-    sky: 0x45555d,
-    fog: 0x4c5d63,
-    fogDensity: 0.0148,
-    dirColor: 0xe2ebee,
-    dirIntensity: 1.02,
-    hemiSky: 0x94a8b0,
-    hemiGround: 0x243028,
-    hemiIntensity: 0.94,
-    mistOpacity: 0.19,
-    bloomStrength: 0.1,
-    godRaysExposure: 0.075,
-    gradeStrength: 0.45,
-    grainAmount: 0.012
+    key: 'overcast',
+    label: 'New Moon · 51°F · Deep Woods',
+    sky: 0x3b484b,
+    fog: 0x455354,
+    fogDensity: 0.0172,
+    dirColor: 0xe6ebe5,
+    dirIntensity: 0.96,
+    hemiSky: 0x7a9095,
+    hemiGround: 0x1b241d,
+    hemiIntensity: 0.76,
+    mistOpacity: 0.17,
+    mistColor: 0xc2d0cc,
+    bloomStrength: 0.075,
+    godRaysExposure: 0.052,
+    godRaysTint: [0.89, 0.91, 0.87],
+    gradeStrength: 0.0,
+    newMoonStrength: 1.0,
+    grainAmount: 0.013
   },
   dawn: {
+    key: 'dawn',
     label: 'Misty Dawn · 44°F · Heavy Fog',
     sky: 0x2f4048,
     fog: 0x37494f,
@@ -44,7 +52,9 @@ export const MOOD_PRESETS = {
     mistOpacity: 0.34,
     bloomStrength: 0.11,
     godRaysExposure: 0.085,
+    godRaysTint: [0.80, 0.89, 0.89],
     gradeStrength: 0.65,
+    newMoonStrength: 0.0,
     grainAmount: 0.014
   }
 };

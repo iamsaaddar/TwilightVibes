@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2008 Twilight Filter — Minimal Tree Test</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600&display=swap" rel="stylesheet" />
+</head>
+<body class="m-0 p-0 overflow-hidden bg-stone-950 select-none" style="font-family: 'Inter', sans-serif;">
+
+  <!-- =====================================================================
+       1. AUTHENTIC 2008 TWILIGHT CINEMA LUT ENGINE (INLINE SVG FILTER)
+       - Suppresses warm reds/yellows in midtones & shadows
+       - Lifts Green & Blue tone curves into misty Forks, WA cyan-teal (#182e2e / #2F4A45)
+       ===================================================================== -->
+  <svg aria-hidden="true" class="fixed w-0 h-0 pointer-events-none">
+    <defs>
+      <filter id="twilight-2008-lut" color-interpolation-filters="sRGB">
+        <!-- RGB Channel Matrix: Pulls red down, shifts warm greens toward slate-cyan -->
+        <feColorMatrix
+          type="matrix"
+          values="
+            0.60  0.14  0.06  0  -0.02
+            0.04  0.86  0.15  0   0.02
+            0.05  0.24  0.94  0   0.06
+            0     0     0     1   0
+          "
+        />
+        <!-- Film Tone Curves: Lifts deep shadows into cool overcast teal & softens highlights -->
+        <feComponentTransfer>
+          <feFuncR type="table" tableValues="0.03 0.17 0.42 0.70 0.90" />
+          <feFuncG type="table" tableValues="0.09 0.28 0.56 0.82 0.96" />
+          <feFuncB type="table" tableValues="0.12 0.33 0.62 0.86 0.98" />
+        </feComponentTransfer>
+      </filter>
+    </defs>
+  </svg>
+
+  <!-- =====================================================================
+       2. FULL-VIEWPORT OVERCAST ATMOSPHERE & VIGNETTE OVERLAY
+       ===================================================================== -->
+  <div
+    id="twilight-vignette"
+    aria-hidden="true"
+    class="fixed inset-0 pointer-events-none z-20 transition-opacity duration-500 ease-out"
+    style="
+      opacity: 1;
+      background: radial-gradient(
+        circle at 50% 45%,
+        rgba(47, 74, 69, 0.06) 38%,
+        rgba(12, 22, 22, 0.62) 100%
+      );
+      box-shadow: inset 0 0 120px rgba(10, 22, 24, 0.65);
+    "
+  ></div>
+
+  <!-- =====================================================================
+       3. GRADABLE SCENE: SINGLE DETAILED EVERGREEN TREE IN NATURAL CLEARING
+       Warm golden-hour base lighting makes the 2008 Twilight shift unmistakable
+       ===================================================================== -->
+  <main
+    id="scene-wrapper"
+    class="relative w-screen h-screen flex items-end justify-center overflow-hidden transition-[filter] duration-500 ease-out"
+    style="
+      filter: url(#twilight-2008-lut) contrast(1.06) saturate(0.88);
+      background: linear-gradient(180deg, #f6d594 0%, #d8e2c8 48%, #7c9468 78%, #3c4f32 100%);
+    "
+  >
+    <!-- Soft Warm Daylight Sky Glow & Mist Band -->
+    <div
+      aria-hidden="true"
+      class="absolute top-[8%] left-1/2 -translate-x-1/2 w-[85vw] max-w-2xl h-72 rounded-full blur-3xl opacity-80 pointer-events-none"
+      style="background: radial-gradient(circle, rgba(255, 248, 220, 0.95) 0%, rgba(253, 224, 150, 0.35) 55%, transparent 75%);"
+    ></div>
+
+    <!-- Ground Clearing Meadow Base -->
+    <div
+      aria-hidden="true"
+      class="absolute inset-x-0 bottom-0 h-[18vh] pointer-events-none"
+      style="background: linear-gradient(180deg, #586e43 0%, #2d3b22 65%, #1a2414 100%);"
+    ></div>
+
+    <!-- ===================================================================
+         SINGLE TEST SUBJECT: DETAILED PACIFIC NORTHWEST DOUGLAS FIR / PINE TREE
+         =================================================================== -->
+    <svg
+      viewBox="0 0 500 620"
+      class="relative z-10 w-[88vw] max-w-[440px] h-[78vh] max-h-[600px] mb-[6vh] overflow-visible drop-shadow-[0_24px_28px_rgba(18,26,14,0.48)]"
+      role="img"
+      aria-label="Single evergreen pine tree in a sunlit forest clearing"
+    >
+      <defs>
+        <!-- Warm Sunlit Trunk Gradient -->
+        <linearGradient id="trunkGrad" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="#3b2618" />
+          <stop offset="55%" stop-color="#5c3d28" />
+          <stop offset="100%" stop-color="#2a1a10" />
+        </linearGradient>
+
+        <!-- Sunlit Foliage Highlights (Right/Top Sunlit Side) -->
+        <linearGradient id="foliageSun" x1="1" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#84a352" />
+          <stop offset="55%" stop-color="#4e6e34" />
+          <stop offset="100%" stop-color="#2b421e" />
+        </linearGradient>
+
+        <!-- Deep Foliage Shadow Tiers (Left/Inner Side) -->
+        <linearGradient id="foliageShade" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#3d5929" />
+          <stop offset="100%" stop-color="#1e3015" />
+        </linearGradient>
+
+        <!-- Ground Contact Shadow -->
+        <radialGradient id="groundShadow" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="rgba(16, 24, 12, 0.72)" />
+          <stop offset="70%" stop-color="rgba(16, 24, 12, 0.28)" />
+          <stop offset="100%" stop-color="rgba(16, 24, 12, 0)" />
+        </radialGradient>
+      </defs>
+
+      <!-- Ground Shadow Beneath Tree -->
+      <ellipse cx="250" cy="576" rx="155" ry="22" fill="url(#groundShadow)" />
+
+      <!-- Tree Trunk & Exposed Roots -->
+      <path
+        d="M238,140 L262,140 L270,566 C282,573 296,576 306,578 L194,578 C206,575 218,572 230,566 Z"
+        fill="url(#trunkGrad)"
+      />
+      <!-- Bark Texture Highlight Line -->
+      <path
+        d="M254,180 L258,564"
+        stroke="#755036"
+        stroke-width="3"
+        stroke-linecap="round"
+        opacity="0.55"
+      />
+
+      <!-- TIER 1 (Bottom Wide Boughs) -->
+      <path
+        d="M250,360 C190,415 115,465 58,492 C98,498 134,492 162,482 C132,504 102,516 74,524 C135,530 194,515 250,496 C306,515 365,530 426,524 C398,516 368,504 338,482 C366,492 402,498 442,492 C385,465 310,415 250,360 Z"
+        fill="url(#foliageShade)"
+      />
+      <path
+        d="M250,360 C308,414 382,464 440,491 C400,496 364,490 336,480 C366,502 396,515 424,523 C364,528 306,513 250,494 Z"
+        fill="url(#foliageSun)"
+      />
+
+      <!-- TIER 2 (Lower-Mid Boughs) -->
+      <path
+        d="M250,285 C196,336 132,384 82,410 C118,415 150,409 176,399 C150,419 124,432 98,440 C152,445 202,431 250,414 C298,431 348,445 402,440 C376,432 350,419 324,399 C350,409 382,415 418,410 C368,384 304,336 250,285 Z"
+        fill="url(#foliageShade)"
+      />
+      <path
+        d="M250,285 C304,336 368,384 418,410 C382,415 350,409 324,399 C350,419 376,432 402,440 C348,445 298,431 250,414 Z"
+        fill="url(#foliageSun)"
+      />
+
+      <!-- TIER 3 (Mid Boughs) -->
+      <path
+        d="M250,212 C204,260 148,304 106,328 C138,332 166,326 190,316 C166,334 144,346 122,354 C168,358 210,346 250,330 C290,346 332,358 378,354 C356,346 334,334 310,316 C334,326 362,332 394,328 C352,304 296,260 250,212 Z"
+        fill="url(#foliageShade)"
+      />
+      <path
+        d="M250,212 C296,260 352,304 394,328 C362,332 334,326 310,316 C334,334 356,346 378,354 C332,358 290,346 250,330 Z"
+        fill="url(#foliageSun)"
+      />
+
+      <!-- TIER 4 (Upper-Mid Boughs) -->
+      <path
+        d="M250,144 C212,188 168,226 134,248 C162,251 186,246 206,237 C186,253 168,263 148,270 C186,274 218,263 250,250 C282,263 314,274 352,270 C332,263 314,253 294,237 C314,246 338,251 366,248 C332,226 288,188 250,144 Z"
+        fill="url(#foliageShade)"
+      />
+      <path
+        d="M250,144 C288,188 332,226 366,248 C338,251 314,246 294,237 C314,253 332,263 352,270 C314,274 282,263 250,250 Z"
+        fill="url(#foliageSun)"
+      />
+
+      <!-- TIER 5 (Crown / Spire) -->
+      <path
+        d="M250,48 C226,96 194,142 168,168 C192,170 212,165 226,158 C212,172 198,182 184,188 C210,190 232,182 250,172 C268,182 290,190 316,188 C302,182 288,172 274,158 C288,165 308,170 332,168 C306,142 274,96 250,48 Z"
+        fill="url(#foliageShade)"
+      />
+      <path
+        d="M250,48 C274,96 306,142 332,168 C308,170 288,165 274,158 C288,172 302,182 316,188 C290,190 268,182 250,172 Z"
+        fill="url(#foliageSun)"
+      />
+    </svg>
+  </main>
+
+  <!-- =====================================================================
+       4. ULTRA-MINIMAL FLOATING ON / OFF TOGGLE PILL
+       ===================================================================== -->
+  <div class="fixed bottom-7 left-1/2 -translate-x-1/2 z-30">
+    <button
+      id="twilight-toggle"
+      type="button"
+      role="switch"
+      aria-checked="true"
+      aria-label="Toggle 2008 Twilight Filter"
+      class="group flex items-center gap-3.5 px-5 py-3 rounded-full bg-slate-950/80 hover:bg-slate-950/95 backdrop-blur-xl border border-white/15 shadow-[0_12px_36px_rgba(0,0,0,0.55)] transition-all duration-300 cursor-pointer focus:outline-none focus:ring-2 focus:ring-teal-400/70"
+    >
+      <span
+        id="label-off"
+        class="text-xs font-semibold tracking-wider uppercase text-stone-400 transition-colors"
+      >
+        Off
+      </span>
+
+      <!-- Pill Track & Sliding Thumb -->
+      <span
+        id="switch-track"
+        class="relative inline-flex h-7 w-14 items-center rounded-full bg-teal-900/90 border border-teal-400/50 p-0.5 transition-colors duration-300"
+      >
+        <span
+          id="switch-thumb"
+          class="inline-block h-5 w-5 translate-x-7 rounded-full bg-teal-200 shadow-md transition-transform duration-300"
+        ></span>
+      </span>
+
+      <span
+        id="label-on"
+        class="text-xs font-semibold tracking-wider uppercase text-teal-200 transition-colors"
+      >
+        Twilight 2008
+      </span>
+    </button>
+  </div>
+
+  <!-- =====================================================================
+       5. CLEAN TOGGLE LOGIC
+       ===================================================================== -->
+  <script>
+    (function () {
+      let isTwilightOn = true;
+
+      const scene = document.getElementById('scene-wrapper');
+      const vignette = document.getElementById('twilight-vignette');
+      const toggleBtn = document.getElementById('twilight-toggle');
+      const track = document.getElementById('switch-track');
+      const thumb = document.getElementById('switch-thumb');
+      const labelOn = document.getElementById('label-on');
+      const labelOff = document.getElementById('label-off');
+
+      function updateFilterState() {
+        toggleBtn.setAttribute('aria-checked', String(isTwilightOn));
+
+        if (isTwilightOn) {
+          // Apply authentic 2008 Twilight SVG LUT + overcast vignette
+          scene.style.filter = 'url(#twilight-2008-lut) contrast(1.06) saturate(0.88)';
+          vignette.style.opacity = '1';
+
+          track.classList.remove('bg-stone-800', 'border-amber-300/40');
+          track.classList.add('bg-teal-900/90', 'border-teal-400/50');
+          thumb.classList.remove('translate-x-0.5', 'bg-amber-200');
+          thumb.classList.add('translate-x-7', 'bg-teal-200');
+
+          labelOn.classList.remove('text-stone-400');
+          labelOn.classList.add('text-teal-200');
+          labelOff.classList.remove('text-amber-200');
+          labelOff.classList.add('text-stone-400');
+        } else {
+          // Completely remove filter & vignette to show raw warm daylight tree
+          scene.style.filter = 'none';
+          vignette.style.opacity = '0';
+
+          track.classList.remove('bg-teal-900/90', 'border-teal-400/50');
+          track.classList.add('bg-stone-800', 'border-amber-300/40');
+          thumb.classList.remove('translate-x-7', 'bg-teal-200');
+          thumb.classList.add('translate-x-0.5', 'bg-amber-200');
+
+          labelOn.classList.remove('text-teal-200');
+          labelOn.classList.add('text-stone-400');
+          labelOff.classList.remove('text-stone-400');
+          labelOff.classList.add('text-amber-200');
+        }
+      }
+
+      toggleBtn.addEventListener('click', function () {
+        isTwilightOn = !isTwilightOn;
+        updateFilterState();
+      });
+    })();
+  </script>
+</body>
+</html>
