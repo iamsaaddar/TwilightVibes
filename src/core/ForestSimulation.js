@@ -17,6 +17,9 @@ export class ForestSimulation {
     this.hud = hud;
     this.audio = new ForestAudioEngine();
     this.ready = false;
+    this.awaitingStartMenu = Boolean(
+      typeof document !== 'undefined' && document.getElementById('welcome-overlay')
+    );
 
     this.highDetail = SIMULATION_DEFAULTS.highDetail;
     this.currentMood = SIMULATION_DEFAULTS.currentMood;
@@ -99,6 +102,9 @@ export class ForestSimulation {
 
       await this.envManager.initializeDefault('forest', this.highDetail);
       this.journey.reset(this.player.playerPos);
+      if (this.awaitingStartMenu) {
+        this.player.setMovementLocked(true);
+      }
 
       this.postProcessing = new PostProcessing(
         this.sceneManager.scene,
@@ -242,8 +248,16 @@ export class ForestSimulation {
     }
   }
 
+  beginFromStartMenu() {
+    this.awaitingStartMenu = false;
+    if (this.player) {
+      this.player.setMovementLocked(false);
+    }
+  }
+
   skipToJunction() {
     if (!this.ready || !this.envManager || !this.postProcessing) return false;
+    this.beginFromStartMenu();
 
     if (!this.environment || this.environment.id !== 'forest') {
       const ok = this.envManager.activateCachedImmediate('forest', null, this.highDetail);
@@ -296,6 +310,7 @@ export class ForestSimulation {
 
   async skipToMountainEnd() {
     if (!this.ready || !this.envManager || !this.postProcessing) return false;
+    this.beginFromStartMenu();
     await this.envManager.prepareEnvironment('uphill-path');
     this.envManager.activateCachedImmediate(
       'uphill-path',
@@ -307,6 +322,7 @@ export class ForestSimulation {
 
   async skipToMeadow() {
     if (!this.ready || !this.envManager || !this.postProcessing) return false;
+    this.beginFromStartMenu();
     await this.envManager.prepareEnvironment('meadow');
     this.envManager.activateCachedImmediate('meadow', null, this.highDetail);
     return true;

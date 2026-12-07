@@ -230,7 +230,7 @@ function makePostTexture(anisotropy = 8) {
   const ctx = cv.getContext('2d');
   const rnd = mulberry32(99173);
 
-  ctx.fillStyle = '#5a4d3f';
+  ctx.fillStyle = '#74634e';
   ctx.fillRect(0, 0, S, H);
 
   for (let i = 0; i < 500; i++) {
@@ -239,10 +239,10 @@ function makePostTexture(anisotropy = 8) {
     const len = 8 + rnd() * 90;
     const v = rnd();
     const dark = v < 0.55;
-    const r = dark ? 25 + v * 20 : 95 + v * 45;
-    const g = dark ? 20 + v * 15 : 82 + v * 40;
-    const b = dark ? 14 + v * 12 : 66 + v * 32;
-    ctx.strokeStyle = `rgba(${r | 0},${g | 0},${b | 0},${0.06 + rnd() * 0.20})`;
+    const r = dark ? 38 + v * 25 : 118 + v * 48;
+    const g = dark ? 30 + v * 20 : 102 + v * 42;
+    const b = dark ? 22 + v * 15 : 82 + v * 34;
+    ctx.strokeStyle = `rgba(${r | 0},${g | 0},${b | 0},${0.07 + rnd() * 0.20})`;
     ctx.lineWidth = 0.5 + rnd() * 1.8;
     ctx.beginPath();
     ctx.moveTo(x, y);
@@ -253,7 +253,7 @@ function makePostTexture(anisotropy = 8) {
   for (let i = 0; i < 30; i++) {
     const x = rnd() * S;
     const y = rnd() * H;
-    ctx.fillStyle = `rgba(140,140,130,${0.05 + rnd() * 0.10})`;
+    ctx.fillStyle = `rgba(162,158,144,${0.06 + rnd() * 0.11})`;
     ctx.beginPath();
     ctx.ellipse(x, y, 10 + rnd() * 40, 20 + rnd() * 80, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -269,7 +269,7 @@ function makePostTexture(anisotropy = 8) {
 /* ============================================================
    TEXT & EMBLEM TEXTURES (from prototype model)
    ============================================================ */
-const TEXT_COLOR = '#e4ede8';
+const TEXT_COLOR = '#f4faf7';
 
 function makeLineTexture(text, fontSize = 110, letterSpacing = 8, anisotropy = 8) {
   const cv = document.createElement('canvas');
@@ -333,7 +333,7 @@ function makeEmblemTexture(anisotropy = 8) {
   const cy = S / 2;
   const R = S * 0.46;
 
-  ctx.fillStyle = '#1b2e4a';
+  ctx.fillStyle = '#163a5f';
   ctx.fillRect(0, 0, S, S);
 
   ctx.save();
@@ -342,13 +342,13 @@ function makeEmblemTexture(anisotropy = 8) {
   ctx.clip();
 
   const skyGrad = ctx.createLinearGradient(0, cy - R, 0, cy + R);
-  skyGrad.addColorStop(0, '#b8dcec');
-  skyGrad.addColorStop(0.55, '#a8d0e4');
-  skyGrad.addColorStop(1, '#8cbcd8');
+  skyGrad.addColorStop(0, '#7ec9eb');
+  skyGrad.addColorStop(0.55, '#9ed7f0');
+  skyGrad.addColorStop(1, '#c7ebfa');
   ctx.fillStyle = skyGrad;
   ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
 
-  ctx.fillStyle = 'rgba(255,255,255,0.75)';
+  ctx.fillStyle = 'rgba(255,255,255,0.92)';
   for (const c of [
     { x: 140, y: 150, rx: 42, ry: 16 },
     { x: 175, y: 138, rx: 30, ry: 12 },
@@ -360,7 +360,7 @@ function makeEmblemTexture(anisotropy = 8) {
     ctx.fill();
   }
 
-  ctx.fillStyle = '#cfe4ee';
+  ctx.fillStyle = '#eef8fc';
   ctx.beginPath();
   ctx.moveTo(60, 300);
   ctx.lineTo(130, 200);
@@ -373,7 +373,7 @@ function makeEmblemTexture(anisotropy = 8) {
   ctx.closePath();
   ctx.fill();
 
-  ctx.fillStyle = '#a8c8dc';
+  ctx.fillStyle = '#6da2c6';
   ctx.beginPath();
   ctx.moveTo(50, 320);
   ctx.lineTo(110, 240);
@@ -386,13 +386,13 @@ function makeEmblemTexture(anisotropy = 8) {
   ctx.closePath();
   ctx.fill();
 
-  ctx.strokeStyle = '#5a7a94';
+  ctx.strokeStyle = '#477294';
   ctx.lineWidth = 3;
   ctx.beginPath(); ctx.moveTo(110, 240); ctx.lineTo(130, 265); ctx.lineTo(150, 255); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(210, 230); ctx.lineTo(230, 255); ctx.lineTo(250, 245); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(330, 250); ctx.lineTo(350, 270); ctx.lineTo(370, 262); ctx.stroke();
 
-  ctx.fillStyle = '#3d80a8';
+  ctx.fillStyle = '#175c8e';
   ctx.beginPath();
   ctx.moveTo(cx - R, cy + 100);
   ctx.quadraticCurveTo(cx - R * 0.4, cy + 80, cx, cy + 100);
@@ -402,7 +402,7 @@ function makeEmblemTexture(anisotropy = 8) {
   ctx.closePath();
   ctx.fill();
 
-  ctx.fillStyle = '#5a9ac0';
+  ctx.fillStyle = '#4497c7';
   ctx.beginPath();
   ctx.moveTo(cx - R, cy + 150);
   ctx.quadraticCurveTo(cx - R * 0.3, cy + 130, cx, cy + 150);
@@ -412,8 +412,8 @@ function makeEmblemTexture(anisotropy = 8) {
   ctx.closePath();
   ctx.fill();
 
-  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
-  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+  ctx.lineWidth = 3.5;
   ctx.lineCap = 'round';
   for (let i = 0; i < 6; i++) {
     const y = cy + 130 + i * 18;
@@ -424,34 +424,40 @@ function makeEmblemTexture(anisotropy = 8) {
     ctx.stroke();
   }
 
-  ctx.fillStyle = '#1b3a5a';
+  ctx.fillStyle = '#123659';
   ctx.beginPath();
   ctx.ellipse(cx + 120, cy + 200, 90, 30, -0.15, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.fillStyle = '#2c5a3a';
+  ctx.fillStyle = '#1d6b45';
   ctx.beginPath(); ctx.moveTo(180, 250); ctx.lineTo(160, 300); ctx.lineTo(200, 300); ctx.closePath(); ctx.fill();
   ctx.beginPath(); ctx.moveTo(180, 270); ctx.lineTo(155, 320); ctx.lineTo(205, 320); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = '#4a2e1a';
+  ctx.fillStyle = '#5c3921';
   ctx.fillRect(176, 318, 8, 20);
 
-  ctx.fillStyle = '#6a4a3a';
+  ctx.fillStyle = '#8c4a33';
   fillRoundRect(ctx, 320, 300, 55, 20, 4);
-  ctx.fillStyle = '#4a3226';
+  ctx.fillStyle = '#4d89ad';
   fillRoundRect(ctx, 330, 288, 32, 16, 4);
-  ctx.fillStyle = '#9cc2d8';
+  ctx.fillStyle = '#d3effc';
   ctx.fillRect(334, 291, 10, 8);
   ctx.fillRect(348, 291, 10, 8);
-  ctx.fillStyle = '#1a1a1a';
+  ctx.fillStyle = '#14191c';
   ctx.beginPath(); ctx.arc(332, 322, 6, 0, Math.PI * 2); ctx.fill();
   ctx.beginPath(); ctx.arc(362, 322, 6, 0, Math.PI * 2); ctx.fill();
 
   ctx.restore();
 
-  ctx.strokeStyle = '#1b2e4a';
-  ctx.lineWidth = 16;
+  ctx.strokeStyle = '#42b4d8';
+  ctx.lineWidth = 6;
   ctx.beginPath();
-  ctx.arc(cx, cy, R - 6, 0, Math.PI * 2);
+  ctx.arc(cx, cy, R - 2, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = '#163a5f';
+  ctx.lineWidth = 14;
+  ctx.beginPath();
+  ctx.arc(cx, cy, R + 4, 0, Math.PI * 2);
   ctx.stroke();
 
   const tex = new THREE.CanvasTexture(cv);
@@ -537,11 +543,13 @@ export class StartingArea {
       alphaTest: 0.45,
       side: THREE.DoubleSide,
       depthWrite: true,
-      roughness: 0.85,
+      roughness: 0.62,
       metalness: 0.02,
-      color: 0xffffff
+      color: 0xffffff,
+      emissive: 0xdcece5,
+      emissiveIntensity: 0.52
     });
-    this._trackWetMat(frontMat, 0.44, 0xc8d2ce);
+    this._trackWetMat(frontMat, 0.36, 0xeef5f2);
     const front = new THREE.Mesh(frontGeo, frontMat);
     front.position.z = z;
     group.add(front);
@@ -675,10 +683,10 @@ export class StartingArea {
     const BOARD_FRONT_Z = 0.10;
 
     const woodTextures = [
-      makeWoodTexture('#173e35', '#0d2823', 101, aniso),
-      makeWoodTexture('#1a4238', '#0f2a25', 202, aniso),
-      makeWoodTexture('#153a32', '#0a241f', 303, aniso),
-      makeWoodTexture('#1d463c', '#102b26', 404, aniso)
+      makeWoodTexture('#1e5a4d', '#11342c', 101, aniso),
+      makeWoodTexture('#226254', '#133930', 202, aniso),
+      makeWoodTexture('#1b5246', '#0e2e27', 303, aniso),
+      makeWoodTexture('#26695a', '#153d34', 404, aniso)
     ];
     this._disposables.push(...woodTextures);
 
@@ -697,13 +705,15 @@ export class StartingArea {
       const woodTex = woodTextures[i % woodTextures.length];
       const mat = new THREE.MeshStandardMaterial({
         map: woodTex,
-        roughness: 0.92,
-        metalness: 0.0,
+        roughness: 0.78,
+        metalness: 0.02,
         bumpMap: woodTex,
         bumpScale: 0.008,
-        color: 0xffffff
+        color: 0xffffff,
+        emissive: 0x0d2b24,
+        emissiveIntensity: 0.34
       });
-      this._trackWetMat(mat, 0.42, 0xc8d2ce);
+      this._trackWetMat(mat, 0.38, 0xdce6e2);
 
       const mesh = new THREE.Mesh(geo, mat);
       mesh.castShadow = true;
@@ -721,11 +731,13 @@ export class StartingArea {
     const postTex = makePostTexture(aniso);
     const postMat = new THREE.MeshStandardMaterial({
       map: postTex,
-      roughness: 0.96,
+      roughness: 0.88,
       metalness: 0.0,
-      color: 0xffffff
+      color: 0xffffff,
+      emissive: 0x1a140e,
+      emissiveIntensity: 0.16
     });
-    this._trackWetMat(postMat, 0.46, 0xc0c8c4);
+    this._trackWetMat(postMat, 0.42, 0xd6dcd8);
     this._disposables.push(postTex, postMat);
 
     const postOffsets = [-START_SIGN_POST_HALF_SPAN, START_SIGN_POST_HALF_SPAN];
@@ -807,11 +819,25 @@ export class StartingArea {
       cylGeo.translate(emblemX, emblemY, 0.16);
       cylGeo.computeBoundingSphere();
 
-      const sideMat = new THREE.MeshStandardMaterial({ color: 0x1b2e4a, roughness: 0.7, metalness: 0.0 });
-      const frontMat = new THREE.MeshStandardMaterial({ map: emblemTex, roughness: 0.55, metalness: 0.0, color: 0xffffff });
-      const backMat = new THREE.MeshStandardMaterial({ color: 0x1b2e4a, roughness: 0.8, metalness: 0.0 });
-      this._trackWetMat(sideMat, 0.36, 0x15253c);
-      this._trackWetMat(frontMat, 0.30, 0xcad4d6);
+      const sideMat = new THREE.MeshStandardMaterial({
+        color: 0x183d63,
+        roughness: 0.65,
+        metalness: 0.0,
+        emissive: 0x0e253e,
+        emissiveIntensity: 0.25
+      });
+      const frontMat = new THREE.MeshStandardMaterial({
+        map: emblemTex,
+        emissiveMap: emblemTex,
+        emissive: 0xffffff,
+        emissiveIntensity: 0.40,
+        roughness: 0.50,
+        metalness: 0.0,
+        color: 0xffffff
+      });
+      const backMat = new THREE.MeshStandardMaterial({ color: 0x183d63, roughness: 0.78, metalness: 0.0 });
+      this._trackWetMat(sideMat, 0.34, 0x163656);
+      this._trackWetMat(frontMat, 0.28, 0xe8eff0);
 
       const emblem = new THREE.Mesh(cylGeo, [sideMat, frontMat, backMat]);
       emblem.castShadow = true;
@@ -819,8 +845,14 @@ export class StartingArea {
       signGroup.add(emblem);
 
       const torusGeo = new THREE.TorusGeometry(radius + 0.005, 0.045, 10, 48);
-      const torusMat = new THREE.MeshStandardMaterial({ color: 0x1b2e4a, roughness: 0.65, metalness: 0.0 });
-      this._trackWetMat(torusMat, 0.34, 0x15253c);
+      const torusMat = new THREE.MeshStandardMaterial({
+        color: 0x183d63,
+        roughness: 0.60,
+        metalness: 0.0,
+        emissive: 0x0e253e,
+        emissiveIntensity: 0.25
+      });
+      this._trackWetMat(torusMat, 0.32, 0x163656);
 
       const torus = new THREE.Mesh(torusGeo, torusMat);
       torus.position.set(emblemX, emblemY, 0.205);

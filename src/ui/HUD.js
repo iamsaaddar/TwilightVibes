@@ -41,10 +41,10 @@ export class HUD {
     if (this.startBtn) {
       this.startBtn.disabled = false;
       this.startBtn.className = 'w-full py-3.5 px-6 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 active:scale-[0.99] border border-emerald-400/30 text-emerald-100 font-medium text-sm tracking-wide transition-all shadow-lg shadow-emerald-950/50 cursor-pointer';
-      this.startBtn.textContent = 'Begin Forest Walk & Enable Audio';
+      this.startBtn.textContent = 'Enter Forest & Enable Audio [Enter]';
     }
     if (this.loadingLabel) {
-      this.loadingLabel.textContent = 'Ready · CC0 Poly Haven assets loaded';
+      this.loadingLabel.textContent = 'Ready · Press [Enter] or click to begin walk';
     }
   }
 
@@ -216,7 +216,20 @@ export class HUD {
       });
     }
 
-    this.startBtn.addEventListener('click', () => {
+    let startDismissed = false;
+    const onWelcomeEnter = (e) => {
+      if (e.code === 'Enter' && !e.repeat && this.startBtn && !this.startBtn.disabled) {
+        e.preventDefault();
+        startExperience();
+      }
+    };
+    const startExperience = () => {
+      if (startDismissed || (this.startBtn && this.startBtn.disabled)) return;
+      startDismissed = true;
+      window.removeEventListener('keydown', onWelcomeEnter);
+      if (typeof sim.beginFromStartMenu === 'function') {
+        sim.beginFromStartMenu();
+      }
       try {
         sim.audio.init();
         sim.audio.resume();
@@ -225,10 +238,19 @@ export class HUD {
       } catch {
         // Keep HUD accessible even if Web Audio initialization is blocked
       }
-      this.overlay.style.pointerEvents = 'none';
-      this.overlay.style.opacity = '0';
-      setTimeout(() => this.overlay.remove(), 700);
-    });
+      if (this.overlay) {
+        this.overlay.style.pointerEvents = 'none';
+        this.overlay.style.opacity = '0';
+        setTimeout(() => this.overlay && this.overlay.remove(), 700);
+      }
+    };
+
+    if (this.startBtn) {
+      this.startBtn.addEventListener('click', startExperience);
+    }
+    if (this.overlay) {
+      window.addEventListener('keydown', onWelcomeEnter);
+    }
 
     const pp = document.getElementById('play-pause-btn');
     pp.addEventListener('click', () => {
