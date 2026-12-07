@@ -1,4 +1,4 @@
-import { isForkNearJunction, JUNCTION_Z } from './forest/ForestRoutes.js';
+import { isForkNearJunction, isForkNearStart, JUNCTION_Z, START_TRAIL_END_Z } from './forest/ForestRoutes.js';
 
 const THREE = window.THREE;
 
@@ -105,7 +105,7 @@ export class Trails {
     const indices = [];
     let offset = 0;
 
-    const zStart = centerZ + halfLen;
+    const zStart = Math.min(centerZ + halfLen, START_TRAIL_END_Z);
     const zEnd = Math.max(centerZ - halfLen, JUNCTION_Z + 1.8);
     if (zStart > zEnd + 0.5) {
       const mainSegs = Math.max(12, Math.round(segs * (zStart - zEnd) / (halfLen * 2)));
@@ -125,7 +125,7 @@ export class Trails {
 
     const forks = this.getForksInRange(centerZ - halfLen, centerZ + halfLen);
     for (const f of forks) {
-      if (isForkNearJunction(f.zStart, f.zEnd)) continue;
+      if (isForkNearJunction(f.zStart, f.zEnd) || isForkNearStart(f.zStart, f.zEnd)) continue;
       const fSegs = Math.max(18, Math.floor(segs * (f.zEnd - f.zStart) / (halfLen * 2)));
       const len = f.zEnd - f.zStart;
       this.addTrailSegment(

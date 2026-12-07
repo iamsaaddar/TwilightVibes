@@ -1,5 +1,5 @@
 import { WORLD_SETTINGS } from '../config/settings.js';
-import { resolveJunctionExclusionX } from './forest/ForestRoutes.js';
+import { resolveJunctionExclusionX, resolveStartingAreaExclusionX } from './forest/ForestRoutes.js';
 import { getTerrainHeight } from './Terrain.js';
 import { getTrailCenterX } from './Trails.js';
 
@@ -144,7 +144,7 @@ export class Vegetation {
       const tx = getTrailCenterX(z);
       const side = Math.random() > 0.5 ? 1 : -1;
       this.saplingItems.push({
-        x: resolveJunctionExclusionX(tx + side * (1.2 + Math.random() * 18), z, 2.4),
+        x: resolveStartingAreaExclusionX(resolveJunctionExclusionX(tx + side * (1.2 + Math.random() * 18), z, 2.4), z, 2.4),
         z,
         scale: 0.55 + Math.random() * 0.6,
         rotY: Math.random() * Math.PI * 2
@@ -208,7 +208,7 @@ export class Vegetation {
       const tx = getTrailCenterX(z);
       const side = Math.random() > 0.5 ? 1 : -1;
       this.fernItems.push({
-        x: resolveJunctionExclusionX(tx + side * (1.0 + Math.random() * 20), z, 1.5),
+        x: resolveStartingAreaExclusionX(resolveJunctionExclusionX(tx + side * (1.0 + Math.random() * 20), z, 1.5), z, 1.5),
         z,
         scale: 0.55 + Math.random() * 0.8,
         rotY: Math.random() * Math.PI * 2
@@ -223,7 +223,7 @@ export class Vegetation {
       const side = Math.random() > 0.5 ? 1 : -1;
       const encroach = Math.random() < 0.08 ? Math.random() * 0.6 : 0.7 + Math.random() * 20;
       this.grassItems.push({
-        x: resolveJunctionExclusionX(tx + side * encroach, z, 0.9),
+        x: resolveStartingAreaExclusionX(resolveJunctionExclusionX(tx + side * encroach, z, 0.9), z, 0.9),
         z,
         scale: 0.6 + Math.random() * 0.85,
         rotY: Math.random() * Math.PI * 2
@@ -259,7 +259,7 @@ export class Vegetation {
       const side = Math.random() > 0.5 ? 1 : -1;
       const baseScale = 0.5 + Math.pow(Math.random(), 1.3) * 1.1;
       this.rockItems.push({
-        x: resolveJunctionExclusionX(tx + side * (1.45 + Math.random() * 19.5), z, 1.8),
+        x: resolveStartingAreaExclusionX(resolveJunctionExclusionX(tx + side * (1.45 + Math.random() * 19.5), z, 1.8), z, 1.8),
         z,
         sx: baseScale * (0.85 + Math.random() * 0.45),
         sy: baseScale * (0.65 + Math.random() * 0.45),
@@ -525,7 +525,7 @@ export class Vegetation {
         while (it.z < playerZ - sHalf) it.z += sSpan;
         const tx = getTrailCenterX(it.z);
         const side = Math.random() > 0.5 ? 1 : -1;
-        it.x = resolveJunctionExclusionX(tx + side * (1.4 + Math.random() * 18), it.z, 2.4);
+        it.x = resolveStartingAreaExclusionX(resolveJunctionExclusionX(tx + side * (1.4 + Math.random() * 18), it.z, 2.4), it.z, 2.4);
       }
       const dist = Math.abs(it.z - playerZ);
       if (dist > sRadius) {
@@ -551,7 +551,7 @@ export class Vegetation {
         while (it.z < playerZ - fHalf) it.z += fSpan;
         const tx = getTrailCenterX(it.z);
         const side = Math.random() > 0.5 ? 1 : -1;
-        it.x = resolveJunctionExclusionX(tx + side * (1.0 + Math.random() * 20), it.z, 1.5);
+        it.x = resolveStartingAreaExclusionX(resolveJunctionExclusionX(tx + side * (1.0 + Math.random() * 20), it.z, 1.5), it.z, 1.5);
       }
       const dist = Math.abs(it.z - playerZ);
       if (dist > fRadius) {
@@ -576,7 +576,7 @@ export class Vegetation {
         const tx = getTrailCenterX(it.z);
         const side = Math.random() > 0.5 ? 1 : -1;
         const enc = Math.random() < 0.08 ? Math.random() * 0.6 : 0.7 + Math.random() * 20;
-        it.x = resolveJunctionExclusionX(tx + side * enc, it.z, 0.9);
+        it.x = resolveStartingAreaExclusionX(resolveJunctionExclusionX(tx + side * enc, it.z, 0.9), it.z, 0.9);
       }
       const dist = Math.abs(it.z - playerZ);
       if (dist > gRadius) {
@@ -600,7 +600,7 @@ export class Vegetation {
         while (it.z < playerZ - rHalf) it.z += rSpan;
         const tx = getTrailCenterX(it.z);
         const side = Math.random() > 0.5 ? 1 : -1;
-        it.x = resolveJunctionExclusionX(tx + side * (1.45 + Math.random() * 19.5), it.z, 1.8);
+        it.x = resolveStartingAreaExclusionX(resolveJunctionExclusionX(tx + side * (1.45 + Math.random() * 19.5), it.z, 1.8), it.z, 1.8);
       }
       const dist = Math.abs(it.z - playerZ);
       if (dist > rRadius) {

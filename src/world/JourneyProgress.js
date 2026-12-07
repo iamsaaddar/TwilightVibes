@@ -9,6 +9,7 @@ export class JourneyProgress {
     this.distance = 0;
     this.progress = 0;
     this.completed = false;
+    this.startZ = 0;
     this.lastZ = null;
   }
 
@@ -16,9 +17,11 @@ export class JourneyProgress {
     this.distance = 0;
     this.progress = 0;
     this.completed = false;
-    this.lastZ = initialPosition && Number.isFinite(initialPosition.z)
+    const z = initialPosition && Number.isFinite(initialPosition.z)
       ? initialPosition.z
       : null;
+    this.startZ = z !== null ? z : 0;
+    this.lastZ = z;
   }
 
   update(position, { active = true } = {}) {
@@ -36,8 +39,10 @@ export class JourneyProgress {
       return this.progress;
     }
 
-    // Trail forward progression moves along negative Z
-    const forwardDelta = this.lastZ - position.z;
+    // Trail forward progression moves along negative Z starting from startZ
+    const prevClamped = Math.min(this.lastZ, this.startZ);
+    const currClamped = Math.min(position.z, this.startZ);
+    const forwardDelta = prevClamped - currClamped;
     this.lastZ = position.z;
 
     if (forwardDelta > 0) {

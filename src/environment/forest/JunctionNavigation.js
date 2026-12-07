@@ -1,6 +1,7 @@
 import { getTrailCenterX } from '../Trails.js';
 import {
   BRANCH_LIST,
+  constrainStartingAreaPosition,
   JUNCTION_ROUTES,
   JUNCTION_X,
   JUNCTION_Z,
@@ -168,6 +169,7 @@ export class JunctionNavigation {
   }
 
   constrainPosition(nextPos) {
+    constrainStartingAreaPosition(nextPos);
     if (!this.isInZone(nextPos)) {
       return nextPos;
     }

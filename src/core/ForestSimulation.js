@@ -98,6 +98,7 @@ export class ForestSimulation {
       });
 
       await this.envManager.initializeDefault('forest', this.highDetail);
+      this.journey.reset(this.player.playerPos);
 
       this.postProcessing = new PostProcessing(
         this.sceneManager.scene,

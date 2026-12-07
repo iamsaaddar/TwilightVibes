@@ -8,6 +8,35 @@ export const PLAZA_CENTER_Z = JUNCTION_Z - 2.0;
 const ZONE_MIN_Z = JUNCTION_Z - 36;
 const ZONE_MAX_Z = JUNCTION_Z + 22;
 
+export const START_Z = 0;
+export const START_X = getTrailCenterX(START_Z);
+export const START_SIGN_Z = -13.5;
+export const START_SIGN_X = getTrailCenterX(START_SIGN_Z);
+export const START_BACK_LIMIT_Z = 5.5;
+export const START_TRAIL_END_Z = 5.2;
+export const START_SIGN_POST_HALF_SPAN = 1.88;
+export const START_SIGN_POST_COLLISION_RADIUS = 0.56;
+
+// Tangent & perpendicular right-hand normal of the trail at the Forks welcome sign (walking toward -Z)
+const _signSlope = (getTrailCenterX(START_SIGN_Z - 0.35) - getTrailCenterX(START_SIGN_Z + 0.35)) / 0.7;
+const _signTLen = Math.hypot(_signSlope, -1) || 1;
+const _signTx = _signSlope / _signTLen;
+const _signTz = -1 / _signTLen;
+const _signNx = -_signTz;
+const _signNz = _signTx;
+
+export const START_SIGN_YAW = Math.atan2(-_signTx, -_signTz);
+export const START_SIGN_POSTS = [
+  {
+    x: START_SIGN_X - _signNx * START_SIGN_POST_HALF_SPAN,
+    z: START_SIGN_Z - _signNz * START_SIGN_POST_HALF_SPAN
+  },
+  {
+    x: START_SIGN_X + _signNx * START_SIGN_POST_HALF_SPAN,
+    z: START_SIGN_Z + _signNz * START_SIGN_POST_HALF_SPAN
+  }
+];
+
 function clamp(v, min, max) {
   return v < min ? min : v > max ? max : v;
 }
@@ -289,3 +318,109 @@ export function resolveJunctionExclusionX(x, z, clearance = 2.2) {
 
   return clamp(pushedX, trailX - 28, trailX + 28);
 }
+
+const _startGroundResult = {
+  flatten: 0,
+  trailFade: 1
+};
+
+export function getStartingAreaGroundInfo(x, z) {
+  if (z < -22 || z > 18) return null;
+
+  const trailFade = 1.0 - smoothstep(z, 2.2, START_TRAIL_END_Z);
+
+  const signDist = Math.hypot((x - START_SIGN_X) * 0.72, z - START_SIGN_Z);
+  const signFlatten = 1.0 - smoothstep(signDist, 2.4, 5.2);
+
+  const padDist = Math.hypot((x - START_X) * 0.85, z - START_Z);
+  const padFlatten = (1.0 - smoothstep(padDist, 1.8, 4.4)) * 0.85;
+
+  _startGroundResult.flatten = Math.max(signFlatten, padFlatten);
+  _startGroundResult.trailFade = trailFade;
+  return _startGroundResult;
+}
+
+export function isForkNearStart(_zStart, zEnd) {
+  return zEnd > -28;
+}
+
+export function minClearanceFromStartingArea(x, z) {
+  if (z < -20 || z > 10) return 999;
+
+  const cx = getTrailCenterX(z);
+  let minEdge = 999;
+
+  // Approach corridor & trailhead pad clearance from z = +6.5 down to z = -17.5
+  if (z >= -17.5 && z <= 6.8) {
+    const padBoost = (1.0 - smoothstep(Math.abs(z - 0.5), 1.5, 5.5)) * 1.15;
+    const corridorHalf = 2.45 + padBoost;
+    const edge = Math.abs(x - cx) - corridorHalf;
+    if (edge < minEdge) minEdge = edge;
+  }
+
+  // Forks welcome sign & surrounding sightline framing zone
+  const dxSign = Math.abs(x - START_SIGN_X) - 4.1;
+  const dzSign = Math.abs(z - START_SIGN_Z) - 3.6;
+  const signEdge = Math.max(dxSign, dzSign);
+  if (signEdge < minEdge) minEdge = signEdge;
+
+  return minEdge;
+}
+
+export function resolveStartingAreaExclusionX(x, z, clearance = 2.2) {
+  if (z < -19.5 || z > 7.5) return x;
+
+  const cx = getTrailCenterX(z);
+  const signBand = Math.abs(z - START_SIGN_Z) <= 3.8;
+  const refX = signBand ? START_SIGN_X : cx;
+  const side = x >= refX ? 1 : -1;
+
+  let requiredHalf = 2.35 + clearance * 0.75;
+  if (signBand) {
+    requiredHalf = Math.max(requiredHalf, 4.05 + clearance * 0.85);
+  } else if (z >= -4.5 && z <= 6.8) {
+    requiredHalf = Math.max(requiredHalf, 3.05 + clearance * 0.8);
+  }
+
+  if (Math.abs(x - refX) < requiredHalf) {
+    return clamp(refX + side * (requiredHalf + 0.3), cx - 28, cx + 28);
+  }
+  return x;
+}
+
+export function constrainStartingAreaPosition(nextPos) {
+  if (!nextPos) return nextPos;
+
+  if (nextPos.z > START_BACK_LIMIT_Z) {
+    nextPos.z = START_BACK_LIMIT_Z;
+  }
+
+  if (nextPos.z >= -24) {
+    const cx = getTrailCenterX(nextPos.z);
+    const maxOffset = 9.0;
+    if (nextPos.x > cx + maxOffset) nextPos.x = cx + maxOffset;
+    else if (nextPos.x < cx - maxOffset) nextPos.x = cx - maxOffset;
+  }
+
+  // Push smoothly around the two solid wooden sign support posts while leaving the path beneath clear
+  if (nextPos.z >= START_SIGN_Z - 3.0 && nextPos.z <= START_SIGN_Z + 3.0) {
+    for (let i = 0; i < START_SIGN_POSTS.length; i++) {
+      const p = START_SIGN_POSTS[i];
+      const dx = nextPos.x - p.x;
+      const dz = nextPos.z - p.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < START_SIGN_POST_COLLISION_RADIUS) {
+        if (dist > 1e-5) {
+          const s = START_SIGN_POST_COLLISION_RADIUS / dist;
+          nextPos.x = p.x + dx * s;
+          nextPos.z = p.z + dz * s;
+        } else {
+          nextPos.z = p.z + START_SIGN_POST_COLLISION_RADIUS;
+        }
+      }
+    }
+  }
+
+  return nextPos;
+}
+

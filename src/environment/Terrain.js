@@ -1,4 +1,4 @@
-import { getJunctionGroundInfo } from './forest/ForestRoutes.js';
+import { getJunctionGroundInfo, getStartingAreaGroundInfo } from './forest/ForestRoutes.js';
 import { getTrailCenterX } from './Trails.js';
 
 const THREE = window.THREE;
@@ -9,7 +9,8 @@ export function getTerrainHeight(x, z) {
   const u = Math.sin(x * 0.14) * Math.cos(z * 0.11) * 0.65 + Math.sin(x * 0.35 + z * 0.25) * 0.22;
 
   const jInfo = getJunctionGroundInfo(x, z);
-  const mainFade = jInfo ? jInfo.mainTrailFade : 1.0;
+  const sInfo = getStartingAreaGroundInfo(x, z);
+  const mainFade = (jInfo ? jInfo.mainTrailFade : 1.0) * (sInfo ? sInfo.trailFade : 1.0);
 
   let blend = THREE.MathUtils.smoothstep(d, 1.1, 4.8);
   blend = THREE.MathUtils.lerp(1.0, blend, mainFade);
@@ -18,6 +19,9 @@ export function getTerrainHeight(x, z) {
   if (jInfo) {
     blend = Math.min(blend, 1.0 - jInfo.flatten);
     groove = Math.min(groove, jInfo.groove);
+  }
+  if (sInfo) {
+    blend = Math.min(blend, 1.0 - sInfo.flatten);
   }
 
   return u * blend + groove;
@@ -98,7 +102,8 @@ export class Terrain {
       const trailX = getTrailCenterX(wz);
       const d = Math.abs(wx - trailX);
       const jInfo = getJunctionGroundInfo(wx, wz);
-      const mainFade = jInfo ? jInfo.mainTrailFade : 1.0;
+      const sInfo = getStartingAreaGroundInfo(wx, wz);
+      const mainFade = (jInfo ? jInfo.mainTrailFade : 1.0) * (sInfo ? sInfo.trailFade : 1.0);
       let trail = (1.0 - THREE.MathUtils.smoothstep(d, 0.5, 2.2)) * mainFade;
       if (jInfo) {
         trail = Math.max(trail, jInfo.dirt);

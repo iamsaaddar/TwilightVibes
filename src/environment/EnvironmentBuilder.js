@@ -8,10 +8,15 @@ import {
   JUNCTION_Z,
   PLAZA_CENTER_Z,
   projectOntoBranch,
-  sampleBranchAtDistance
+  sampleBranchAtDistance,
+  START_SIGN_X,
+  START_SIGN_Z,
+  START_X,
+  START_Z
 } from './forest/ForestRoutes.js';
 import { Junction } from './forest/Junction.js';
 import { JunctionNavigation } from './forest/JunctionNavigation.js';
+import { StartingArea } from './StartingArea.js';
 import { getTerrainHeight, Terrain } from './Terrain.js';
 import { getTrailCenterX, Trails } from './Trails.js';
 import { Trees } from './Trees.js';
@@ -38,6 +43,7 @@ export class EnvironmentBuilder {
     this.vegetation = null;
     this.atmosphere = null;
     this.trails = null;
+    this.startingArea = null;
     this.junction = null;
     this.junctionNav = new JunctionNavigation();
   }
@@ -49,6 +55,7 @@ export class EnvironmentBuilder {
     this.vegetation = new Vegetation(this.root, this.textures);
     this.atmosphere = new Atmosphere(this.root, this.initialMood);
     this.trails = new Trails(this.root, this.renderer, this.textures, getTerrainHeight);
+    this.startingArea = new StartingArea(this.root, this.renderer, this.textures, this.trails, this.initialMood);
     this.junction = new Junction(this.root, this.textures, this.trails, this.initialMood);
   }
 
@@ -64,6 +71,7 @@ export class EnvironmentBuilder {
     this.vegetation.build();
     this.atmosphere.build();
     this.trails.build();
+    this.startingArea.build();
     this.junction.build();
     this.state = ENV_STATE.INITIALIZED;
   }
@@ -100,6 +108,7 @@ export class EnvironmentBuilder {
   dispose() {
     if (this.state === ENV_STATE.UNINITIALIZED) return;
     if (this.junction) this.junction.dispose();
+    if (this.startingArea) this.startingArea.dispose();
     if (this.trails) this.trails.dispose();
     if (this.atmosphere) this.atmosphere.dispose();
     if (this.vegetation) this.vegetation.dispose();
@@ -112,6 +121,7 @@ export class EnvironmentBuilder {
     this.vegetation = null;
     this.atmosphere = null;
     this.trails = null;
+    this.startingArea = null;
     this.junction = null;
     this.root.visible = false;
     this.state = ENV_STATE.UNINITIALIZED;
@@ -135,16 +145,17 @@ export class EnvironmentBuilder {
         pitch: -0.02
       };
     }
-    const startZ = 0;
-    const startX = getTrailCenterX(startZ);
+    const startZ = START_Z;
+    const startX = START_X;
+    const signYaw = Math.atan2(-(START_SIGN_X - startX), -(START_SIGN_Z - startZ));
     return {
       position: {
         x: startX,
         y: getTerrainHeight(startX, startZ) + SIMULATION_DEFAULTS.playerHeight,
         z: startZ
       },
-      yaw: SIMULATION_DEFAULTS.initialYaw,
-      pitch: SIMULATION_DEFAULTS.initialPitch
+      yaw: signYaw,
+      pitch: 0.03
     };
   }
 
@@ -165,6 +176,7 @@ export class EnvironmentBuilder {
     if (this.state !== ENV_STATE.ACTIVE) return;
     this.trees.updateWind(elapsed);
     this.vegetation.updateWind(elapsed);
+    if (this.startingArea) this.startingArea.updateWind(elapsed);
     this.junction.updateWind(elapsed);
   }
 
@@ -182,6 +194,7 @@ export class EnvironmentBuilder {
     this.terrain.update(playerPos.z);
     this.updateInstances(playerPos.z, highDetail);
     this.trails.update(playerPos.z);
+    if (this.startingArea) this.startingArea.update(playerPos.z);
     this.junction.update(playerPos.z, cameraPos);
     this.atmosphere.update(playerPos, cameraPos, dt, elapsed, highDetail);
   }
@@ -191,6 +204,7 @@ export class EnvironmentBuilder {
     if (this.trees) this.trees.setMood(mood);
     if (this.vegetation) this.vegetation.setMood(mood);
     if (this.trails) this.trails.setMood(mood);
+    if (this.startingArea) this.startingArea.setMood(mood);
     if (this.atmosphere) {
       if (typeof this.atmosphere.setMood === 'function') this.atmosphere.setMood(mood);
       else this.atmosphere.setMistOpacity(mood.mistOpacity);
