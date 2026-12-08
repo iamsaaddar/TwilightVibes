@@ -17,8 +17,9 @@ export class PostProcessing {
     this._bloomStrength = 0.07;
     this._godRaysExposure = 0.05;
     this._godRaysTint = [0.80, 0.89, 0.89];
-    this._gradeStrength = 1.15;
+    this._gradeStrength = 0.0;
     this._newMoonStrength = 0.0;
+    this._twilightStrength = 1.0;
     this._grainAmount = 0.014;
 
     this.init();
@@ -74,6 +75,9 @@ export class PostProcessing {
     if (this.grainPass.uniforms.uNewMoonStrength) {
       this.grainPass.uniforms.uNewMoonStrength.value = this._newMoonStrength;
     }
+    if (this.grainPass.uniforms.uTwilightStrength) {
+      this.grainPass.uniforms.uTwilightStrength.value = this._twilightStrength;
+    }
     if (this.grainPass.uniforms.uGrainAmount) {
       this.grainPass.uniforms.uGrainAmount.value = this._grainAmount;
     }
@@ -115,8 +119,9 @@ export class PostProcessing {
     godRaysExposure = 0.05,
     godRaysTint = [0.80, 0.89, 0.89],
     cameraFar = 56,
-    gradeStrength = 1.15,
+    gradeStrength = 0.0,
     newMoonStrength = 0.0,
+    twilightStrength = 0.0,
     grainAmount = 0.014
   } = {}) {
     this._bloomStrength = bloomStrength;
@@ -124,6 +129,7 @@ export class PostProcessing {
     this._godRaysTint = godRaysTint;
     this._gradeStrength = gradeStrength;
     this._newMoonStrength = newMoonStrength;
+    this._twilightStrength = twilightStrength;
     this._grainAmount = grainAmount;
     if (this.bloomPass) {
       this.bloomPass.strength = bloomStrength;
@@ -140,6 +146,9 @@ export class PostProcessing {
       }
       if (this.grainPass.uniforms.uNewMoonStrength) {
         this.grainPass.uniforms.uNewMoonStrength.value = newMoonStrength;
+      }
+      if (this.grainPass.uniforms.uTwilightStrength) {
+        this.grainPass.uniforms.uTwilightStrength.value = twilightStrength;
       }
       if (this.grainPass.uniforms.uGrainAmount) {
         this.grainPass.uniforms.uGrainAmount.value = grainAmount;

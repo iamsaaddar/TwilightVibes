@@ -197,6 +197,7 @@ export class ForestSimulation {
           cameraFar: visual.cameraFar || CAMERA_SETTINGS.far,
           gradeStrength: visual.gradeStrength ?? baseMood.gradeStrength,
           newMoonStrength: visual.newMoonStrength ?? baseMood.newMoonStrength ?? 0.0,
+          twilightStrength: visual.twilightStrength ?? baseMood.twilightStrength ?? 0.0,
           grainAmount: visual.grainAmount ?? baseMood.grainAmount
         });
       }
@@ -215,8 +216,9 @@ export class ForestSimulation {
         godRaysExposure: baseMood.godRaysExposure ?? 0.06,
         godRaysTint: baseMood.godRaysTint ?? [0.80, 0.89, 0.89],
         cameraFar: CAMERA_SETTINGS.far,
-        gradeStrength: baseMood.gradeStrength ?? 1.0,
+        gradeStrength: baseMood.gradeStrength ?? 0.0,
         newMoonStrength: baseMood.newMoonStrength ?? 0.0,
+        twilightStrength: baseMood.twilightStrength ?? 0.0,
         grainAmount: baseMood.grainAmount ?? 0.013
       });
     }

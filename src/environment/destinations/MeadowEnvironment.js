@@ -289,22 +289,26 @@ export class MeadowEnvironment {
         grainAmount: 0.012
       };
     }
-    // Default 'twilight' mood tuned specifically for the Twilight (2008) moody Pacific Northwest clearing
+    // Default 'twilight' mood tuned specifically for the emerald-cool Twilight (2008) clearing
     return {
-      sky: 0x354549,
-      fog: 0x3b4b4d,
-      fogDensity: 0.0205,
-      dirColor: 0xd4e0de,
+      sky: 0x2d4b4d,
+      fog: 0x3b6564,
+      fogDensity: 0.0215,
+      dirColor: 0xbce3db,
       dirIntensity: 0.84,
-      hemiSky: 0x7c9397,
-      hemiGround: 0x1d2822,
+      hemiSky: 0x76aca7,
+      hemiGround: 0x152b1c,
       hemiIntensity: 0.88,
-      mistOpacity: 0.29,
-      shaftOpacity: 0.05,
+      mistOpacity: 0.32,
+      mistColor: 0x8fc7c0,
+      shaftOpacity: 0.055,
       cameraFar: 98,
-      bloomStrength: 0.07,
-      godRaysExposure: 0.045,
-      gradeStrength: 1.05,
+      bloomStrength: 0.08,
+      godRaysExposure: 0.05,
+      godRaysTint: [0.68, 0.92, 0.90],
+      gradeStrength: 0.0,
+      newMoonStrength: 0.0,
+      twilightStrength: 0.92,
       grainAmount: 0.013
     };
   }

@@ -44,12 +44,13 @@ export const FilmGrainShader = {
     tDiffuse: { value: null },
     uTime: { value: 0 },
     uGrainAmount: { value: 0.014 },
-    uGradeStrength: { value: 1.15 },
-    uNewMoonStrength: { value: 0.0 }
+    uGradeStrength: { value: 0.0 },
+    uNewMoonStrength: { value: 0.0 },
+    uTwilightStrength: { value: 1.0 }
   },
   vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
   fragmentShader: `
-    uniform sampler2D tDiffuse; uniform float uTime; uniform float uGrainAmount; uniform float uGradeStrength; uniform float uNewMoonStrength; varying vec2 vUv;
+    uniform sampler2D tDiffuse; uniform float uTime; uniform float uGrainAmount; uniform float uGradeStrength; uniform float uNewMoonStrength; uniform float uTwilightStrength; varying vec2 vUv;
     float rand(vec2 c){ return fract(sin(dot(c.xy,vec2(12.9898,78.233)))*43758.5453); }
     void main(){
       vec4 t = texture2D(tDiffuse, vUv);
@@ -64,7 +65,8 @@ export const FilmGrainShader = {
       ) * 0.25;
       float gStr = clamp(uGradeStrength, 0.0, 1.3);
       float nmStr = clamp(uNewMoonStrength, 0.0, 1.0);
-      float diffBlend = max(clamp(gStr, 0.0, 1.0), nmStr * 0.72);
+      float twStr = clamp(uTwilightStrength, 0.0, 1.0);
+      float diffBlend = max(max(clamp(gStr, 0.0, 1.0), nmStr * 0.72), twStr * 0.85);
       vec3 baseCol = mix(t.rgb, softAvg, 0.22 * diffBlend);
 
       float l = dot(baseCol, vec3(0.2126, 0.7152, 0.0722));
@@ -109,6 +111,30 @@ export const FilmGrainShader = {
         vec3 nmCurve = nm * nm * (3.0 - 2.0 * clamp(nm, 0.0, 1.0));
         nm = mix(nm, clamp(nmCurve, 0.0, 1.0), 0.22);
         graded = mix(graded, nm, nmStr);
+      }
+
+      // Twilight (2008) emerald-cool woodland grade: deep moss & fern greens,
+      // cool pine-teal shadows, cooled bark warmth, and luminous seafoam-cyan mist
+      if (twStr > 0.0) {
+        vec3 tw = mix(vec3(l), baseCol, 0.92);
+        float twGreen = clamp(baseCol.g - max(baseCol.r, baseCol.b), 0.0, 0.35);
+        tw += vec3(-0.026, 0.074, 0.008) * twGreen;
+
+        float twWarm = clamp(baseCol.r - baseCol.b, 0.0, 0.30);
+        tw += vec3(-0.055, 0.008, 0.028) * twWarm;
+
+        float twShadow = smoothstep(0.58, 0.04, l);
+        tw *= mix(1.0, 0.88, twShadow * 0.72);
+        tw += vec3(0.003, 0.010, 0.011) * smoothstep(0.26, 0.0, l);
+        tw += vec3(-0.026, 0.012, 0.024) * twShadow;
+
+        tw = tw / (1.0 + max(vec3(0.0), tw - 0.62) * 0.38);
+        float twHigh = smoothstep(0.24, 0.82, l);
+        tw += vec3(-0.024, 0.018, 0.026) * twHigh;
+
+        vec3 twCurve = tw * tw * (3.0 - 2.0 * clamp(tw, 0.0, 1.0));
+        tw = mix(tw, clamp(twCurve, 0.0, 1.0), 0.22);
+        graded = mix(graded, tw, twStr);
       }
 
       // Restrained 35mm film grain
