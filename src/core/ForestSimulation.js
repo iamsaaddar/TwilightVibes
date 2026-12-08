@@ -126,6 +126,7 @@ export class ForestSimulation {
       window.skipToMountainEnd = () => this.skipToMountainEnd();
       window.skipToLonelyRoad = () => this.skipToLonelyRoad();
       window.skipToMeadow = () => this.skipToMeadow();
+      window.skipToBellaHouse = () => this.skipToBellaHouse();
       window.dispatchEvent(new Event('forest-ready'));
     }).catch((err) => {
       const msg = err instanceof Error ? err.message : 'Failed to load forest assets.';
@@ -336,6 +337,14 @@ export class ForestSimulation {
     this.beginFromStartMenu();
     await this.envManager.prepareEnvironment('meadow');
     this.envManager.activateCachedImmediate('meadow', null, this.highDetail);
+    return true;
+  }
+
+  async skipToBellaHouse() {
+    if (!this.ready || !this.envManager || !this.postProcessing) return false;
+    this.beginFromStartMenu();
+    await this.envManager.prepareEnvironment('bella-house');
+    this.envManager.activateCachedImmediate('bella-house', null, this.highDetail);
     return true;
   }
 

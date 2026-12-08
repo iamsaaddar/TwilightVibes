@@ -52,6 +52,21 @@ export const JOURNEY_REGISTRY = {
       const { MeadowEnvironment } = await import('../environment/destinations/MeadowEnvironment.js');
       return new MeadowEnvironment(scene, renderer, textures, mood);
     }
+  },
+  'bella-house': {
+    id: 'bella-house',
+    title: "Bella's House · Forks",
+    subtitleSuffix: 'Swan Residence',
+    branchId: null,
+    keepWarm: false,
+    async preload(renderer, textures, onProgress) {
+      const { preloadBellaHouseAssets } = await import('../environment/destinations/BellaHouseAssets.js');
+      return preloadBellaHouseAssets(renderer, textures, onProgress);
+    },
+    async create({ scene, renderer, textures, mood }) {
+      const { BellaHouseEnvironment } = await import('../environment/destinations/BellaHouseEnvironment.js');
+      return new BellaHouseEnvironment(scene, renderer, textures, mood);
+    }
   }
 };
 

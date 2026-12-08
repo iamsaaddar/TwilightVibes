@@ -13,6 +13,7 @@ import {
   getLonelyRoadTerrainHeight,
   LONELY_ROAD_END_Z,
   LONELY_ROAD_ENTRY_SPAWN_S,
+  LONELY_ROAD_HOUSE_TRIGGER_S,
   LONELY_ROAD_PATH,
   LONELY_ROAD_RETURN_PORTAL_S,
   LONELY_ROAD_START_Z,
@@ -293,6 +294,20 @@ export class LonelyRoadEnvironment {
         targetId: 'forest',
         entryPoint: 'return',
         entry: { branchId: 'center', s: 7.8 }
+      };
+    }
+    if (proj.s >= LONELY_ROAD_HOUSE_TRIGGER_S && proj.dist <= WALKABLE_HALF_WIDTH + 0.5) {
+      return {
+        type: 'transformation-gate',
+        sourceId: this.id,
+        targetId: 'bella-house',
+        entryPoint: 'entrance',
+        badge: '47.94° N · Forks, Washington',
+        title: "Bella's House",
+        description: 'At the bend of the wet road sits the white two-story Swan home framed by golden autumn maples. House geometry and yard textures load exclusively into memory during this crossing.',
+        preparingLabel: "Preparing Bella's House…",
+        primaryLabel: "Step Onto Swan Street",
+        readyHint: 'Press [Enter] to arrive at the house'
       };
     }
     return null;

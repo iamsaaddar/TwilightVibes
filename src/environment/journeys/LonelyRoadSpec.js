@@ -86,6 +86,7 @@ function buildPolylineSamples() {
 
 export const LONELY_ROAD_PATH = buildPolylineSamples();
 export const LONELY_ROAD_WALKABLE_LENGTH = Math.max(96.0, LONELY_ROAD_PATH.length - 22.0);
+export const LONELY_ROAD_HOUSE_TRIGGER_S = LONELY_ROAD_WALKABLE_LENGTH - 1.2;
 
 export function sampleLonelyRoadAtS(s) {
   const pts = LONELY_ROAD_PATH.pts;

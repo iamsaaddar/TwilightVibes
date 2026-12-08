@@ -90,24 +90,25 @@ export class ForestAudioEngine {
   setEnvironmentProfile(profile = 'forest') {
     this.envProfile = profile;
     const isMeadow = profile === 'meadow';
-    this.progressions = isMeadow ? this.meadowProgressions : this.forestProgressions;
+    const isBella = profile === 'bella-house';
+    this.progressions = (isMeadow || isBella) ? this.meadowProgressions : this.forestProgressions;
     if (!this.initialized || !this.ctx) return;
     const now = this.ctx.currentTime;
-    const rainBase = isMeadow ? 0.02 : 0.42;
+    const rainBase = isMeadow ? 0.02 : isBella ? 0.14 : 0.42;
     const rainTarget = this._rainMoodBoost > 0
-      ? (isMeadow ? 0.28 : 0.64)
+      ? (isMeadow ? 0.28 : isBella ? 0.46 : 0.64)
       : rainBase;
     if (this.rainGain) {
       this.rainGain.gain.setTargetAtTime(rainTarget, now, 0.65);
     }
     if (this.windGain) {
-      this.windGain.gain.setTargetAtTime(isMeadow ? 0.48 : 0.85, now, 0.65);
+      this.windGain.gain.setTargetAtTime(isMeadow ? 0.48 : isBella ? 0.56 : 0.85, now, 0.65);
     }
     if (this.windFilter) {
-      this.windFilter.frequency.setTargetAtTime(isMeadow ? 460 : 320, now, 0.65);
+      this.windFilter.frequency.setTargetAtTime(isMeadow ? 460 : isBella ? 380 : 320, now, 0.65);
     }
     if (this.vinylGain) {
-      this.vinylGain.gain.setTargetAtTime(isMeadow ? 0.14 : 0.25, now, 0.65);
+      this.vinylGain.gain.setTargetAtTime(isMeadow ? 0.14 : isBella ? 0.18 : 0.25, now, 0.65);
     }
   }
   startLofiChords() {
@@ -141,7 +142,7 @@ export class ForestAudioEngine {
     if(!this.initialized||!this.ctx||this.isMuted) return;
     const now=this.ctx.currentTime;
     const isMeadow = this.envProfile === 'meadow';
-    const isRoad = this.envProfile === 'lonely-road';
+    const isRoad = this.envProfile === 'lonely-road' || this.envProfile === 'bella-house';
     const thud=this.ctx.createOscillator(); thud.type='sine';
     const bf=(isMeadow ? 56 : isRoad ? 82 : 68)+Math.random()*14;
     thud.frequency.setValueAtTime(bf,now); thud.frequency.exponentialRampToValueAtTime(isRoad ? 34 : 28,now+0.11);
