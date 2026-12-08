@@ -542,3 +542,154 @@ export async function preloadBellaHouseAssets(renderer, sharedTextures, onProgre
   if (onProgress) onProgress(100, 'Swan house scene ready');
   return sharedTextures;
 }
+
+const HIDDEN_SKETCHUP_NODES = new Set([
+  'SketchUp.658',
+  'SketchUp_658',
+  'SketchUp.097',
+  'SketchUp_097'
+]);
+
+function isNodeOrAncestorHiddenPlinth(obj) {
+  let cur = obj;
+  while (cur) {
+    if (cur.name && HIDDEN_SKETCHUP_NODES.has(cur.name)) return true;
+    cur = cur.parent;
+  }
+  return false;
+}
+
+export function createMergedBellaHouseGroup(
+  sharedScene,
+  fullBox,
+  anchor = { x: 1.30, y: -1.22, z: -0.38 },
+  onCloneMaterial = null,
+  disposables = null
+) {
+  const group = new THREE.Group();
+  group.name = 'BellaHouseMergedModel';
+  if (!sharedScene) return group;
+
+  sharedScene.updateMatrixWorld(true);
+
+  const clonedMatMap = new Map();
+  const buckets = new Map();
+  const v = new THREE.Vector3();
+  const n = new THREE.Vector3();
+  const normalMat = new THREE.Matrix3();
+
+  const getClonedMaterial = (src) => {
+    if (!src) return null;
+    if (clonedMatMap.has(src)) return clonedMatMap.get(src);
+    const cloned = src.clone();
+    clonedMatMap.set(src, cloned);
+    if (disposables) disposables.push(cloned);
+    if (onCloneMaterial) onCloneMaterial(cloned);
+    return cloned;
+  };
+
+  const getBucket = (mat) => {
+    let b = buckets.get(mat);
+    if (!b) {
+      b = { mat, pos: [], nor: [], uv: [] };
+      buckets.set(mat, b);
+    }
+    return b;
+  };
+
+  sharedScene.traverse((obj) => {
+    if (!obj.isMesh || !obj.visible || isNodeOrAncestorHiddenPlinth(obj)) return;
+    const geo = obj.geometry;
+    if (!geo || !geo.attributes || !geo.attributes.position) return;
+
+    const posAttr = geo.attributes.position;
+    const norAttr = geo.attributes.normal || null;
+    const uvAttr = geo.attributes.uv || null;
+    const idxAttr = geo.index || null;
+
+    obj.updateMatrixWorld(true);
+    const matWorld = obj.matrixWorld;
+    const flipWinding = matWorld.determinant() < 0;
+    normalMat.getNormalMatrix(matWorld);
+
+    const pushVertex = (bucket, vi) => {
+      v.fromBufferAttribute(posAttr, vi).applyMatrix4(matWorld);
+      bucket.pos.push(v.x, v.y, v.z);
+
+      if (norAttr) {
+        n.fromBufferAttribute(norAttr, vi).applyMatrix3(normalMat).normalize();
+        bucket.nor.push(n.x, n.y, n.z);
+      } else {
+        bucket.nor.push(0, 1, 0);
+      }
+
+      if (uvAttr) {
+        bucket.uv.push(uvAttr.getX(vi), uvAttr.getY(vi));
+      } else {
+        bucket.uv.push(0, 0);
+      }
+    };
+
+    const totalCount = idxAttr ? idxAttr.count : posAttr.count;
+    const spans = Array.isArray(obj.material) && geo.groups && geo.groups.length > 0
+      ? geo.groups.map((grp) => ({
+          start: grp.start,
+          count: Math.min(grp.count, totalCount - grp.start),
+          mat: obj.material[grp.materialIndex]
+        }))
+      : [{
+          start: 0,
+          count: totalCount,
+          mat: Array.isArray(obj.material) ? obj.material[0] : obj.material
+        }];
+
+    for (const span of spans) {
+      const clonedMat = getClonedMaterial(span.mat);
+      if (!clonedMat || span.count < 3) continue;
+      const bucket = getBucket(clonedMat);
+      const end = span.start + span.count;
+      for (let i = span.start; i + 2 < end; i += 3) {
+        const i0 = idxAttr ? idxAttr.getX(i) : i;
+        const i1 = idxAttr ? idxAttr.getX(i + 1) : i + 1;
+        const i2 = idxAttr ? idxAttr.getX(i + 2) : i + 2;
+        pushVertex(bucket, i0);
+        if (flipWinding) {
+          pushVertex(bucket, i2);
+          pushVertex(bucket, i1);
+        } else {
+          pushVertex(bucket, i1);
+          pushVertex(bucket, i2);
+        }
+      }
+    }
+  });
+
+  for (const bucket of buckets.values()) {
+    if (bucket.pos.length === 0) continue;
+    const mergedGeo = new THREE.BufferGeometry();
+    mergedGeo.setAttribute('position', new THREE.Float32BufferAttribute(bucket.pos, 3));
+    mergedGeo.setAttribute('normal', new THREE.Float32BufferAttribute(bucket.nor, 3));
+    mergedGeo.setAttribute('uv', new THREE.Float32BufferAttribute(bucket.uv, 2));
+    mergedGeo.computeBoundingSphere();
+
+    const mesh = new THREE.Mesh(mergedGeo, bucket.mat);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+    if (disposables) disposables.push(mergedGeo);
+  }
+
+  if (fullBox && fullBox.min && fullBox.max) {
+    const cx = (fullBox.min.x + fullBox.max.x) * 0.5;
+    const cz = (fullBox.min.z + fullBox.max.z) * 0.5;
+    group.position.set(
+      anchor.x - cx,
+      anchor.y - fullBox.min.y,
+      anchor.z - cz
+    );
+  } else {
+    group.position.set(-4.609, 0.297, 2.29);
+  }
+
+  return group;
+}

@@ -145,3 +145,49 @@ export function getBellaTerrainMeshHeight(x, z) {
   }
   return getBellaTerrainHeight(x, z);
 }
+
+export function constrainBellaYardLocal(pos, { clampMaxZ = true, maxZ = 24.4 } = {}) {
+  pos.x = clamp(pos.x, BELLA_EXPLORE_BOUNDS.minX, BELLA_EXPLORE_BOUNDS.maxX);
+  if (clampMaxZ) {
+    pos.z = clamp(pos.z, BELLA_EXPLORE_BOUNDS.minZ, maxZ);
+  } else {
+    pos.z = Math.max(BELLA_EXPLORE_BOUNDS.minZ, pos.z);
+  }
+
+  const playerPad = 0.42;
+  for (const box of BELLA_BOX_COLLIDERS) {
+    const minX = box.minX - playerPad;
+    const maxX = box.maxX + playerPad;
+    const minZ = box.minZ - playerPad;
+    const maxZBox = box.maxZ + playerPad;
+    if (pos.x > minX && pos.x < maxX && pos.z > minZ && pos.z < maxZBox) {
+      const pushLeft = pos.x - minX;
+      const pushRight = maxX - pos.x;
+      const pushBack = pos.z - minZ;
+      const pushFront = maxZBox - pos.z;
+      const minPush = Math.min(pushLeft, pushRight, pushBack, pushFront);
+      if (minPush === pushFront) pos.z = maxZBox;
+      else if (minPush === pushBack) pos.z = minZ;
+      else if (minPush === pushLeft) pos.x = minX;
+      else pos.x = maxX;
+    }
+  }
+
+  for (const c of BELLA_CIRCLE_COLLIDERS) {
+    const dx = pos.x - c.x;
+    const dz = pos.z - c.z;
+    const dist = Math.hypot(dx, dz);
+    const minR = c.r + playerPad;
+    if (dist < minR) {
+      if (dist > 1e-4) {
+        const s = minR / dist;
+        pos.x = c.x + dx * s;
+        pos.z = c.z + dz * s;
+      } else {
+        pos.z = c.z + minR;
+      }
+    }
+  }
+
+  return pos;
+}

@@ -8,6 +8,10 @@ import { Lighting } from '../rendering/Lighting.js';
 import { PostProcessing } from '../rendering/PostProcessing.js';
 import { EnvironmentManager } from '../world/EnvironmentManager.js';
 import { JourneyProgress } from '../world/JourneyProgress.js';
+import {
+  LONELY_ROAD_HOUSE_VIEW_S,
+  LONELY_ROAD_YARD_ORIGIN
+} from '../environment/journeys/LonelyRoadSpec.js';
 import { PlayerController } from './PlayerController.js';
 import { SceneManager } from './SceneManager.js';
 
@@ -343,8 +347,15 @@ export class ForestSimulation {
   async skipToBellaHouse() {
     if (!this.ready || !this.envManager || !this.postProcessing) return false;
     this.beginFromStartMenu();
-    await this.envManager.prepareEnvironment('bella-house');
-    this.envManager.activateCachedImmediate('bella-house', null, this.highDetail);
+    await this.envManager.prepareEnvironment('lonely-road');
+    this.envManager.activateCachedImmediate(
+      'lonely-road',
+      {
+        s: LONELY_ROAD_HOUSE_VIEW_S,
+        lookS: LONELY_ROAD_YARD_ORIGIN.yardCenterS - 2.0
+      },
+      this.highDetail
+    );
     return true;
   }
 

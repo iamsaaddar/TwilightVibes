@@ -30,9 +30,13 @@ export const JOURNEY_REGISTRY = {
   'lonely-road': {
     id: 'lonely-road',
     title: 'Lonely Wet Concrete Road',
-    subtitleSuffix: 'Misty Roadside Walk',
+    subtitleSuffix: 'Road to Forks',
     branchId: 'center',
     keepWarm: false,
+    async preload(renderer, textures, onProgress) {
+      const { preloadBellaHouseAssets } = await import('../environment/destinations/BellaHouseAssets.js');
+      return preloadBellaHouseAssets(renderer, textures, onProgress);
+    },
     async create({ scene, renderer, textures, mood }) {
       const { LonelyRoadEnvironment } = await import('../environment/journeys/LonelyRoadEnvironment.js');
       return new LonelyRoadEnvironment(scene, renderer, textures, mood);
@@ -51,21 +55,6 @@ export const JOURNEY_REGISTRY = {
     async create({ scene, renderer, textures, mood }) {
       const { MeadowEnvironment } = await import('../environment/destinations/MeadowEnvironment.js');
       return new MeadowEnvironment(scene, renderer, textures, mood);
-    }
-  },
-  'bella-house': {
-    id: 'bella-house',
-    title: "Bella's House · Forks",
-    subtitleSuffix: 'Swan Residence',
-    branchId: null,
-    keepWarm: false,
-    async preload(renderer, textures, onProgress) {
-      const { preloadBellaHouseAssets } = await import('../environment/destinations/BellaHouseAssets.js');
-      return preloadBellaHouseAssets(renderer, textures, onProgress);
-    },
-    async create({ scene, renderer, textures, mood }) {
-      const { BellaHouseEnvironment } = await import('../environment/destinations/BellaHouseEnvironment.js');
-      return new BellaHouseEnvironment(scene, renderer, textures, mood);
     }
   }
 };

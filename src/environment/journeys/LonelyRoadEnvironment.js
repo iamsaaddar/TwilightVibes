@@ -1,6 +1,8 @@
 import { MOOD_PRESETS } from '../../config/moods.js';
 import { SIMULATION_DEFAULTS } from '../../config/settings.js';
 import { ENV_STATE } from '../../world/JourneyRegistry.js';
+import { preloadBellaHouseAssets } from '../destinations/BellaHouseAssets.js';
+import { buildBellaHouseYardIntoGroup } from '../destinations/BellaHouseYardBuilder.js';
 import { createRainSystem, updateRainSystem } from '../Atmosphere.js';
 import { createCrossCardGeometry, getCrownTextures } from '../Vegetation.js';
 import { LonelyRoadNavigation } from './LonelyRoadNavigation.js';
@@ -11,12 +13,15 @@ import {
   getLonelyRoadElevation,
   getLonelyRoadGroundMeshHeight,
   getLonelyRoadTerrainHeight,
+  getSidewalkCurbScaleAtWorldZ,
+  isInsideLonelyRoadHouseClearing,
   LONELY_ROAD_END_Z,
   LONELY_ROAD_ENTRY_SPAWN_S,
-  LONELY_ROAD_HOUSE_TRIGGER_S,
   LONELY_ROAD_PATH,
   LONELY_ROAD_RETURN_PORTAL_S,
+  LONELY_ROAD_RIBBON_END_Z,
   LONELY_ROAD_START_Z,
+  LONELY_ROAD_YARD_ORIGIN,
   LONELY_ROAD_Z_MAX,
   LONELY_ROAD_Z_MIN,
   projectToLonelyRoad,
@@ -24,7 +29,8 @@ import {
   sampleLonelyRoadAtS,
   SIDEWALK_INNER,
   SIDEWALK_OUTER,
-  WALKABLE_HALF_WIDTH
+  WALKABLE_HALF_WIDTH,
+  worldToHouseLocal
 } from './LonelyRoadSpec.js';
 
 const THREE = window.THREE;
@@ -171,11 +177,19 @@ export class LonelyRoadEnvironment {
     this.mistPlanes = [];
     this.drizzlePoints = null;
     this.rain = null;
+    this.houseYardGroup = null;
+    this.houseModelGroup = null;
+    this.porchLight = null;
+    this.windowEmissiveMats = [];
     this._wettableMats = [];
     this._silhouetteMats = [];
     this._dummy = new THREE.Object3D();
     this._disposables = [];
     this._localTextures = [];
+  }
+
+  static async preload(renderer, sharedTextures, onProgress) {
+    return preloadBellaHouseAssets(renderer, sharedTextures, onProgress);
   }
 
   _trackWetMat(mat, wetRoughness, wetColorHex) {
@@ -199,11 +213,39 @@ export class LonelyRoadEnvironment {
 
     this.buildTerrain();
     this.buildRoadAndSidewalks();
+    this.buildHouseAtRoadEnd();
     this.buildRoadsideVegetation();
     this.buildSideBackdropCurtains();
     this.buildAtmosphere();
 
     this.state = ENV_STATE.INITIALIZED;
+  }
+
+  buildHouseAtRoadEnd() {
+    this.houseYardGroup = new THREE.Group();
+    this.houseYardGroup.name = 'LonelyRoadBellaYard';
+    this.houseYardGroup.position.set(
+      LONELY_ROAD_YARD_ORIGIN.x,
+      LONELY_ROAD_YARD_ORIGIN.y,
+      LONELY_ROAD_YARD_ORIGIN.z
+    );
+    this.houseYardGroup.rotation.y = LONELY_ROAD_YARD_ORIGIN.yaw;
+    this.root.add(this.houseYardGroup);
+
+    const yardRefs = buildBellaHouseYardIntoGroup({
+      yardRoot: this.houseYardGroup,
+      textures: this.textures,
+      initialMood: this.initialMood,
+      disposables: this._disposables,
+      localTextures: this._localTextures,
+      silhouetteMats: this._silhouetteMats,
+      trackWetMat: (mat, wetRoughness, wetColorHex) => this._trackWetMat(mat, wetRoughness, wetColorHex),
+      injectWind: (mat, heightDiv, strength) => this.injectWind(mat, heightDiv, strength)
+    });
+
+    this.houseModelGroup = yardRefs.houseModelGroup;
+    this.porchLight = yardRefs.porchLight;
+    this.windowEmissiveMats = yardRefs.windowEmissiveMats || [];
   }
 
   build() {
@@ -218,9 +260,27 @@ export class LonelyRoadEnvironment {
     if (!this.root.parent) {
       this.scene.add(this.root);
     }
-    ['ground-map', 'ground-nor', 'ground-rough', 'rock-map', 'rock-nor', 'rock-rough'].forEach((k) => {
+    [
+      'ground-map',
+      'ground-nor',
+      'ground-rough',
+      'rock-map',
+      'rock-nor',
+      'rock-rough',
+      'bark-map',
+      'bark-nor',
+      'bark-rough',
+      'bella-lawn-map',
+      'bella-lawn-nor',
+      'bella-road-map',
+      'bella-road-rough',
+      'bella-road-nor',
+      'bella-concrete-map',
+      'bella-wall-map',
+      'bella-wall-nor'
+    ].forEach((k) => {
       const t = this.textures[k];
-      if (t) {
+      if (t && t.repeat) {
         t.repeat.set(1, 1);
         t.offset.set(0, 0);
       }
@@ -256,6 +316,10 @@ export class LonelyRoadEnvironment {
     this.mistMat = null;
     this.drizzlePoints = null;
     this.rain = null;
+    this.houseYardGroup = null;
+    this.houseModelGroup = null;
+    this.porchLight = null;
+    this.windowEmissiveMats = [];
     this.root.visible = false;
     this.state = ENV_STATE.UNINITIALIZED;
   }
@@ -296,28 +360,14 @@ export class LonelyRoadEnvironment {
         entry: { branchId: 'center', s: 7.8 }
       };
     }
-    if (proj.s >= LONELY_ROAD_HOUSE_TRIGGER_S && proj.dist <= WALKABLE_HALF_WIDTH + 0.5) {
-      return {
-        type: 'transformation-gate',
-        sourceId: this.id,
-        targetId: 'bella-house',
-        entryPoint: 'entrance',
-        badge: '47.94° N · Forks, Washington',
-        title: "Bella's House",
-        description: 'At the bend of the wet road sits the white two-story Swan home framed by golden autumn maples. House geometry and yard textures load exclusively into memory during this crossing.',
-        preparingLabel: "Preparing Bella's House…",
-        primaryLabel: "Step Onto Swan Street",
-        readyHint: 'Press [Enter] to arrive at the house'
-      };
-    }
     return null;
   }
 
   buildTerrain() {
     const g = this.textures;
-    const width = 76;
-    const xSegs = 68;
-    const zSegs = 168;
+    const width = 82;
+    const xSegs = 74;
+    const zSegs = 188;
 
     const positions = [];
     const uvs = [];
@@ -714,7 +764,7 @@ export class LonelyRoadEnvironment {
   }
 
   buildRoadAndSidewalks() {
-    const pts = LONELY_ROAD_PATH.pts;
+    const pts = LONELY_ROAD_PATH.pts.filter((p) => p.z >= LONELY_ROAD_RIBBON_END_Z);
     const roadTex = this.createWetConcreteRoadTextures();
     const walkTex = this.createSidewalkTextures();
 
@@ -740,16 +790,18 @@ export class LonelyRoadEnvironment {
       const dx = next.x - prev.x;
       const dz = next.z - prev.z;
       const len = Math.hypot(dx, dz) || 1;
-      // Right-hand perpendicular vector (+X when walking toward -Z)
       const rx = -dz / len;
       const rz = dx / len;
       const v = p.s / 9.2;
+      const { hz } = worldToHouseLocal(p.x, p.z);
+      const curbScale = getSidewalkCurbScaleAtWorldZ(p.z);
+      const underStreetDip = (1.0 - smoothstep(hz, 23.5, 24.45)) * 0.018;
 
       for (let j = 0; j < roadCols; j++) {
         const off = roadOffsets[j];
         const wx = p.x + rx * off;
         const wz = p.z + rz * off;
-        const wy = getLonelyRoadCrossSectionHeight(p.y, Math.abs(off));
+        const wy = getLonelyRoadCrossSectionHeight(p.y, Math.abs(off), curbScale) - underStreetDip;
         roadPos.push(wx, wy, wz);
         const u = (off + ROAD_HALF_WIDTH) / (ROAD_HALF_WIDTH * 2);
         roadUvs.push(u, v);
@@ -788,7 +840,7 @@ export class LonelyRoadEnvironment {
     this._trackWetMat(roadMat, 0.25, 0xa8b4b8);
     this._disposables.push(roadGeo, roadMat);
 
-    // 2. Twin concrete curb + pedestrian sidewalk pathways flanking BOTH sides of the road
+    // 2. Twin concrete curb + pedestrian sidewalk pathways tapering smoothly onto Swan Street
     const sidewalkMat = new THREE.MeshStandardMaterial({
       map: walkTex.map,
       normalMap: walkTex.normalMap,
@@ -802,7 +854,6 @@ export class LonelyRoadEnvironment {
     this._disposables.push(sidewalkMat);
 
     for (const side of [-1, 1]) {
-      // Ordered from left (-X) to right (+X) so (a, b, c, b, d, c) always produces +Y normals
       const rawProfile = [
         { d: ROAD_HALF_WIDTH - 0.04, yOff: -0.025, u: 0.0 },
         { d: ROAD_HALF_WIDTH + 0.01, yOff: 0.003, u: 0.05 },
@@ -829,12 +880,16 @@ export class LonelyRoadEnvironment {
         const rx = -dz / len;
         const rz = dx / len;
         const v = p.s / 9.2;
+        const { hz } = worldToHouseLocal(p.x, p.z);
+        const curbScale = getSidewalkCurbScaleAtWorldZ(p.z);
+        const underStreetDip = (1.0 - smoothstep(hz, 23.5, 24.45)) * 0.018;
 
         for (let j = 0; j < cols; j++) {
           const prof = profile[j];
           const wx = p.x + rx * prof.signedOff;
           const wz = p.z + rz * prof.signedOff;
-          const wy = p.y + prof.yOff;
+          const scaledOff = prof.yOff < 0 ? prof.yOff : prof.yOff * curbScale;
+          const wy = p.y + scaledOff - underStreetDip;
           swPos.push(wx, wy, wz);
           swUvs.push(prof.u, v);
 
@@ -923,7 +978,7 @@ export class LonelyRoadEnvironment {
       return proj.dist - SIDEWALK_OUTER;
     };
 
-    for (let z = LONELY_ROAD_START_Z + 10; z >= LONELY_ROAD_END_Z - 14; z -= 1.15) {
+    for (let z = LONELY_ROAD_START_Z + 10; z >= LONELY_ROAD_Z_MIN + 14; z -= 1.15) {
       const cx = getLonelyRoadCenterX(z);
 
       for (const side of [-1, 1]) {
@@ -931,7 +986,7 @@ export class LonelyRoadEnvironment {
         for (let k = 0; k < 2; k++) {
           const fernX = cx + side * (SIDEWALK_OUTER + 0.22 + rand() * 1.35);
           const fernZ = z + (rand() - 0.5) * 0.95;
-          if (clearanceFromSidewalks(fernX, fernZ) >= 0.14 && rand() < 0.90) {
+          if (!isInsideLonelyRoadHouseClearing(fernX, fernZ) && clearanceFromSidewalks(fernX, fernZ) >= 0.14 && rand() < 0.90) {
             fernItems.push({
               x: fernX,
               z: fernZ,
@@ -944,7 +999,7 @@ export class LonelyRoadEnvironment {
         // 2. Lush roadside bushes forming continuous woodland boundary walls on both sides
         const bushX = cx + side * (SIDEWALK_OUTER + 0.68 + rand() * 2.15);
         const bushZ = z + (rand() - 0.5) * 0.85;
-        if (clearanceFromSidewalks(bushX, bushZ) >= 0.45 && rand() < 0.88) {
+        if (!isInsideLonelyRoadHouseClearing(bushX, bushZ) && clearanceFromSidewalks(bushX, bushZ) >= 0.45 && rand() < 0.88) {
           const bScale = 0.86 + rand() * 0.72;
           bushItems.push({
             x: bushX,
@@ -964,6 +1019,7 @@ export class LonelyRoadEnvironment {
         const sapX = cx + side * (SIDEWALK_OUTER + 1.55 + rand() * 4.1);
         const sapZ = z + (rand() - 0.5) * 1.05;
         if (
+          !isInsideLonelyRoadHouseClearing(sapX, sapZ) &&
           clearanceFromSidewalks(sapX, sapZ) >= 1.35 &&
           !hasNearby(saplingItems, sapX, sapZ, 1.55 * 1.55) &&
           rand() < 0.76
@@ -987,6 +1043,7 @@ export class LonelyRoadEnvironment {
         const fillX = cx + side * (SIDEWALK_OUTER + 2.35 + rand() * 5.8);
         const fillZ = z + (rand() - 0.5) * 1.1;
         if (
+          !isInsideLonelyRoadHouseClearing(fillX, fillZ) &&
           clearanceFromSidewalks(fillX, fillZ) >= 1.95 &&
           !hasNearby(lowFillerItems, fillX, fillZ, 2.0 * 2.0) &&
           rand() < 0.82
@@ -1005,6 +1062,7 @@ export class LonelyRoadEnvironment {
           const tx = cx + side * (SIDEWALK_OUTER + bandDist);
           const tz = z + (rand() - 0.5) * 1.15;
           if (
+            !isInsideLonelyRoadHouseClearing(tx, tz) &&
             clearanceFromSidewalks(tx, tz) >= 2.05 &&
             !hasNearby(treeItems, tx, tz, 2.25 * 2.25) &&
             rand() < 0.86
@@ -1031,7 +1089,7 @@ export class LonelyRoadEnvironment {
         if (rand() < 0.22) {
           const rx = cx + side * (SIDEWALK_OUTER + 0.65 + rand() * 2.6);
           const rz = z + (rand() - 0.5) * 0.85;
-          if (clearanceFromSidewalks(rx, rz) >= 0.45) {
+          if (!isInsideLonelyRoadHouseClearing(rx, rz) && clearanceFromSidewalks(rx, rz) >= 0.45) {
             const sc = 0.48 + rand() * 0.75;
             boulderItems.push({
               x: rx,
@@ -1047,7 +1105,7 @@ export class LonelyRoadEnvironment {
         if (rand() < 0.11) {
           const lx = cx + side * (SIDEWALK_OUTER + 2.1 + rand() * 4.6);
           const lz = z + (rand() - 0.5) * 0.85;
-          if (clearanceFromSidewalks(lx, lz) >= 1.85) {
+          if (!isInsideLonelyRoadHouseClearing(lx, lz) && clearanceFromSidewalks(lx, lz) >= 1.85) {
             logItems.push({
               x: lx,
               z: lz,
@@ -1059,14 +1117,14 @@ export class LonelyRoadEnvironment {
       }
     }
 
-    // Mist-veiled conifer grove closing far beyond the end of the road (beyond walkable range)
-    const farCx = getLonelyRoadCenterX(LONELY_ROAD_END_Z - 4);
-    for (let row = 0; row < 3; row++) {
-      const fz = LONELY_ROAD_END_Z - 5 - row * 4.5;
-      for (let across = -22; across <= 22; across += 3.0) {
+    // Extra distant conifer rows far behind Bella's rear woodland backdrop for skyline depth
+    const farCx = getLonelyRoadCenterX(LONELY_ROAD_Z_MIN + 10);
+    for (let row = 0; row < 2; row++) {
+      const fz = LONELY_ROAD_Z_MIN + 8 + row * 4.5;
+      for (let across = -28; across <= 28; across += 3.4) {
         const tx = farCx + across + (rand() - 0.5) * 1.4;
         const tz = fz + (rand() - 0.5) * 1.6;
-        if (!hasNearby(treeItems, tx, tz, 2.3 * 2.3)) {
+        if (!isInsideLonelyRoadHouseClearing(tx, tz) && !hasNearby(treeItems, tx, tz, 2.3 * 2.3)) {
           treeItems.push({
             x: tx,
             z: tz,
@@ -1471,15 +1529,15 @@ export class LonelyRoadEnvironment {
 
     const cardItems = [];
     let cardStep = 0;
-    for (let z = LONELY_ROAD_START_Z + 12; z >= LONELY_ROAD_END_Z - 14; z -= 2.0) {
+    for (let z = LONELY_ROAD_START_Z + 12; z >= LONELY_ROAD_RIBBON_END_Z + 2.0; z -= 2.0) {
       const cx = getLonelyRoadCenterX(z);
       cardStep++;
       for (const side of [-1, 1]) {
         const dist = SIDEWALK_OUTER + 5.0 + rand() * 7.2;
         const sx = cx + side * dist;
         const sz = z + (rand() - 0.5) * 1.2;
+        if (isInsideLonelyRoadHouseClearing(sx, sz, 1.5)) continue;
         const sc = 0.88 + rand() * 0.45;
-        // Alternate perpendicular and diagonal angles so both forward and sideways views see lush fullness
         const baseYaw = side < 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
         const diagTilt = (cardStep % 2 === 0 ? 0.58 : -0.52) + (rand() - 0.5) * 0.35;
         cardItems.push({
@@ -1508,7 +1566,7 @@ export class LonelyRoadEnvironment {
       this.root.add(shadowCards);
     }
 
-    // 2. Dual continuous forest curtains on each side (near shadow wall at +7.8m + deep forest wall at +16.8m)
+    // 2. Dual continuous forest curtains stopping right as the road opens into Bella's yard clearing
     const curtainMat = new THREE.MeshBasicMaterial({
       map: silTex,
       transparent: true,
@@ -1531,13 +1589,13 @@ export class LonelyRoadEnvironment {
     this._disposables.push(curtainMat, nearCurtainMat);
 
     const zStart = LONELY_ROAD_Z_MAX;
-    const zEnd = LONELY_ROAD_Z_MIN;
-    const segs = 72;
+    const zEnd = LONELY_ROAD_RIBBON_END_Z + 1.8;
+    const segs = 60;
     const curtainHeight = 25;
 
     const curtainLayers = [
-      { lateralOffset: 7.8, mat: nearCurtainMat, uvRepeat: 14.0, height: 21 },
-      { lateralOffset: 16.8, mat: curtainMat, uvRepeat: 11.5, height: curtainHeight }
+      { lateralOffset: 7.8, mat: nearCurtainMat, uvRepeat: 12.0, height: 21 },
+      { lateralOffset: 16.8, mat: curtainMat, uvRepeat: 10.0, height: curtainHeight }
     ];
 
     for (const layer of curtainLayers) {
@@ -1577,40 +1635,6 @@ export class LonelyRoadEnvironment {
         this._disposables.push(cGeo);
       }
     }
-
-    // Far-end curved mist forest curtain sealing horizon beyond road vanishing bend
-    const backSegs = 28;
-    const backPos = [];
-    const backUvs = [];
-    const backIdx = [];
-    const backCx = getLonelyRoadCenterX(zEnd);
-    const backHalfW = SIDEWALK_OUTER + 22.5;
-    for (let i = 0; i <= backSegs; i++) {
-      const t = i / backSegs;
-      const wx = backCx + (t - 0.5) * 2 * backHalfW;
-      const curveBulge = Math.sin(t * Math.PI) * 5.0;
-      const wz = zEnd - curveBulge;
-      const wy = getLonelyRoadTerrainHeight(wx, wz) - 2.0;
-
-      backPos.push(wx, wy, wz);
-      backPos.push(wx, wy + curtainHeight + 4, wz);
-      const u = t * 4.5;
-      backUvs.push(u, 0, u, 1);
-
-      if (i > 0) {
-        const a = (i - 1) * 2;
-        backIdx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
-      }
-    }
-    const backGeo = new THREE.BufferGeometry();
-    backGeo.setAttribute('position', new THREE.Float32BufferAttribute(backPos, 3));
-    backGeo.setAttribute('uv', new THREE.Float32BufferAttribute(backUvs, 2));
-    backGeo.setIndex(backIdx);
-    backGeo.computeBoundingSphere();
-    const backCurtainMesh = new THREE.Mesh(backGeo, curtainMat);
-    backCurtainMesh.frustumCulled = false;
-    this.root.add(backCurtainMesh);
-    this._disposables.push(backGeo);
   }
 
   buildAtmosphere() {
@@ -1644,10 +1668,10 @@ export class LonelyRoadEnvironment {
     this._disposables.push(this.mistMat, mg);
     this.mistPlanes = [];
 
-    // Soft drifting mist ribbons hovering low across the lonely wet road and ditches
-    for (let i = 0; i < 28; i++) {
+    // Soft drifting mist ribbons hovering low along the lonely wet road corridor
+    for (let i = 0; i < 24; i++) {
       const m = new THREE.Mesh(mg, this.mistMat);
-      const z = LONELY_ROAD_START_Z - (i / 28) * 142 + (Math.random() - 0.5) * 2.5;
+      const z = LONELY_ROAD_START_Z - (i / 24) * 116 + (Math.random() - 0.5) * 2.5;
       const side = i % 2 === 0 ? 1 : -1;
       const x = getLonelyRoadCenterX(z) + side * (1.2 + Math.random() * 8.5);
       const baseY = getLonelyRoadElevation(z) + 0.85 + Math.random() * 1.9;
@@ -1659,9 +1683,9 @@ export class LonelyRoadEnvironment {
     }
 
     // Side-banked fog wisps nestled among the flanking trees
-    for (let i = 0; i < 36; i++) {
+    for (let i = 0; i < 30; i++) {
       const side = i % 2 === 0 ? -1 : 1;
-      const z = LONELY_ROAD_START_Z + 4 - (i / 36) * 148;
+      const z = LONELY_ROAD_START_Z + 4 - (i / 30) * 120;
       const x = getLonelyRoadCenterX(z) + side * (SIDEWALK_OUTER + 5.5 + (i % 3) * 3.4);
       const baseY = getLonelyRoadTerrainHeight(x, z) + 1.45 + (i % 4) * 1.1;
       const m = new THREE.Mesh(mg, this.mistMat);
@@ -1737,6 +1761,12 @@ export class LonelyRoadEnvironment {
       pa.needsUpdate = true;
     }
 
+    if (this.houseModelGroup && playerPos) {
+      const dx = playerPos.x - LONELY_ROAD_YARD_ORIGIN.x;
+      const dz = playerPos.z - LONELY_ROAD_YARD_ORIGIN.z;
+      this.houseModelGroup.visible = dx * dx + dz * dz < 115 * 115;
+    }
+
     updateRainSystem(this.rain, playerPos, dt, highDetail);
   }
 
@@ -1772,11 +1802,20 @@ export class LonelyRoadEnvironment {
       this.rain.points.visible = rainInt > 0;
       this.rain.mat.opacity = this.rain.baseOpacity * rainInt;
     }
+    if (this.porchLight) {
+      const isWarmOvercast = mood && mood.key === 'overcast';
+      this.porchLight.intensity = isWarmOvercast ? 0.28 : 0.46;
+    }
     if (this._silhouetteMats.length > 0 && mood && mood.fog !== undefined) {
-      const c = new THREE.Color(0xffffff);
-      c.lerp(new THREE.Color(mood.fog), 0.28);
+      const fogColor = new THREE.Color(mood.fog);
       for (const mat of this._silhouetteMats) {
-        if (mat && mat.color) mat.color.copy(c);
+        if (!mat || !mat.color) continue;
+        if (mat.userData && mat.userData.baseHex !== undefined) {
+          const blend = typeof mat.userData.fogBlend === 'number' ? mat.userData.fogBlend : 0.45;
+          mat.color.setHex(mat.userData.baseHex).lerp(fogColor, blend);
+        } else {
+          mat.color.setHex(0xffffff).lerp(fogColor, 0.28);
+        }
       }
     }
   }
