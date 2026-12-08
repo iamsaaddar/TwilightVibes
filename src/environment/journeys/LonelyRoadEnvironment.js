@@ -325,16 +325,17 @@ export class LonelyRoadEnvironment {
 
         const d = Math.abs(wx - cx);
         const verge = smoothstep(d, SIDEWALK_OUTER - 0.2, SIDEWALK_OUTER + 2.2);
-        const deepWoods = smoothstep(d, SIDEWALK_OUTER + 3.0, SIDEWALK_OUTER + 14.0);
+        const deepWoods = smoothstep(d, SIDEWALK_OUTER + 2.2, SIDEWALK_OUTER + 12.5);
+        const shadowVar = 0.92 + Math.sin(wx * 0.45 + wz * 0.35) * 0.08;
 
-        // Damp moss-covered roadside verge shading seamlessly into deep forest floor
-        let r = THREE.MathUtils.lerp(0.32, 0.42, verge);
-        let gg = THREE.MathUtils.lerp(0.36, 0.52, verge);
-        let b = THREE.MathUtils.lerp(0.33, 0.41, verge);
+        // Damp moss-covered roadside verge darkening cleanly under the dense flanking forest canopy
+        let r = THREE.MathUtils.lerp(0.24, 0.36, verge);
+        let gg = THREE.MathUtils.lerp(0.28, 0.46, verge);
+        let b = THREE.MathUtils.lerp(0.26, 0.35, verge);
 
-        r = THREE.MathUtils.lerp(r, 0.34, deepWoods * 0.45);
-        gg = THREE.MathUtils.lerp(gg, 0.44, deepWoods * 0.35);
-        b = THREE.MathUtils.lerp(b, 0.36, deepWoods * 0.4);
+        r = THREE.MathUtils.lerp(r, 0.16, deepWoods * 0.72) * shadowVar;
+        gg = THREE.MathUtils.lerp(gg, 0.23, deepWoods * 0.68) * shadowVar;
+        b = THREE.MathUtils.lerp(b, 0.19, deepWoods * 0.70) * shadowVar;
 
         colors.push(r, gg, b);
 
@@ -846,72 +847,6 @@ export class LonelyRoadEnvironment {
       this.root.add(swMesh);
       this._disposables.push(swGeo);
     }
-
-    // 3. Soft irregular wet road puddles catching cool sky sheen along the lonely road
-    const pCanvas = document.createElement('canvas');
-    pCanvas.width = pCanvas.height = 128;
-    const pctx = pCanvas.getContext('2d');
-    const pg = pctx.createRadialGradient(64, 64, 6, 64, 64, 58);
-    pg.addColorStop(0.0, 'rgba(255, 255, 255, 0.92)');
-    pg.addColorStop(0.55, 'rgba(255, 255, 255, 0.65)');
-    pg.addColorStop(0.84, 'rgba(255, 255, 255, 0.16)');
-    pg.addColorStop(1.0, 'rgba(255, 255, 255, 0)');
-    pctx.fillStyle = pg;
-    pctx.fillRect(0, 0, 128, 128);
-    const puddleAlpha = new THREE.CanvasTexture(pCanvas);
-    this._localTextures.push(puddleAlpha);
-
-    const puddleGeo = new THREE.PlaneGeometry(1.4, 2.6);
-    puddleGeo.rotateX(-Math.PI / 2);
-    puddleGeo.computeBoundingSphere();
-
-    const puddleMat = new THREE.MeshStandardMaterial({
-      color: 0x262d32,
-      alphaMap: puddleAlpha,
-      transparent: true,
-      opacity: 0.42,
-      roughness: 0.05,
-      metalness: 0.28,
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -2,
-      polygonOffsetUnits: -2
-    });
-    this._trackWetMat(puddleMat, 0.03, 0x333c42);
-    this._disposables.push(puddleGeo, puddleMat);
-
-    const rand = createSeededRandom(20419);
-    const puddleItems = [];
-    for (let s = 4.5; s < LONELY_ROAD_PATH.length - 6; s += 5.5 + rand() * 5.0) {
-      const sample = sampleLonelyRoadAtS(s);
-      const nx = -sample.tz;
-      const nz = sample.tx;
-      const lateral = (rand() < 0.5 ? -1 : 1) * (0.45 + rand() * 1.25);
-      puddleItems.push({
-        x: sample.x + nx * lateral,
-        z: sample.z + nz * lateral,
-        y: getLonelyRoadCrossSectionHeight(sample.y, Math.abs(lateral)) + 0.008,
-        rotY: Math.atan2(sample.tx, sample.tz) + (rand() - 0.5) * 0.45,
-        sx: 0.72 + rand() * 0.75,
-        sz: 0.78 + rand() * 1.15
-      });
-    }
-
-    if (puddleItems.length > 0) {
-      const puddles = new THREE.InstancedMesh(puddleGeo, puddleMat, puddleItems.length);
-      puddles.receiveShadow = true;
-      const d = this._dummy;
-      puddleItems.forEach((it, i) => {
-        d.position.set(it.x, it.y, it.z);
-        d.rotation.set(0, it.rotY, 0);
-        d.scale.set(it.sx, 1, it.sz);
-        d.updateMatrix();
-        puddles.setMatrixAt(i, d.matrix);
-      });
-      puddles.instanceMatrix.needsUpdate = true;
-      puddles.frustumCulled = false;
-      this.root.add(puddles);
-    }
   }
 
   injectWind(material, heightDiv = 1.2, strength = 0.14) {
@@ -951,11 +886,13 @@ export class LonelyRoadEnvironment {
     const g = this.textures;
 
     const treeItems = [];
+    const lowFillerItems = [];
     const saplingItems = [];
     const bushItems = [];
     const fernItems = [];
     const boulderItems = [];
     const logItems = [];
+    const staticShadowItems = [];
 
     const hasNearby = (list, x, z, minSepSq) => {
       for (let i = 0; i < list.length; i++) {
@@ -971,68 +908,107 @@ export class LonelyRoadEnvironment {
       return proj.dist - SIDEWALK_OUTER;
     };
 
-    for (let z = LONELY_ROAD_START_Z + 10; z >= LONELY_ROAD_END_Z - 14; z -= 1.25) {
+    for (let z = LONELY_ROAD_START_Z + 10; z >= LONELY_ROAD_END_Z - 14; z -= 1.15) {
       const cx = getLonelyRoadCenterX(z);
 
       for (const side of [-1, 1]) {
         // 1. Dense ferns & low ground cover kissing the outer edge of both sidewalks
         for (let k = 0; k < 2; k++) {
-          const fernX = cx + side * (SIDEWALK_OUTER + 0.25 + rand() * 1.35);
+          const fernX = cx + side * (SIDEWALK_OUTER + 0.22 + rand() * 1.35);
           const fernZ = z + (rand() - 0.5) * 0.95;
-          if (clearanceFromSidewalks(fernX, fernZ) >= 0.16 && rand() < 0.88) {
+          if (clearanceFromSidewalks(fernX, fernZ) >= 0.14 && rand() < 0.90) {
             fernItems.push({
               x: fernX,
               z: fernZ,
-              scale: 0.68 + rand() * 0.72,
+              scale: 0.70 + rand() * 0.74,
               rotY: rand() * Math.PI * 2
             });
           }
         }
 
         // 2. Lush roadside bushes forming continuous woodland boundary walls on both sides
-        const bushX = cx + side * (SIDEWALK_OUTER + 0.75 + rand() * 2.25);
-        const bushZ = z + (rand() - 0.5) * 0.9;
-        if (clearanceFromSidewalks(bushX, bushZ) >= 0.52 && rand() < 0.84) {
+        const bushX = cx + side * (SIDEWALK_OUTER + 0.68 + rand() * 2.15);
+        const bushZ = z + (rand() - 0.5) * 0.85;
+        if (clearanceFromSidewalks(bushX, bushZ) >= 0.45 && rand() < 0.88) {
+          const bScale = 0.86 + rand() * 0.72;
           bushItems.push({
             x: bushX,
             z: bushZ,
-            scale: 0.82 + rand() * 0.68,
+            scale: bScale,
             rotY: rand() * Math.PI * 2
+          });
+          staticShadowItems.push({
+            x: bushX,
+            z: bushZ,
+            radius: 1.15 * bScale,
+            opacity: 0.56
           });
         }
 
-        // 3. Young saplings tucked behind the shrub edge
-        const sapX = cx + side * (SIDEWALK_OUTER + 1.85 + rand() * 4.4);
-        const sapZ = z + (rand() - 0.5) * 1.1;
+        // 3. Young saplings tucked close behind the shrub edge
+        const sapX = cx + side * (SIDEWALK_OUTER + 1.55 + rand() * 4.1);
+        const sapZ = z + (rand() - 0.5) * 1.05;
         if (
-          clearanceFromSidewalks(sapX, sapZ) >= 1.55 &&
-          !hasNearby(saplingItems, sapX, sapZ, 1.85 * 1.85) &&
-          rand() < 0.64
+          clearanceFromSidewalks(sapX, sapZ) >= 1.35 &&
+          !hasNearby(saplingItems, sapX, sapZ, 1.55 * 1.55) &&
+          rand() < 0.76
         ) {
+          const sScale = 0.68 + rand() * 0.62;
           saplingItems.push({
             x: sapX,
             z: sapZ,
-            scale: 0.62 + rand() * 0.58,
+            scale: sScale,
+            rotY: rand() * Math.PI * 2
+          });
+          staticShadowItems.push({
+            x: sapX,
+            z: sapZ,
+            radius: 1.55 * sScale,
+            opacity: 0.62
+          });
+        }
+
+        // 3b. Low evergreen bough filler bridging the 1.2m-7.8m trunk gap zone for deep fullness
+        const fillX = cx + side * (SIDEWALK_OUTER + 2.35 + rand() * 5.8);
+        const fillZ = z + (rand() - 0.5) * 1.1;
+        if (
+          clearanceFromSidewalks(fillX, fillZ) >= 1.95 &&
+          !hasNearby(lowFillerItems, fillX, fillZ, 2.0 * 2.0) &&
+          rand() < 0.82
+        ) {
+          lowFillerItems.push({
+            x: fillX,
+            z: fillZ,
+            scale: 0.92 + rand() * 0.62,
             rotY: rand() * Math.PI * 2
           });
         }
 
         // 4. Multi-depth bands of towering Douglas-firs enclosing both sides of the lonely road
-        const depthBands = [2.65 + rand() * 3.4, 6.4 + rand() * 6.2, 13.0 + rand() * 9.0];
+        const depthBands = [2.45 + rand() * 3.1, 5.6 + rand() * 5.6, 11.4 + rand() * 8.2];
         for (const bandDist of depthBands) {
           const tx = cx + side * (SIDEWALK_OUTER + bandDist);
-          const tz = z + (rand() - 0.5) * 1.25;
+          const tz = z + (rand() - 0.5) * 1.15;
           if (
-            clearanceFromSidewalks(tx, tz) >= 2.25 &&
-            !hasNearby(treeItems, tx, tz, 2.55 * 2.55) &&
-            rand() < 0.78
+            clearanceFromSidewalks(tx, tz) >= 2.05 &&
+            !hasNearby(treeItems, tx, tz, 2.25 * 2.25) &&
+            rand() < 0.86
           ) {
+            const tScale = 0.80 + rand() * 0.74;
             treeItems.push({
               x: tx,
               z: tz,
-              scale: 0.78 + rand() * 0.74,
+              scale: tScale,
               rotY: rand() * Math.PI * 2
             });
+            if (bandDist < 7.5) {
+              staticShadowItems.push({
+                x: tx,
+                z: tz,
+                radius: 2.55 * tScale,
+                opacity: 0.74
+              });
+            }
           }
         }
 
@@ -1163,8 +1139,10 @@ export class LonelyRoadEnvironment {
     const sapTrunkGeo = new THREE.CylinderGeometry(0.05, 0.14, 8, 6);
     sapTrunkGeo.translate(0, 4, 0);
     sapTrunkGeo.computeBoundingSphere();
-    const sapCrownGeo = createCrossCardGeometry(1.8, 2.5, 4, 1.8, 7.6);
+    const sapCrownGeo = createCrossCardGeometry(1.9, 2.6, 4, 1.4, 7.8);
     sapCrownGeo.computeBoundingSphere();
+    const lowFillerCrownGeo = createCrossCardGeometry(2.8, 3.6, 5, 1.35, 8.2);
+    lowFillerCrownGeo.computeBoundingSphere();
 
     const bushGeo = createUnderstoryBushGeometry();
     const fernGeo = createFernGeometry();
@@ -1173,9 +1151,38 @@ export class LonelyRoadEnvironment {
     logGeo.rotateZ(Math.PI / 2);
     logGeo.computeBoundingSphere();
 
+    // Soft static ground-contact & canopy shadow disc texture (zero dynamic shadow-map overhead)
+    const shCanvas = document.createElement('canvas');
+    shCanvas.width = shCanvas.height = 128;
+    const shCtx = shCanvas.getContext('2d');
+    const shGrad = shCtx.createRadialGradient(64, 64, 4, 64, 64, 62);
+    shGrad.addColorStop(0.0, 'rgba(6, 10, 12, 0.78)');
+    shGrad.addColorStop(0.42, 'rgba(8, 13, 15, 0.46)');
+    shGrad.addColorStop(0.78, 'rgba(9, 15, 17, 0.14)');
+    shGrad.addColorStop(1.0, 'rgba(9, 15, 17, 0)');
+    shCtx.fillStyle = shGrad;
+    shCtx.fillRect(0, 0, 128, 128);
+    const staticShadowTex = new THREE.CanvasTexture(shCanvas);
+    this._localTextures.push(staticShadowTex);
+
+    const staticShadowGeo = new THREE.PlaneGeometry(2.0, 2.0);
+    staticShadowGeo.rotateX(-Math.PI / 2);
+    staticShadowGeo.computeBoundingSphere();
+    const staticShadowMat = new THREE.MeshBasicMaterial({
+      map: staticShadowTex,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+      fog: true
+    });
+
     this._disposables.push(
       barkMat, firMat, firDepthMat, bushMat, bushDepthMat, fernMat, rockMat,
-      trunkGeo, crownGeo, sapTrunkGeo, sapCrownGeo, bushGeo, fernGeo, rockGeo, logGeo
+      trunkGeo, crownGeo, sapTrunkGeo, sapCrownGeo, lowFillerCrownGeo,
+      bushGeo, fernGeo, rockGeo, logGeo, staticShadowGeo, staticShadowMat
     );
 
     const d = this._dummy;
@@ -1230,6 +1237,42 @@ export class LonelyRoadEnvironment {
       sTrunks.frustumCulled = false;
       sCrowns.frustumCulled = false;
       this.root.add(sTrunks, sCrowns);
+    }
+
+    if (lowFillerItems.length > 0) {
+      const lowFillers = new THREE.InstancedMesh(lowFillerCrownGeo, firMat, lowFillerItems.length);
+      lowFillers.castShadow = true;
+      lowFillers.receiveShadow = true;
+      lowFillers.customDepthMaterial = firDepthMat;
+      lowFillerItems.forEach((it, i) => {
+        const y = getLonelyRoadTerrainHeight(it.x, it.z) - 0.12;
+        d.position.set(it.x, y, it.z);
+        d.rotation.set(0, it.rotY, 0);
+        d.scale.setScalar(it.scale);
+        d.updateMatrix();
+        lowFillers.setMatrixAt(i, d.matrix);
+        col.setHSL(0.28 + (i % 5) * 0.015, 0.22, 0.44 + (i % 4) * 0.05);
+        lowFillers.setColorAt(i, col);
+      });
+      lowFillers.instanceMatrix.needsUpdate = true;
+      lowFillers.instanceColor.needsUpdate = true;
+      lowFillers.frustumCulled = false;
+      this.root.add(lowFillers);
+    }
+
+    if (staticShadowItems.length > 0) {
+      const staticShadows = new THREE.InstancedMesh(staticShadowGeo, staticShadowMat, staticShadowItems.length);
+      staticShadowItems.forEach((it, i) => {
+        const y = getLonelyRoadTerrainHeight(it.x, it.z) + 0.03;
+        d.position.set(it.x, y, it.z);
+        d.rotation.set(0, 0, 0);
+        d.scale.set(it.radius, 1, it.radius);
+        d.updateMatrix();
+        staticShadows.setMatrixAt(i, d.matrix);
+      });
+      staticShadows.instanceMatrix.needsUpdate = true;
+      staticShadows.frustumCulled = false;
+      this.root.add(staticShadows);
     }
 
     if (bushItems.length > 0) {
@@ -1311,55 +1354,67 @@ export class LonelyRoadEnvironment {
   }
 
   createTreeSilhouetteTexture() {
-    const size = 256;
+    const size = 512;
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = size;
     const ctx = canvas.getContext('2d');
     ctx.clearRect(0, 0, size, size);
 
+    // Dense deep background evergreen thicket blocking sky gaps through trunks & lower boughs
+    const midWallGrad = ctx.createLinearGradient(0, size * 0.28, 0, size);
+    midWallGrad.addColorStop(0.0, 'rgba(13, 24, 23, 0.0)');
+    midWallGrad.addColorStop(0.22, 'rgba(11, 21, 22, 0.64)');
+    midWallGrad.addColorStop(0.48, 'rgba(8, 16, 18, 0.88)');
+    midWallGrad.addColorStop(1.0, 'rgba(6, 12, 14, 0.98)');
+    ctx.fillStyle = midWallGrad;
+    ctx.fillRect(0, size * 0.28, size, size * 0.72);
+
+    // 9 staggered, overlapping conifer crowns spanning full width seamlessly across wrap boundary
     const trees = [
-      { cx: 28, top: 34, w: 46 },
-      { cx: 82, top: 18, w: 54 },
-      { cx: 138, top: 30, w: 48 },
-      { cx: 194, top: 14, w: 56 },
-      { cx: 240, top: 38, w: 44 }
+      { cx: 18, top: 44, w: 92 },
+      { cx: 74, top: 22, w: 108 },
+      { cx: 132, top: 56, w: 96 },
+      { cx: 192, top: 18, w: 112 },
+      { cx: 252, top: 48, w: 98 },
+      { cx: 312, top: 26, w: 106 },
+      { cx: 372, top: 52, w: 94 },
+      { cx: 432, top: 20, w: 110 },
+      { cx: 488, top: 42, w: 96 }
     ];
 
     for (const tr of trees) {
-      const trunkGrad = ctx.createLinearGradient(0, tr.top + 20, 0, size);
-      trunkGrad.addColorStop(0, 'rgba(14, 24, 29, 0.72)');
-      trunkGrad.addColorStop(1, 'rgba(9, 16, 20, 0.96)');
-      ctx.fillStyle = trunkGrad;
-      ctx.fillRect(tr.cx - 4, tr.top + 18, 8, size - tr.top - 18);
+      for (const offset of [0, -size, size]) {
+        const cx = tr.cx + offset;
+        const trunkGrad = ctx.createLinearGradient(0, tr.top + 28, 0, size);
+        trunkGrad.addColorStop(0, 'rgba(12, 22, 24, 0.76)');
+        trunkGrad.addColorStop(1, 'rgba(6, 12, 14, 0.98)');
+        ctx.fillStyle = trunkGrad;
+        ctx.fillRect(cx - 6, tr.top + 24, 12, size - tr.top - 24);
 
-      const tiers = 9;
-      for (let t = 0; t < tiers; t++) {
-        const frac = t / (tiers - 1);
-        const yTop = tr.top + frac * (size - tr.top - 26);
-        const tierH = 26 + frac * 14;
-        const halfW = (0.22 + frac * 0.78) * tr.w * 0.62;
-        const alpha = 0.68 + frac * 0.28;
-        ctx.fillStyle = `rgba(12, 22, 27, ${alpha.toFixed(2)})`;
-        ctx.beginPath();
-        ctx.moveTo(tr.cx, yTop);
-        ctx.lineTo(tr.cx - halfW, yTop + tierH);
-        ctx.lineTo(tr.cx + halfW, yTop + tierH);
-        ctx.closePath();
-        ctx.fill();
+        const tiers = 11;
+        for (let t = 0; t < tiers; t++) {
+          const frac = t / (tiers - 1);
+          const yTop = tr.top + frac * (size - tr.top - 36);
+          const tierH = 44 + frac * 28;
+          const halfW = (0.24 + frac * 0.76) * tr.w * 0.64;
+          const alpha = 0.70 + frac * 0.26;
+          ctx.fillStyle = `rgba(10, 19, 20, ${alpha.toFixed(2)})`;
+          ctx.beginPath();
+          ctx.moveTo(cx, yTop);
+          ctx.lineTo(cx - halfW, yTop + tierH);
+          ctx.lineTo(cx + halfW, yTop + tierH);
+          ctx.closePath();
+          ctx.fill();
+        }
       }
     }
 
-    const floorGrad = ctx.createLinearGradient(0, size * 0.62, 0, size);
-    floorGrad.addColorStop(0, 'rgba(10, 18, 22, 0)');
-    floorGrad.addColorStop(1, 'rgba(8, 15, 19, 0.94)');
-    ctx.fillStyle = floorGrad;
-    ctx.fillRect(0, size * 0.62, size, size * 0.38);
-
+    // Feathered soft upper canopy edge so treetops melt gently into mist
     ctx.globalCompositeOperation = 'destination-in';
     const topFade = ctx.createLinearGradient(0, 0, 0, size);
     topFade.addColorStop(0.0, 'rgba(255,255,255,0)');
-    topFade.addColorStop(0.18, 'rgba(255,255,255,0.72)');
-    topFade.addColorStop(0.45, 'rgba(255,255,255,1)');
+    topFade.addColorStop(0.14, 'rgba(255,255,255,0.78)');
+    topFade.addColorStop(0.36, 'rgba(255,255,255,1)');
     topFade.addColorStop(1.0, 'rgba(255,255,255,1)');
     ctx.fillStyle = topFade;
     ctx.fillRect(0, 0, size, size);
@@ -1379,9 +1434,10 @@ export class LonelyRoadEnvironment {
 
     const mood = MOOD_PRESETS[this.initialMood] || MOOD_PRESETS.twilight;
     const baseTint = new THREE.Color(0xffffff);
-    baseTint.lerp(new THREE.Color(mood.fog), 0.25);
+    baseTint.lerp(new THREE.Color(mood.fog), 0.22);
 
-    const cardGeo = new THREE.PlaneGeometry(7.5, 22);
+    // 1. Angled close-mid conifer shadow cards tucked right inside the roadside woods (zero edge-on gaps)
+    const cardGeo = new THREE.PlaneGeometry(8.5, 22);
     cardGeo.translate(0, 10.2, 0);
     cardGeo.computeBoundingSphere();
 
@@ -1389,7 +1445,7 @@ export class LonelyRoadEnvironment {
       map: silTex,
       transparent: true,
       alphaTest: 0.14,
-      opacity: 0.88,
+      opacity: 0.90,
       depthWrite: true,
       side: THREE.DoubleSide,
       fog: true,
@@ -1399,19 +1455,24 @@ export class LonelyRoadEnvironment {
     this._disposables.push(cardGeo, cardMat);
 
     const cardItems = [];
-    for (let z = LONELY_ROAD_START_Z + 12; z >= LONELY_ROAD_END_Z - 14; z -= 2.4) {
+    let cardStep = 0;
+    for (let z = LONELY_ROAD_START_Z + 12; z >= LONELY_ROAD_END_Z - 14; z -= 2.0) {
       const cx = getLonelyRoadCenterX(z);
+      cardStep++;
       for (const side of [-1, 1]) {
-        const dist = SIDEWALK_OUTER + 10.5 + rand() * 8.5;
+        const dist = SIDEWALK_OUTER + 5.0 + rand() * 7.2;
         const sx = cx + side * dist;
-        const sz = z + (rand() - 0.5) * 1.4;
-        const sc = 0.82 + rand() * 0.45;
+        const sz = z + (rand() - 0.5) * 1.2;
+        const sc = 0.88 + rand() * 0.45;
+        // Alternate perpendicular and diagonal angles so both forward and sideways views see lush fullness
+        const baseYaw = side < 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+        const diagTilt = (cardStep % 2 === 0 ? 0.58 : -0.52) + (rand() - 0.5) * 0.35;
         cardItems.push({
           x: sx,
           z: sz,
           scaleX: sc,
-          scaleY: sc * (0.9 + rand() * 0.3),
-          rotY: (side < 0 ? Math.PI * 0.5 : -Math.PI * 0.5) + (rand() - 0.5) * 0.55
+          scaleY: sc * (0.92 + rand() * 0.28),
+          rotY: baseYaw + diagTilt
         });
       }
     }
@@ -1432,58 +1493,74 @@ export class LonelyRoadEnvironment {
       this.root.add(shadowCards);
     }
 
+    // 2. Dual continuous forest curtains on each side (near shadow wall at +7.8m + deep forest wall at +16.8m)
     const curtainMat = new THREE.MeshBasicMaterial({
       map: silTex,
       transparent: true,
-      opacity: 0.94,
+      opacity: 0.96,
       depthWrite: false,
       side: THREE.DoubleSide,
       fog: true,
       color: baseTint.clone()
     });
-    this._silhouetteMats.push(curtainMat);
-    this._disposables.push(curtainMat);
+    const nearCurtainMat = new THREE.MeshBasicMaterial({
+      map: silTex,
+      transparent: true,
+      opacity: 0.78,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      fog: true,
+      color: baseTint.clone()
+    });
+    this._silhouetteMats.push(curtainMat, nearCurtainMat);
+    this._disposables.push(curtainMat, nearCurtainMat);
 
     const zStart = LONELY_ROAD_Z_MAX;
     const zEnd = LONELY_ROAD_Z_MIN;
     const segs = 72;
     const curtainHeight = 25;
 
-    for (const side of [-1, 1]) {
-      const positions = [];
-      const uvs = [];
-      const indices = [];
-      const lateralOffset = 22.5;
+    const curtainLayers = [
+      { lateralOffset: 7.8, mat: nearCurtainMat, uvRepeat: 14.0, height: 21 },
+      { lateralOffset: 16.8, mat: curtainMat, uvRepeat: 11.5, height: curtainHeight }
+    ];
 
-      for (let i = 0; i <= segs; i++) {
-        const t = i / segs;
-        const wz = zStart + (zEnd - zStart) * t;
-        const cx = getLonelyRoadCenterX(wz);
-        const wx = cx + side * (SIDEWALK_OUTER + lateralOffset);
-        const wy = getLonelyRoadTerrainHeight(wx, wz) - 2.0;
+    for (const layer of curtainLayers) {
+      for (const side of [-1, 1]) {
+        const positions = [];
+        const uvs = [];
+        const indices = [];
 
-        positions.push(wx, wy, wz);
-        positions.push(wx, wy + curtainHeight, wz);
+        for (let i = 0; i <= segs; i++) {
+          const t = i / segs;
+          const wz = zStart + (zEnd - zStart) * t;
+          const cx = getLonelyRoadCenterX(wz);
+          const wx = cx + side * (SIDEWALK_OUTER + layer.lateralOffset);
+          const wy = getLonelyRoadTerrainHeight(wx, wz) - 2.2;
 
-        const u = t * 11.0;
-        uvs.push(u, 0, u, 1);
+          positions.push(wx, wy, wz);
+          positions.push(wx, wy + layer.height, wz);
 
-        if (i > 0) {
-          const a = (i - 1) * 2;
-          indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+          const u = t * layer.uvRepeat + (side < 0 ? 0.37 : 0);
+          uvs.push(u, 0, u, 1);
+
+          if (i > 0) {
+            const a = (i - 1) * 2;
+            indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+          }
         }
+
+        const cGeo = new THREE.BufferGeometry();
+        cGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        cGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+        cGeo.setIndex(indices);
+        cGeo.computeBoundingSphere();
+
+        const curtainMesh = new THREE.Mesh(cGeo, layer.mat);
+        curtainMesh.frustumCulled = false;
+        this.root.add(curtainMesh);
+        this._disposables.push(cGeo);
       }
-
-      const cGeo = new THREE.BufferGeometry();
-      cGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-      cGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-      cGeo.setIndex(indices);
-      cGeo.computeBoundingSphere();
-
-      const curtainMesh = new THREE.Mesh(cGeo, curtainMat);
-      curtainMesh.frustumCulled = false;
-      this.root.add(curtainMesh);
-      this._disposables.push(cGeo);
     }
 
     // Far-end curved mist forest curtain sealing horizon beyond road vanishing bend
