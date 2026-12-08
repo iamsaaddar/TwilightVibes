@@ -270,23 +270,25 @@ export class MeadowEnvironment {
     }
     if (moodKey === 'overcast') {
       return {
-        sky: 0x455356,
-        fog: 0x4d5b5b,
-        fogDensity: 0.0136,
-        dirColor: 0xe8ece6,
-        dirIntensity: 1.12,
-        hemiSky: 0x8ea4a8,
-        hemiGround: 0x222d21,
-        hemiIntensity: 0.88,
-        mistOpacity: 0.17,
-        shaftOpacity: 0.06,
+        sky: 0x979082,
+        fog: 0x928a79,
+        fogDensity: 0.0132,
+        dirColor: 0xf7e3c4,
+        dirIntensity: 1.24,
+        hemiSky: 0xd2c7b2,
+        hemiGround: 0x423727,
+        hemiIntensity: 0.96,
+        mistOpacity: 0.19,
+        mistColor: 0xd8cbb6,
+        shaftOpacity: 0.07,
         cameraFar: 98,
-        bloomStrength: 0.08,
-        godRaysExposure: 0.05,
-        godRaysTint: [0.89, 0.91, 0.87],
+        bloomStrength: 0.095,
+        godRaysExposure: 0.075,
+        godRaysTint: [1.0, 0.89, 0.72],
         gradeStrength: 0.0,
-        newMoonStrength: 0.95,
-        grainAmount: 0.012
+        newMoonStrength: 1.0,
+        twilightStrength: 0.0,
+        grainAmount: 0.015
       };
     }
     // Default 'twilight' mood tuned specifically for the emerald-cool Twilight (2008) clearing

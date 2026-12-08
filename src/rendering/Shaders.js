@@ -90,26 +90,25 @@ export const FilmGrainShader = {
       vec3 softCurve = graded * graded * (3.0 - 2.0 * clamp(graded, 0.0, 1.0));
       graded = mix(graded, clamp(softCurve, 0.0, 1.0), 0.16 * clamp(gStr, 0.0, 1.15));
 
-      // New Moon (2009) Pacific Northwest woodland grade: rich natural greens, olive earthiness,
-      // cool blue-grey shadow depth, neutral/slightly warm highlights, and cinematic contrast
+      // New Moon (2009) warm filmic woodland grade: muted olive-moss greens,
+      // warm ochre earth, lifted umber shadows, and soft parchment-amber haze
       if (nmStr > 0.0) {
-        vec3 nm = mix(vec3(l), baseCol, 0.89);
-        float nmGreen = clamp(baseCol.g - max(baseCol.r, baseCol.b), 0.0, 0.30);
-        nm += vec3(0.016, 0.055, -0.022) * nmGreen;
-        float nmEarth = clamp(baseCol.r - baseCol.b, 0.0, 0.25) * smoothstep(0.55, 0.08, l);
-        nm += vec3(0.010, 0.004, -0.006) * nmEarth;
+        vec3 nm = mix(vec3(l), baseCol, 0.82);
+        float nmGreen = clamp(baseCol.g - max(baseCol.r, baseCol.b), 0.0, 0.35);
+        nm += vec3(0.052, 0.022, -0.044) * nmGreen;
+        float nmEarth = clamp(baseCol.r - baseCol.b, 0.0, 0.30);
+        nm += vec3(0.028, 0.012, -0.018) * nmEarth;
 
-        float nmShadow = smoothstep(0.52, 0.04, l);
-        nm *= mix(1.0, 0.87, nmShadow * 0.8);
-        nm += vec3(0.005, 0.006, 0.008) * smoothstep(0.22, 0.0, l);
-        nm += vec3(-0.008, 0.001, 0.012) * nmShadow;
+        float nmShadow = smoothstep(0.54, 0.04, l);
+        nm += vec3(0.028, 0.020, 0.012) * smoothstep(0.32, 0.0, l);
+        nm += vec3(0.018, 0.008, -0.016) * nmShadow;
 
-        nm = nm / (1.0 + max(vec3(0.0), nm - 0.62) * 0.45);
-        float nmHigh = smoothstep(0.42, 0.86, l);
-        nm += vec3(0.008, 0.005, -0.004) * nmHigh;
+        nm = nm / (1.0 + max(vec3(0.0), nm - 0.68) * 0.34);
+        float nmHigh = smoothstep(0.24, 0.88, l);
+        nm += vec3(0.028, 0.015, -0.018) * nmHigh;
 
         vec3 nmCurve = nm * nm * (3.0 - 2.0 * clamp(nm, 0.0, 1.0));
-        nm = mix(nm, clamp(nmCurve, 0.0, 1.0), 0.22);
+        nm = mix(nm, clamp(nmCurve, 0.0, 1.0), 0.12);
         graded = mix(graded, nm, nmStr);
       }
 
