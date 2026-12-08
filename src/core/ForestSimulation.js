@@ -124,6 +124,7 @@ export class ForestSimulation {
       this.ready = true;
       window.skipToJunction = () => this.skipToJunction();
       window.skipToMountainEnd = () => this.skipToMountainEnd();
+      window.skipToLonelyRoad = () => this.skipToLonelyRoad();
       window.skipToMeadow = () => this.skipToMeadow();
       window.dispatchEvent(new Event('forest-ready'));
     }).catch((err) => {
@@ -319,6 +320,14 @@ export class ForestSimulation {
       { s: 105.0, lookS: 118.0 },
       this.highDetail
     );
+    return true;
+  }
+
+  async skipToLonelyRoad() {
+    if (!this.ready || !this.envManager || !this.postProcessing) return false;
+    this.beginFromStartMenu();
+    await this.envManager.prepareEnvironment('lonely-road');
+    this.envManager.activateCachedImmediate('lonely-road', null, this.highDetail);
     return true;
   }
 

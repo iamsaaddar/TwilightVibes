@@ -141,19 +141,20 @@ export class ForestAudioEngine {
     if(!this.initialized||!this.ctx||this.isMuted) return;
     const now=this.ctx.currentTime;
     const isMeadow = this.envProfile === 'meadow';
+    const isRoad = this.envProfile === 'lonely-road';
     const thud=this.ctx.createOscillator(); thud.type='sine';
-    const bf=(isMeadow ? 56 : 68)+Math.random()*14;
-    thud.frequency.setValueAtTime(bf,now); thud.frequency.exponentialRampToValueAtTime(28,now+0.11);
+    const bf=(isMeadow ? 56 : isRoad ? 82 : 68)+Math.random()*14;
+    thud.frequency.setValueAtTime(bf,now); thud.frequency.exponentialRampToValueAtTime(isRoad ? 34 : 28,now+0.11);
     const tg=this.ctx.createGain();
-    tg.gain.setValueAtTime(0.001,now); tg.gain.linearRampToValueAtTime(isMeadow ? 0.11 : 0.22,now+0.015);
-    tg.gain.exponentialRampToValueAtTime(0.001,now+0.13);
+    tg.gain.setValueAtTime(0.001,now); tg.gain.linearRampToValueAtTime(isMeadow ? 0.11 : isRoad ? 0.25 : 0.22,now+0.015);
+    tg.gain.exponentialRampToValueAtTime(0.001,now+(isRoad ? 0.10 : 0.13));
     thud.connect(tg); tg.connect(this.stepsGain); thud.start(now); thud.stop(now+0.14);
     const cr=this.ctx.createBufferSource(); cr.buffer=this.noiseBuffer;
     const f=this.ctx.createBiquadFilter(); f.type='bandpass';
-    f.frequency.value=(isMeadow ? 1700 : 1100)+Math.random()*650; f.Q.value=isMeadow ? 1.1 : 1.4;
+    f.frequency.value=(isMeadow ? 1700 : isRoad ? 1480 : 1100)+Math.random()*650; f.Q.value=isMeadow ? 1.1 : isRoad ? 1.8 : 1.4;
     const cg=this.ctx.createGain();
-    cg.gain.setValueAtTime(0.001,now); cg.gain.linearRampToValueAtTime((isMeadow ? 0.18 : 0.28)+Math.random()*0.07,now+0.035);
-    cg.gain.exponentialRampToValueAtTime(0.001,now+0.19);
+    cg.gain.setValueAtTime(0.001,now); cg.gain.linearRampToValueAtTime((isMeadow ? 0.18 : isRoad ? 0.24 : 0.28)+Math.random()*0.07,now+0.025);
+    cg.gain.exponentialRampToValueAtTime(0.001,now+(isRoad ? 0.14 : 0.19));
     cr.connect(f); f.connect(cg); cg.connect(this.stepsGain);
     cr.start(now,Math.random()*3.2,0.22);
   }

@@ -27,6 +27,17 @@ export const JOURNEY_REGISTRY = {
       return new UphillEnvironment(scene, renderer, textures, mood);
     }
   },
+  'lonely-road': {
+    id: 'lonely-road',
+    title: 'Lonely Wet Concrete Road',
+    subtitleSuffix: 'Misty Roadside Walk',
+    branchId: 'center',
+    keepWarm: false,
+    async create({ scene, renderer, textures, mood }) {
+      const { LonelyRoadEnvironment } = await import('../environment/journeys/LonelyRoadEnvironment.js');
+      return new LonelyRoadEnvironment(scene, renderer, textures, mood);
+    }
+  },
   meadow: {
     id: 'meadow',
     title: 'The Hidden Meadow',

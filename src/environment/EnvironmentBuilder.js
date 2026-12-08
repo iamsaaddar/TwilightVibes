@@ -132,18 +132,20 @@ export class EnvironmentBuilder {
   }
 
   getEntrySpawn(entry = null) {
-    if (entry && entry.branchId === 'left') {
-      const s = typeof entry.s === 'number' ? entry.s : 7.8;
-      const br = JUNCTION_ROUTES.branches.left;
-      const sample = sampleBranchAtDistance(br, s);
-      const y = getTerrainHeight(sample.x, sample.z) + SIMULATION_DEFAULTS.playerHeight;
-      // Face back along the branch toward the clearing hub
-      const yaw = Math.atan2(-(JUNCTION_X - sample.x), -(PLAZA_CENTER_Z - sample.z));
-      return {
-        position: { x: sample.x, y, z: sample.z },
-        yaw,
-        pitch: -0.02
-      };
+    if (entry && (entry.branchId === 'left' || entry.branchId === 'center')) {
+      const br = JUNCTION_ROUTES.branches[entry.branchId];
+      if (br) {
+        const s = typeof entry.s === 'number' ? entry.s : 7.8;
+        const sample = sampleBranchAtDistance(br, s);
+        const y = getTerrainHeight(sample.x, sample.z) + SIMULATION_DEFAULTS.playerHeight;
+        // Face back along the branch toward the clearing hub
+        const yaw = Math.atan2(-(JUNCTION_X - sample.x), -(PLAZA_CENTER_Z - sample.z));
+        return {
+          position: { x: sample.x, y, z: sample.z },
+          yaw,
+          pitch: -0.02
+        };
+      }
     }
     const startZ = START_Z;
     const startX = START_X;
@@ -161,12 +163,20 @@ export class EnvironmentBuilder {
 
   checkPortalTrigger(playerPos) {
     if (!playerPos || playerPos.z > JUNCTION_Z) return null;
-    const proj = projectOntoBranch('left', playerPos.x, playerPos.z);
-    if (proj && proj.dist <= 2.2 && proj.s >= FIRST_PATHWAY_PORTAL_S) {
+    const leftProj = projectOntoBranch('left', playerPos.x, playerPos.z);
+    if (leftProj && leftProj.dist <= 2.2 && leftProj.s >= FIRST_PATHWAY_PORTAL_S) {
       return {
         targetId: 'uphill-path',
         entryPoint: 'start',
         returnEntry: { branchId: 'left', s: 7.8 }
+      };
+    }
+    const centerProj = projectOntoBranch('center', playerPos.x, playerPos.z);
+    if (centerProj && centerProj.dist <= 2.2 && centerProj.s >= FIRST_PATHWAY_PORTAL_S) {
+      return {
+        targetId: 'lonely-road',
+        entryPoint: 'start',
+        returnEntry: { branchId: 'center', s: 7.8 }
       };
     }
     return null;
