@@ -25,6 +25,9 @@ export class Trees {
     this.treeItems = [];
     this.logItems = [];
     this._dummy = new THREE.Object3D();
+    this._lastTreePlayerZ = null;
+    this._lastTreeHighDetail = null;
+    this._lastLogPlayerZ = null;
   }
 
   build() {
@@ -113,7 +116,8 @@ export class Trees {
         x: resolveStartingAreaExclusionX(resolveJunctionExclusionX(rawX, z, 3.2), z, 3.2),
         z,
         scale: 0.7 + Math.random() * 0.9,
-        rotY: Math.random() * Math.PI * 2
+        rotY: Math.random() * Math.PI * 2,
+        matrixReady: false
       });
     }
 
@@ -127,9 +131,14 @@ export class Trees {
         x: resolveStartingAreaExclusionX(resolveJunctionExclusionX(rawX, z, 2.6), z, 2.6),
         z,
         scale: 0.65 + Math.random() * 0.7,
-        rotY: Math.random() * Math.PI
+        rotY: Math.random() * Math.PI,
+        matrixReady: false
       });
     }
+
+    this._lastTreePlayerZ = null;
+    this._lastTreeHighDetail = null;
+    this._lastLogPlayerZ = null;
   }
 
   updateBounds(mesh, x, y, z, radius) {
@@ -183,16 +192,24 @@ export class Trees {
   }
 
   updateTrees(playerZ, highDetail) {
+    const tLimit = highDetail ? this.treesPerChunk : Math.floor(this.treesPerChunk * 0.7);
+    if (this._lastTreePlayerZ === playerZ && this._lastTreeHighDetail === highDetail) {
+      return tLimit;
+    }
+    this._lastTreePlayerZ = playerZ;
+    this._lastTreeHighDetail = highDetail;
+
     const d = this._dummy;
     const front = playerZ - WORLD_SETTINGS.frontExtent;
     const back = playerZ + WORLD_SETTINGS.backExtent;
-    const tLimit = highDetail ? this.treesPerChunk : Math.floor(this.treesPerChunk * 0.7);
 
     this.trunkInstanced.count = tLimit;
     this.foliageInstanced.count = tLimit;
 
+    let anyChanged = false;
     for (let i = 0; i < tLimit; i++) {
       const it = this.treeItems[i];
+      let wrapped = false;
       if (it.z > back || it.z < front) {
         const prevTrailX = getTrailCenterX(it.z);
         while (it.z > back) it.z -= this.chunkLength;
@@ -201,33 +218,45 @@ export class Trees {
         const side = it.x >= prevTrailX ? 1 : -1;
         const rawX = tx + side * (1.6 + Math.pow(Math.random(), 0.85) * 22);
         it.x = resolveStartingAreaExclusionX(resolveJunctionExclusionX(rawX, it.z, 3.2), it.z, 3.2);
+        wrapped = true;
       }
-      const y = getTerrainHeight(it.x, it.z) - 0.2;
-      d.position.set(it.x, y, it.z);
-      d.rotation.set(0, it.rotY, 0);
-      d.scale.set(it.scale, it.scale * (0.9 + (i % 4) * 0.1), it.scale);
-      d.updateMatrix();
-      this.trunkInstanced.setMatrixAt(i, d.matrix);
-      this.foliageInstanced.setMatrixAt(i, d.matrix);
+      if (!it.matrixReady || wrapped) {
+        const y = getTerrainHeight(it.x, it.z) - 0.2;
+        d.position.set(it.x, y, it.z);
+        d.rotation.set(0, it.rotY, 0);
+        d.scale.set(it.scale, it.scale * (0.9 + (i % 4) * 0.1), it.scale);
+        d.updateMatrix();
+        this.trunkInstanced.setMatrixAt(i, d.matrix);
+        this.foliageInstanced.setMatrixAt(i, d.matrix);
+        it.matrixReady = true;
+        anyChanged = true;
+      }
     }
 
     const centerTrailX = getTrailCenterX(playerZ);
     this.updateBounds(this.trunkInstanced, centerTrailX, 13, playerZ, 70);
     this.updateBounds(this.foliageInstanced, centerTrailX, 14, playerZ, 70);
-    this.trunkInstanced.instanceMatrix.needsUpdate = true;
-    this.foliageInstanced.instanceMatrix.needsUpdate = true;
+    if (anyChanged) {
+      this.trunkInstanced.instanceMatrix.needsUpdate = true;
+      this.foliageInstanced.instanceMatrix.needsUpdate = true;
+    }
     return tLimit;
   }
 
   updateLogs(playerZ) {
+    if (this._lastLogPlayerZ === playerZ) return;
+    this._lastLogPlayerZ = playerZ;
+
     const d = this._dummy;
     const front = playerZ - WORLD_SETTINGS.frontExtent;
     const back = playerZ + WORLD_SETTINGS.backExtent;
 
     this.logInstanced.count = this.logsPerChunk;
 
+    let anyChanged = false;
     for (let i = 0; i < this.logsPerChunk; i++) {
       const it = this.logItems[i];
+      let wrapped = false;
       if (it.z > back || it.z < front) {
         while (it.z > back) it.z -= this.chunkLength;
         while (it.z < front) it.z += this.chunkLength;
@@ -235,17 +264,24 @@ export class Trees {
         const side = Math.random() > 0.5 ? 1 : -1;
         const rawX = tx + side * (1.8 + Math.random() * 18);
         it.x = resolveStartingAreaExclusionX(resolveJunctionExclusionX(rawX, it.z, 2.6), it.z, 2.6);
+        wrapped = true;
       }
-      const y = getTerrainHeight(it.x, it.z) + 0.1;
-      d.position.set(it.x, y, it.z);
-      d.rotation.set(0.05, it.rotY, 0.04);
-      d.scale.setScalar(it.scale);
-      d.updateMatrix();
-      this.logInstanced.setMatrixAt(i, d.matrix);
+      if (!it.matrixReady || wrapped) {
+        const y = getTerrainHeight(it.x, it.z) + 0.1;
+        d.position.set(it.x, y, it.z);
+        d.rotation.set(0.05, it.rotY, 0.04);
+        d.scale.setScalar(it.scale);
+        d.updateMatrix();
+        this.logInstanced.setMatrixAt(i, d.matrix);
+        it.matrixReady = true;
+        anyChanged = true;
+      }
     }
 
     this.updateBounds(this.logInstanced, getTrailCenterX(playerZ), 1, playerZ, 58);
-    this.logInstanced.instanceMatrix.needsUpdate = true;
+    if (anyChanged) {
+      this.logInstanced.instanceMatrix.needsUpdate = true;
+    }
   }
 
   setMood(mood) {
@@ -291,5 +327,8 @@ export class Trees {
     this._barkMat = null;
     this._foliageMat = null;
     this._windUniforms = [];
+    this._lastTreePlayerZ = null;
+    this._lastTreeHighDetail = null;
+    this._lastLogPlayerZ = null;
   }
 }

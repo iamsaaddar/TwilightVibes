@@ -380,9 +380,14 @@ export class Vegetation {
     this.rockItems = [];
     this._grassTex = null;
     this._dummy = new THREE.Object3D();
+    this._zeroMatrix = new THREE.Matrix4().makeScale(0, 0, 0);
+    this._lastPlayerZ = null;
+    this._lastHighDetail = null;
   }
 
   build() {
+    this._lastPlayerZ = null;
+    this._lastHighDetail = null;
     this.buildSaplings();
     this.buildFernsAndGrass();
     this.buildRocks();
@@ -445,7 +450,9 @@ export class Vegetation {
         x: resolveStartingAreaExclusionX(resolveJunctionExclusionX(tx + side * (1.2 + Math.random() * 18), z, 2.4), z, 2.4),
         z,
         scale: 0.55 + Math.random() * 0.6,
-        rotY: Math.random() * Math.PI * 2
+        rotY: Math.random() * Math.PI * 2,
+        hidden: null,
+        matrixReady: false
       });
     }
 
@@ -509,7 +516,9 @@ export class Vegetation {
         x: resolveStartingAreaExclusionX(resolveJunctionExclusionX(tx + side * (1.0 + Math.random() * 20), z, 1.5), z, 1.5),
         z,
         scale: 0.55 + Math.random() * 0.8,
-        rotY: Math.random() * Math.PI * 2
+        rotY: Math.random() * Math.PI * 2,
+        hidden: null,
+        matrixReady: false
       });
     }
 
@@ -524,7 +533,9 @@ export class Vegetation {
         x: resolveStartingAreaExclusionX(resolveJunctionExclusionX(tx + side * encroach, z, 0.9), z, 0.9),
         z,
         scale: 0.6 + Math.random() * 0.85,
-        rotY: Math.random() * Math.PI * 2
+        rotY: Math.random() * Math.PI * 2,
+        hidden: null,
+        matrixReady: false
       });
     }
   }
@@ -564,7 +575,9 @@ export class Vegetation {
         sz: baseScale * (0.85 + Math.random() * 0.45),
         rotX: (Math.random() - 0.5) * 0.24,
         rotY: Math.random() * Math.PI * 2,
-        rotZ: (Math.random() - 0.5) * 0.24
+        rotZ: (Math.random() - 0.5) * 0.24,
+        hidden: null,
+        matrixReady: false
       });
     }
 
@@ -827,7 +840,14 @@ export class Vegetation {
   }
 
   update(playerZ, highDetail) {
+    if (this._lastPlayerZ === playerZ && this._lastHighDetail === highDetail) {
+      return;
+    }
+    this._lastPlayerZ = playerZ;
+    this._lastHighDetail = highDetail;
+
     const d = this._dummy;
+    const zeroMat = this._zeroMatrix;
     const sSpan = WORLD_SETTINGS.saplingSpan;
     const sHalf = sSpan * 0.5;
     const sRadius = WORLD_SETTINGS.saplingRadius;
@@ -852,58 +872,78 @@ export class Vegetation {
     this.grassInstanced.count = grLimit;
     this.rockInstanced.count = rkLimit;
 
+    let sChanged = false;
     for (let i = 0; i < sLimit; i++) {
       const it = this.saplingItems[i];
+      let wrapped = false;
       if (it.z > playerZ + sHalf || it.z < playerZ - sHalf) {
         while (it.z > playerZ + sHalf) it.z -= sSpan;
         while (it.z < playerZ - sHalf) it.z += sSpan;
         const tx = getTrailCenterX(it.z);
         const side = Math.random() > 0.5 ? 1 : -1;
         it.x = resolveStartingAreaExclusionX(resolveJunctionExclusionX(tx + side * (1.4 + Math.random() * 18), it.z, 2.4), it.z, 2.4);
+        wrapped = true;
       }
-      const dist = Math.abs(it.z - playerZ);
-      if (dist > sRadius) {
-        d.scale.setScalar(0);
+      const nowHidden = Math.abs(it.z - playerZ) > sRadius;
+      if (nowHidden) {
+        if (!it.matrixReady || !it.hidden) {
+          this.saplingTrunks.setMatrixAt(i, zeroMat);
+          this.saplingFoliage.setMatrixAt(i, zeroMat);
+          it.hidden = true;
+          it.matrixReady = true;
+          sChanged = true;
+        }
+      } else if (!it.matrixReady || wrapped || it.hidden) {
+        const y = getTerrainHeight(it.x, it.z) - 0.05;
+        d.position.set(it.x, y, it.z);
+        d.rotation.set(0, it.rotY, 0);
+        d.scale.setScalar(it.scale);
         d.updateMatrix();
         this.saplingTrunks.setMatrixAt(i, d.matrix);
         this.saplingFoliage.setMatrixAt(i, d.matrix);
-        continue;
+        it.hidden = false;
+        it.matrixReady = true;
+        sChanged = true;
       }
-      const y = getTerrainHeight(it.x, it.z) - 0.05;
-      d.position.set(it.x, y, it.z);
-      d.rotation.set(0, it.rotY, 0);
-      d.scale.setScalar(it.scale);
-      d.updateMatrix();
-      this.saplingTrunks.setMatrixAt(i, d.matrix);
-      this.saplingFoliage.setMatrixAt(i, d.matrix);
     }
 
+    let fChanged = false;
     for (let i = 0; i < fLimit; i++) {
       const it = this.fernItems[i];
+      let wrapped = false;
       if (it.z > playerZ + fHalf || it.z < playerZ - fHalf) {
         while (it.z > playerZ + fHalf) it.z -= fSpan;
         while (it.z < playerZ - fHalf) it.z += fSpan;
         const tx = getTrailCenterX(it.z);
         const side = Math.random() > 0.5 ? 1 : -1;
         it.x = resolveStartingAreaExclusionX(resolveJunctionExclusionX(tx + side * (1.0 + Math.random() * 20), it.z, 1.5), it.z, 1.5);
+        wrapped = true;
       }
-      const dist = Math.abs(it.z - playerZ);
-      if (dist > fRadius) {
-        d.scale.setScalar(0);
+      const nowHidden = Math.abs(it.z - playerZ) > fRadius;
+      if (nowHidden) {
+        if (!it.matrixReady || !it.hidden) {
+          this.fernInstanced.setMatrixAt(i, zeroMat);
+          it.hidden = true;
+          it.matrixReady = true;
+          fChanged = true;
+        }
+      } else if (!it.matrixReady || wrapped || it.hidden) {
+        const y = getTerrainHeight(it.x, it.z) - 0.02;
+        d.position.set(it.x, y, it.z);
+        d.rotation.set(0, it.rotY, 0);
+        d.scale.setScalar(it.scale);
         d.updateMatrix();
         this.fernInstanced.setMatrixAt(i, d.matrix);
-        continue;
+        it.hidden = false;
+        it.matrixReady = true;
+        fChanged = true;
       }
-      const y = getTerrainHeight(it.x, it.z) - 0.02;
-      d.position.set(it.x, y, it.z);
-      d.rotation.set(0, it.rotY, 0);
-      d.scale.setScalar(it.scale);
-      d.updateMatrix();
-      this.fernInstanced.setMatrixAt(i, d.matrix);
     }
 
+    let grChanged = false;
     for (let i = 0; i < grLimit; i++) {
       const it = this.grassItems[i];
+      let wrapped = false;
       if (it.z > playerZ + gHalf || it.z < playerZ - gHalf) {
         while (it.z > playerZ + gHalf) it.z -= gSpan;
         while (it.z < playerZ - gHalf) it.z += gSpan;
@@ -911,44 +951,60 @@ export class Vegetation {
         const side = Math.random() > 0.5 ? 1 : -1;
         const enc = Math.random() < 0.08 ? Math.random() * 0.6 : 0.7 + Math.random() * 20;
         it.x = resolveStartingAreaExclusionX(resolveJunctionExclusionX(tx + side * enc, it.z, 0.9), it.z, 0.9);
+        wrapped = true;
       }
-      const dist = Math.abs(it.z - playerZ);
-      if (dist > gRadius) {
-        d.scale.setScalar(0);
+      const nowHidden = Math.abs(it.z - playerZ) > gRadius;
+      if (nowHidden) {
+        if (!it.matrixReady || !it.hidden) {
+          this.grassInstanced.setMatrixAt(i, zeroMat);
+          it.hidden = true;
+          it.matrixReady = true;
+          grChanged = true;
+        }
+      } else if (!it.matrixReady || wrapped || it.hidden) {
+        const y = getTerrainHeight(it.x, it.z) - 0.03;
+        d.position.set(it.x, y, it.z);
+        d.rotation.set(0, it.rotY, 0);
+        d.scale.setScalar(it.scale);
         d.updateMatrix();
         this.grassInstanced.setMatrixAt(i, d.matrix);
-        continue;
+        it.hidden = false;
+        it.matrixReady = true;
+        grChanged = true;
       }
-      const y = getTerrainHeight(it.x, it.z) - 0.03;
-      d.position.set(it.x, y, it.z);
-      d.rotation.set(0, it.rotY, 0);
-      d.scale.setScalar(it.scale);
-      d.updateMatrix();
-      this.grassInstanced.setMatrixAt(i, d.matrix);
     }
 
+    let rkChanged = false;
     for (let i = 0; i < rkLimit; i++) {
       const it = this.rockItems[i];
+      let wrapped = false;
       if (it.z > playerZ + rHalf || it.z < playerZ - rHalf) {
         while (it.z > playerZ + rHalf) it.z -= rSpan;
         while (it.z < playerZ - rHalf) it.z += rSpan;
         const tx = getTrailCenterX(it.z);
         const side = Math.random() > 0.5 ? 1 : -1;
         it.x = resolveStartingAreaExclusionX(resolveJunctionExclusionX(tx + side * (1.45 + Math.random() * 19.5), it.z, 1.8), it.z, 1.8);
+        wrapped = true;
       }
-      const dist = Math.abs(it.z - playerZ);
-      if (dist > rRadius) {
-        d.scale.setScalar(0);
+      const nowHidden = Math.abs(it.z - playerZ) > rRadius;
+      if (nowHidden) {
+        if (!it.matrixReady || !it.hidden) {
+          this.rockInstanced.setMatrixAt(i, zeroMat);
+          it.hidden = true;
+          it.matrixReady = true;
+          rkChanged = true;
+        }
+      } else if (!it.matrixReady || wrapped || it.hidden) {
+        const y = getTerrainHeight(it.x, it.z) - 0.08;
+        d.position.set(it.x, y, it.z);
+        d.rotation.set(it.rotX, it.rotY, it.rotZ);
+        d.scale.set(it.sx, it.sy, it.sz);
         d.updateMatrix();
         this.rockInstanced.setMatrixAt(i, d.matrix);
-        continue;
+        it.hidden = false;
+        it.matrixReady = true;
+        rkChanged = true;
       }
-      const y = getTerrainHeight(it.x, it.z) - 0.08;
-      d.position.set(it.x, y, it.z);
-      d.rotation.set(it.rotX, it.rotY, it.rotZ);
-      d.scale.set(it.sx, it.sy, it.sz);
-      d.updateMatrix();
-      this.rockInstanced.setMatrixAt(i, d.matrix);
     }
 
     const trailX = getTrailCenterX(playerZ);
@@ -958,11 +1014,19 @@ export class Vegetation {
     this.updateBounds(this.grassInstanced, trailX, 0.4, playerZ, 36);
     this.updateBounds(this.rockInstanced, trailX, 0.35, playerZ, 44);
 
-    this.saplingTrunks.instanceMatrix.needsUpdate = true;
-    this.saplingFoliage.instanceMatrix.needsUpdate = true;
-    this.fernInstanced.instanceMatrix.needsUpdate = true;
-    this.grassInstanced.instanceMatrix.needsUpdate = true;
-    this.rockInstanced.instanceMatrix.needsUpdate = true;
+    if (sChanged) {
+      this.saplingTrunks.instanceMatrix.needsUpdate = true;
+      this.saplingFoliage.instanceMatrix.needsUpdate = true;
+    }
+    if (fChanged) {
+      this.fernInstanced.instanceMatrix.needsUpdate = true;
+    }
+    if (grChanged) {
+      this.grassInstanced.instanceMatrix.needsUpdate = true;
+    }
+    if (rkChanged) {
+      this.rockInstanced.instanceMatrix.needsUpdate = true;
+    }
   }
 
   dispose() {
@@ -1008,5 +1072,7 @@ export class Vegetation {
     this._grassMat = null;
     this._rockMat = null;
     this.windUniforms = [];
+    this._lastPlayerZ = null;
+    this._lastHighDetail = null;
   }
 }

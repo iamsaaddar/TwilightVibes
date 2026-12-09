@@ -17,8 +17,8 @@ export class Trails {
     this.getTerrainHeight = getTerrainHeightFn;
     this.trailTexture = null;
     this.trailMat = null;
-    this.trailGeo = null;
-    this.trailMesh = null;
+    this.trailGroup = null;
+    this.trailChunks = [];
     this.lastTrailBuildZ = null;
   }
 
@@ -42,13 +42,146 @@ export class Trails {
       side: THREE.DoubleSide
     });
 
-    this.trailGeo = new THREE.BufferGeometry();
-    this.trailMesh = new THREE.Mesh(this.trailGeo, this.trailMat);
-    this.trailMesh.receiveShadow = true;
-    this.trailMesh.frustumCulled = false;
-    this.scene.add(this.trailMesh);
+    this.trailGroup = new THREE.Group();
+    this.trailGroup.name = 'ForestTrailStrips';
+    this.scene.add(this.trailGroup);
+    this.trailChunks = [];
+
+    this._buildStaticMainTrailChunks();
+    this._buildStaticForkChunks();
 
     this.lastTrailBuildZ = null;
+  }
+
+  _buildStaticMainTrailChunks() {
+    const zStart = START_TRAIL_END_Z;
+    const zEnd = JUNCTION_Z + 1.8;
+    if (zStart <= zEnd + 0.5) return;
+
+    const mainWidth = 3.1;
+    const totalSegs = Math.max(12, Math.round(zStart - zEnd));
+    const positions = [];
+    const uvs = [];
+    const indices = [];
+
+    this.addTrailSegment(
+      positions,
+      uvs,
+      indices,
+      0,
+      zStart,
+      zEnd,
+      z => getTrailCenterX(z),
+      () => mainWidth,
+      totalSegs
+    );
+
+    // Compute smooth normals once across the continuous full trail so chunk boundaries have zero seams
+    const fullGeo = new THREE.BufferGeometry();
+    fullGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    fullGeo.setIndex(indices);
+    fullGeo.computeVertexNormals();
+    const fullNormals = fullGeo.attributes.normal.array;
+
+    const segsPerChunk = 30;
+    for (let startSeg = 0; startSeg < totalSegs; startSeg += segsPerChunk) {
+      const endSeg = Math.min(totalSegs, startSeg + segsPerChunk);
+      const segCount = endSeg - startSeg;
+      const vertCount = (segCount + 1) * 2;
+      const cPos = new Float32Array(vertCount * 3);
+      const cNor = new Float32Array(vertCount * 3);
+      const cUv = new Float32Array(vertCount * 2);
+      const cIdx = new Uint16Array(segCount * 6);
+
+      const firstVert = startSeg * 2;
+      let minZ = Infinity;
+      let maxZ = -Infinity;
+
+      for (let v = 0; v < vertCount; v++) {
+        const srcV = firstVert + v;
+        const s3 = srcV * 3;
+        const d3 = v * 3;
+        cPos[d3] = positions[s3];
+        cPos[d3 + 1] = positions[s3 + 1];
+        cPos[d3 + 2] = positions[s3 + 2];
+        if (cPos[d3 + 2] < minZ) minZ = cPos[d3 + 2];
+        if (cPos[d3 + 2] > maxZ) maxZ = cPos[d3 + 2];
+
+        cNor[d3] = fullNormals[s3];
+        cNor[d3 + 1] = fullNormals[s3 + 1];
+        cNor[d3 + 2] = fullNormals[s3 + 2];
+
+        const s2 = srcV * 2;
+        const d2 = v * 2;
+        cUv[d2] = uvs[s2];
+        cUv[d2 + 1] = uvs[s2 + 1];
+      }
+
+      for (let i = 0; i < segCount; i++) {
+        const a = i * 2;
+        const o = i * 6;
+        cIdx[o] = a;
+        cIdx[o + 1] = a + 1;
+        cIdx[o + 2] = a + 2;
+        cIdx[o + 3] = a + 1;
+        cIdx[o + 4] = a + 3;
+        cIdx[o + 5] = a + 2;
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(cPos, 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(cNor, 3));
+      geo.setAttribute('uv', new THREE.BufferAttribute(cUv, 2));
+      geo.setIndex(new THREE.BufferAttribute(cIdx, 1));
+      geo.computeBoundingBox();
+      geo.computeBoundingSphere();
+
+      const mesh = new THREE.Mesh(geo, this.trailMat);
+      mesh.receiveShadow = true;
+      mesh.userData = { minZ, maxZ };
+      this.trailGroup.add(mesh);
+      this.trailChunks.push(mesh);
+    }
+
+    fullGeo.dispose();
+  }
+
+  _buildStaticForkChunks() {
+    const forks = this.getForksInRange(JUNCTION_Z - 10, START_TRAIL_END_Z + 10);
+    for (const f of forks) {
+      if (isForkNearJunction(f.zStart, f.zEnd) || isForkNearStart(f.zStart, f.zEnd)) continue;
+      const len = f.zEnd - f.zStart;
+      const fSegs = Math.max(18, Math.floor(len));
+      const positions = [];
+      const uvs = [];
+      const indices = [];
+
+      this.addTrailSegment(
+        positions,
+        uvs,
+        indices,
+        0,
+        f.zStart,
+        f.zEnd,
+        z => getTrailCenterX(z) + f.side * (Math.sin(Math.PI * (z - f.zStart) / len) * f.amplitude + Math.sin(z * 0.12 + f.phase) * 1.5),
+        (z, t) => f.width * (0.62 + 0.38 * Math.sin(Math.PI * t)),
+        fSegs
+      );
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      geo.computeBoundingBox();
+      geo.computeBoundingSphere();
+
+      const mesh = new THREE.Mesh(geo, this.trailMat);
+      mesh.receiveShadow = true;
+      mesh.userData = { minZ: f.zStart, maxZ: f.zEnd };
+      this.trailGroup.add(mesh);
+      this.trailChunks.push(mesh);
+    }
   }
 
   createTrailTexture() {
@@ -97,61 +230,13 @@ export class Trails {
     if (this.lastTrailBuildZ !== null && Math.abs(centerZ - this.lastTrailBuildZ) < 4) return;
     this.lastTrailBuildZ = centerZ;
 
-    const halfLen = 90;
-    const segs = 180;
-    const mainWidth = 3.1;
-
-    const positions = [];
-    const uvs = [];
-    const indices = [];
-    let offset = 0;
-
-    const zStart = Math.min(centerZ + halfLen, START_TRAIL_END_Z);
-    const zEnd = Math.max(centerZ - halfLen, JUNCTION_Z + 1.8);
-    if (zStart > zEnd + 0.5) {
-      const mainSegs = Math.max(12, Math.round(segs * (zStart - zEnd) / (halfLen * 2)));
-      this.addTrailSegment(
-        positions,
-        uvs,
-        indices,
-        offset,
-        zStart,
-        zEnd,
-        z => getTrailCenterX(z),
-        () => mainWidth,
-        mainSegs
-      );
-      offset += (mainSegs + 1) * 2;
+    const minVisibleZ = centerZ - 95;
+    const maxVisibleZ = centerZ + 95;
+    for (let i = 0; i < this.trailChunks.length; i++) {
+      const m = this.trailChunks[i];
+      const { minZ, maxZ } = m.userData;
+      m.visible = maxZ >= minVisibleZ && minZ <= maxVisibleZ;
     }
-
-    const forks = this.getForksInRange(centerZ - halfLen, centerZ + halfLen);
-    for (const f of forks) {
-      if (isForkNearJunction(f.zStart, f.zEnd) || isForkNearStart(f.zStart, f.zEnd)) continue;
-      const fSegs = Math.max(18, Math.floor(segs * (f.zEnd - f.zStart) / (halfLen * 2)));
-      const len = f.zEnd - f.zStart;
-      this.addTrailSegment(
-        positions,
-        uvs,
-        indices,
-        offset,
-        f.zStart,
-        f.zEnd,
-        z => getTrailCenterX(z) + f.side * (Math.sin(Math.PI * (z - f.zStart) / len) * f.amplitude + Math.sin(z * 0.12 + f.phase) * 1.5),
-        (z, t) => f.width * (0.62 + 0.38 * Math.sin(Math.PI * t)),
-        fSegs
-      );
-      offset += (fSegs + 1) * 2;
-    }
-
-    if (positions.length === 0) {
-      this.trailMesh.visible = false;
-      return;
-    }
-    this.trailMesh.visible = true;
-    this.trailGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    this.trailGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-    this.trailGeo.setIndex(indices);
-    this.trailGeo.computeVertexNormals();
   }
 
   addTrailSegment(positions, uvs, indices, vertexOffset, zStart, zEnd, xFn, widthFn, segments) {
@@ -235,13 +320,13 @@ export class Trails {
   }
 
   dispose() {
-    if (this.trailMesh) {
-      this.scene.remove(this.trailMesh);
-      this.trailMesh = null;
+    for (const m of this.trailChunks) {
+      if (m.geometry) m.geometry.dispose();
     }
-    if (this.trailGeo) {
-      this.trailGeo.dispose();
-      this.trailGeo = null;
+    this.trailChunks = [];
+    if (this.trailGroup) {
+      this.scene.remove(this.trailGroup);
+      this.trailGroup = null;
     }
     if (this.trailMat) {
       this.trailMat.dispose();
