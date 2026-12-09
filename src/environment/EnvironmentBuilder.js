@@ -132,7 +132,7 @@ export class EnvironmentBuilder {
   }
 
   getEntrySpawn(entry = null) {
-    if (entry && (entry.branchId === 'left' || entry.branchId === 'center')) {
+    if (entry && (entry.branchId === 'left' || entry.branchId === 'center' || entry.branchId === 'right')) {
       const br = JUNCTION_ROUTES.branches[entry.branchId];
       if (br) {
         const s = typeof entry.s === 'number' ? entry.s : 7.8;
@@ -177,6 +177,14 @@ export class EnvironmentBuilder {
         targetId: 'lonely-road',
         entryPoint: 'start',
         returnEntry: { branchId: 'center', s: 7.8 }
+      };
+    }
+    const rightProj = projectOntoBranch('right', playerPos.x, playerPos.z);
+    if (rightProj && rightProj.dist <= 2.2 && rightProj.s >= FIRST_PATHWAY_PORTAL_S) {
+      return {
+        targetId: 'downhill-path',
+        entryPoint: 'start',
+        returnEntry: { branchId: 'right', s: 7.8 }
       };
     }
     return null;

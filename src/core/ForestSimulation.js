@@ -128,6 +128,8 @@ export class ForestSimulation {
       this.ready = true;
       window.skipToJunction = () => this.skipToJunction();
       window.skipToMountainEnd = () => this.skipToMountainEnd();
+      window.skipToDownhillPath = () => this.skipToDownhillPath();
+      window.skipToRavineEnd = () => this.skipToRavineEnd();
       window.skipToLonelyRoad = () => this.skipToLonelyRoad();
       window.skipToMeadow = () => this.skipToMeadow();
       window.skipToBellaHouse = () => this.skipToBellaHouse();
@@ -323,6 +325,26 @@ export class ForestSimulation {
     this.envManager.activateCachedImmediate(
       'uphill-path',
       { s: 105.0, lookS: 118.0 },
+      this.highDetail
+    );
+    return true;
+  }
+
+  async skipToDownhillPath() {
+    if (!this.ready || !this.envManager || !this.postProcessing) return false;
+    this.beginFromStartMenu();
+    await this.envManager.prepareEnvironment('downhill-path');
+    this.envManager.activateCachedImmediate('downhill-path', null, this.highDetail);
+    return true;
+  }
+
+  async skipToRavineEnd() {
+    if (!this.ready || !this.envManager || !this.postProcessing) return false;
+    this.beginFromStartMenu();
+    await this.envManager.prepareEnvironment('downhill-path');
+    this.envManager.activateCachedImmediate(
+      'downhill-path',
+      { s: 88.0, lookS: 100.0 },
       this.highDetail
     );
     return true;

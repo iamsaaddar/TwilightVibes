@@ -27,6 +27,17 @@ export const JOURNEY_REGISTRY = {
       return new UphillEnvironment(scene, renderer, textures, mood);
     }
   },
+  'downhill-path': {
+    id: 'downhill-path',
+    title: 'Wet Rocky Ravine',
+    subtitleSuffix: 'Downward Narrow Trail',
+    branchId: 'right',
+    keepWarm: false,
+    async create({ scene, renderer, textures, mood }) {
+      const { DownhillEnvironment } = await import('../environment/journeys/DownhillEnvironment.js');
+      return new DownhillEnvironment(scene, renderer, textures, mood);
+    }
+  },
   'lonely-road': {
     id: 'lonely-road',
     title: 'Lonely Wet Concrete Road',
