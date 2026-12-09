@@ -146,6 +146,35 @@ export function buildBellaHouseYardIntoGroup({
     yardRoot.add(houseModelGroup);
   }
 
+  // 1b. Bella's Pickup Truck parked straight in the right-side sunken driveway
+  const truckScene = g['bella-truck-glb'];
+  if (truckScene) {
+    const truck = truckScene.clone(true);
+    const truckZ = 10.4;
+    const truckX = 3.55;
+    const drivewayY = getBellaDrivewayHeight(truckZ);
+
+    truck.position.set(truckX, drivewayY, truckZ);
+    truck.rotation.y = Math.PI; // Face toward garage/house
+
+    const tBox = new THREE.Box3().setFromObject(truck);
+    const tSize = new THREE.Vector3();
+    tBox.getSize(tSize);
+    const maxDim = Math.max(tSize.x, tSize.y, tSize.z);
+    if (maxDim > 0.1 && (maxDim > 15 || maxDim < 1.5)) {
+      const targetSize = 5.2; // length of pickup truck in meters
+      const scaleFactor = targetSize / maxDim;
+      truck.scale.setScalar(scaleFactor);
+      truck.updateMatrixWorld(true);
+    }
+
+    // Re-evaluate bounding box after scaling and snap bottom wheels to driveway height
+    const freshBox = new THREE.Box3().setFromObject(truck);
+    truck.position.y += (drivewayY - freshBox.min.y);
+
+    yardRoot.add(truck);
+  }
+
   porchLight = new THREE.PointLight(0xffcb8c, 0.42, 8.5, 1.8);
   porchLight.position.set(0.0, 2.55, 2.05);
   yardRoot.add(porchLight);

@@ -529,6 +529,56 @@ export async function preloadBellaHouseAssets(renderer, sharedTextures, onProgre
     sharedTextures['bella-house-bounds'] = box;
   }
 
+  if (onProgress) onProgress(80, 'Loading Bella\'s truck 3D model…');
+
+  if (!sharedTextures['bella-truck-glb']) {
+    if (!THREE.GLTFLoader) {
+      throw new Error('Three.js GLTFLoader is unavailable in this environment.');
+    }
+    const loader = new THREE.GLTFLoader();
+    if (THREE.DRACOLoader) {
+      const dracoLoader = new THREE.DRACOLoader();
+      dracoLoader.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.4.1/');
+      loader.setDRACOLoader(dracoLoader);
+    }
+    const truckGltf = await new Promise((resolve, reject) => {
+      loader.load(
+        '/assets/models/bellatruck.glb',
+        (loaded) => resolve(loaded),
+        (xhr) => {
+          if (onProgress && xhr && xhr.total > 0) {
+            const pct = 80 + Math.min(18, Math.round((xhr.loaded / xhr.total) * 18));
+            onProgress(pct, 'Loading Bella\'s truck 3D model…');
+          }
+        },
+        (err) => reject(err || new Error('Failed to load /assets/models/bellatruck.glb'))
+      );
+    });
+
+    const truckRoot = truckGltf.scene || (truckGltf.scenes && truckGltf.scenes[0]);
+    if (!truckRoot) {
+      throw new Error('bellatruck.glb did not contain a 3D scene.');
+    }
+
+    truckRoot.updateMatrixWorld(true);
+    truckRoot.traverse((obj) => {
+      if (obj.isMesh) {
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        mats.forEach((m) => {
+          if (!m) return;
+          if (m.map) m.map.encoding = THREE.sRGBEncoding;
+          if (m.emissiveMap) m.emissiveMap.encoding = THREE.sRGBEncoding;
+          m.roughness = Math.max(0.35, typeof m.roughness === 'number' ? m.roughness : 0.75);
+          m.metalness = Math.max(0.15, typeof m.metalness === 'number' ? m.metalness : 0.25);
+        });
+      }
+    });
+
+    sharedTextures['bella-truck-glb'] = truckRoot;
+  }
+
   if (renderer && renderer.compile) {
     // Ensure crisp anisotropy on newly synthesized ground/road maps
     const maxAniso = renderer.capabilities && renderer.capabilities.getMaxAnisotropy
