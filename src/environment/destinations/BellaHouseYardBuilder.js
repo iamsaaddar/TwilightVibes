@@ -907,6 +907,26 @@ export function buildBellaHouseYardIntoGroup({
     coniferItems.push({ x: wx, z: wz, scale: 0.78 + randWoods() * 0.58, ry: randWoods() * Math.PI * 2 });
   }
 
+  // Deep staggered 3D fir groves along both empty left & right outer flanks of the yard and Swan Street
+  for (const side of [-1, 1]) {
+    for (let row = 0; row < 2; row++) {
+      const steps = 11;
+      for (let k = 0; k < steps; k++) {
+        const zBase = -3.0 + (k / (steps - 1)) * 27.5;
+        const wz = zBase + (randWoods() - 0.5) * 1.8;
+        const wx = side * (16.5 + row * 5.8 + (randWoods() - 0.5) * 2.4);
+        // Keep Swan Street roadway/curb band clear when within street width
+        if (wz > 11.5 && wz < 24.8 && Math.abs(wx) < 18.2) continue;
+        coniferItems.push({
+          x: wx,
+          z: wz,
+          scale: 0.86 + row * 0.16 + randWoods() * 0.44,
+          ry: randWoods() * Math.PI * 2
+        });
+      }
+    }
+  }
+
   const crownTex = getCrownTextures(g);
   const firTrunkGeo = new THREE.CylinderGeometry(0.16, 0.38, 22, 6);
   firTrunkGeo.translate(0, 11, 0);
@@ -984,6 +1004,221 @@ export function buildBellaHouseYardIntoGroup({
   silMesh.frustumCulled = false;
   yardRoot.add(silMesh);
 
+  // Lightweight 2-layer dark shadow forest & mountain ridge static backdrop sealing rear & empty side flanks
+  const createShadowForestBackdropTex = () => {
+    const size = 512;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, size, size);
+
+    const wallGrad = ctx.createLinearGradient(0, size * 0.24, 0, size);
+    wallGrad.addColorStop(0.0, 'rgba(10, 19, 20, 0.0)');
+    wallGrad.addColorStop(0.24, 'rgba(9, 17, 19, 0.72)');
+    wallGrad.addColorStop(0.50, 'rgba(6, 13, 15, 0.94)');
+    wallGrad.addColorStop(1.0, 'rgba(4, 9, 11, 1.0)');
+    ctx.fillStyle = wallGrad;
+    ctx.fillRect(0, size * 0.24, size, size * 0.76);
+
+    const pines = [
+      { cx: 22, top: 46, w: 94 },
+      { cx: 78, top: 20, w: 108 },
+      { cx: 136, top: 58, w: 92 },
+      { cx: 194, top: 16, w: 114 },
+      { cx: 256, top: 44, w: 100 },
+      { cx: 314, top: 24, w: 106 },
+      { cx: 374, top: 52, w: 94 },
+      { cx: 432, top: 18, w: 110 },
+      { cx: 488, top: 40, w: 96 }
+    ];
+    for (const tr of pines) {
+      for (const ox of [0, -size, size]) {
+        const cx = tr.cx + ox;
+        ctx.fillStyle = 'rgba(5, 11, 13, 0.95)';
+        ctx.fillRect(cx - 5, tr.top + 22, 10, size - tr.top - 22);
+        const tiers = 10;
+        for (let k = 0; k < tiers; k++) {
+          const frac = k / (tiers - 1);
+          const yTop = tr.top + frac * (size - tr.top - 32);
+          const tierH = 44 + frac * 26;
+          const halfW = (0.24 + frac * 0.76) * tr.w * 0.65;
+          ctx.fillStyle = `rgba(7, 15, 17, ${(0.76 + frac * 0.22).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.moveTo(cx, yTop);
+          ctx.lineTo(cx - halfW, yTop + tierH);
+          ctx.lineTo(cx + halfW, yTop + tierH);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+    }
+
+    ctx.globalCompositeOperation = 'destination-in';
+    const fade = ctx.createLinearGradient(0, 0, 0, size);
+    fade.addColorStop(0.0, 'rgba(255,255,255,0)');
+    fade.addColorStop(0.12, 'rgba(255,255,255,0.82)');
+    fade.addColorStop(0.32, 'rgba(255,255,255,1)');
+    fade.addColorStop(1.0, 'rgba(255,255,255,1)');
+    ctx.fillStyle = fade;
+    ctx.fillRect(0, 0, size, size);
+    ctx.globalCompositeOperation = 'source-over';
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.encoding = THREE.sRGBEncoding;
+    return tex;
+  };
+
+  const createShadowMountainBackdropTex = () => {
+    const w = 512;
+    const h = 256;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, w, h);
+
+    const drawRidge = (baseFrac, ampFrac, phase, fillStyle, seedMul) => {
+      ctx.beginPath();
+      ctx.moveTo(0, h);
+      const steps = 64;
+      for (let i = 0; i <= steps; i++) {
+        const u = i / steps;
+        const a = u * Math.PI * 2;
+        const n =
+          Math.sin(a * 2.0 + phase) * 0.50 +
+          Math.sin(a * 5.0 - phase * 1.3) * 0.28 +
+          Math.sin(a * 9.0 + seedMul) * 0.14 +
+          Math.sin(a * 17.0 - seedMul) * 0.08;
+        const py = h * (baseFrac - Math.abs(n) * ampFrac);
+        ctx.lineTo(u * w, py);
+      }
+      ctx.lineTo(w, h);
+      ctx.closePath();
+      ctx.fillStyle = fillStyle;
+      ctx.fill();
+    };
+
+    const farGrad = ctx.createLinearGradient(0, h * 0.14, 0, h);
+    farGrad.addColorStop(0.0, 'rgba(24, 38, 40, 0.85)');
+    farGrad.addColorStop(0.55, 'rgba(15, 25, 27, 0.94)');
+    farGrad.addColorStop(1.0, 'rgba(8, 14, 16, 1.0)');
+    drawRidge(0.46, 0.30, 0.4, farGrad, 1.7);
+
+    const nearGrad = ctx.createLinearGradient(0, h * 0.34, 0, h);
+    nearGrad.addColorStop(0.0, 'rgba(13, 22, 24, 0.94)');
+    nearGrad.addColorStop(0.6, 'rgba(7, 13, 15, 0.99)');
+    nearGrad.addColorStop(1.0, 'rgba(4, 9, 11, 1.0)');
+    drawRidge(0.62, 0.24, 2.2, nearGrad, 3.1);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.encoding = THREE.sRGBEncoding;
+    return tex;
+  };
+
+  const shadowForestTex = createShadowForestBackdropTex();
+  const shadowMountainTex = createShadowMountainBackdropTex();
+  localTextures.push(shadowForestTex, shadowMountainTex);
+
+  const fogColorInitial = new THREE.Color(moodCfg.fog);
+  const forestBackdropMat = new THREE.MeshBasicMaterial({
+    map: shadowForestTex,
+    transparent: true,
+    opacity: 0.97,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    color: new THREE.Color(0xffffff).lerp(fogColorInitial, 0.24),
+    fog: true
+  });
+  forestBackdropMat.userData = { baseHex: 0xffffff, fogBlend: 0.24 };
+  silhouetteMats.push(forestBackdropMat);
+
+  const mountainBackdropMat = new THREE.MeshBasicMaterial({
+    map: shadowMountainTex,
+    transparent: true,
+    opacity: 0.94,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    color: new THREE.Color(0xffffff).lerp(fogColorInitial, 0.45),
+    fog: true
+  });
+  mountainBackdropMat.userData = { baseHex: 0xffffff, fogBlend: 0.45 };
+  silhouetteMats.push(mountainBackdropMat);
+
+  const buildArcBackdropGeo = (rx, rz, height, uvRepeat, thetaStart, thetaEnd, arcSegs = 48) => {
+    const pos = [];
+    const uv = [];
+    const idx = [];
+    for (let i = 0; i <= arcSegs; i++) {
+      const t = i / arcSegs;
+      const theta = THREE.MathUtils.lerp(thetaStart, thetaEnd, t);
+      const wx = Math.cos(theta) * rx;
+      const wz = Math.sin(theta) * rz - 1.5;
+      const edgeRise = Math.max(0, (Math.hypot(wx, wz) - 22.0) * 0.08);
+      const wy = Math.min(getBellaTerrainHeight(wx, wz), 1.4) + edgeRise - 3.2;
+      pos.push(wx, wy, wz, wx, wy + height, wz);
+      uv.push(t * uvRepeat, 0, t * uvRepeat, 1);
+      if (i > 0) {
+        const a = (i - 1) * 2;
+        idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setIndex(idx);
+    geo.computeBoundingSphere();
+    return geo;
+  };
+
+  // Distant shadow mountain ridge behind the rear forest silhouette
+  const mountainBackdropGeo = buildArcBackdropGeo(44.5, 40.5, 36.0, 4.0, -Math.PI * 1.12, Math.PI * 0.12, 48);
+  const mountainBackdropMesh = new THREE.Mesh(mountainBackdropGeo, mountainBackdropMat);
+  mountainBackdropMesh.frustumCulled = false;
+  mountainBackdropMesh.renderOrder = -2;
+  yardRoot.add(mountainBackdropMesh);
+
+  // Forest dark shadow ring behind the rear trees (stops cleanly at rear-flanks so no 2D triangles cross Swan Street)
+  const forestBackdropGeo = buildArcBackdropGeo(32.5, 29.0, 27.0, 7.0, -Math.PI * 1.04, Math.PI * 0.04, 44);
+  const forestBackdropMesh = new THREE.Mesh(forestBackdropGeo, forestBackdropMat);
+  forestBackdropMesh.frustumCulled = false;
+  forestBackdropMesh.renderOrder = -1;
+  yardRoot.add(forestBackdropMesh);
+
+  // Outer organic fir-needle shadow screens tucked behind the 3D side conifer groves on both left & right flanks
+  const sidePos = [];
+  const sideUvs = [];
+  const sideIdx = [];
+  let sideVertOffset = 0;
+  const sideSegs = 14;
+  for (const side of [-1, 1]) {
+    for (let i = 0; i <= sideSegs; i++) {
+      const t = i / sideSegs;
+      const wz = THREE.MathUtils.lerp(1.5, 25.0, t);
+      const wx = side * THREE.MathUtils.lerp(33.2, 28.5, t * t);
+      const wy = Math.min(getBellaTerrainHeight(wx, wz), 1.4) - 2.6;
+      sidePos.push(wx, wy, wz, wx, wy + 25.5, wz);
+      sideUvs.push(t * 4.5, 0, t * 4.5, 1);
+      if (i > 0) {
+        const a = sideVertOffset + (i - 1) * 2;
+        sideIdx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+      }
+    }
+    sideVertOffset += (sideSegs + 1) * 2;
+  }
+  const sideBackdropGeo = new THREE.BufferGeometry();
+  sideBackdropGeo.setAttribute('position', new THREE.Float32BufferAttribute(sidePos, 3));
+  sideBackdropGeo.setAttribute('uv', new THREE.Float32BufferAttribute(sideUvs, 2));
+  sideBackdropGeo.setIndex(sideIdx);
+  sideBackdropGeo.computeBoundingSphere();
+  const sideBackdropMesh = new THREE.Mesh(sideBackdropGeo, silMat);
+  sideBackdropMesh.frustumCulled = false;
+  yardRoot.add(sideBackdropMesh);
+
   disposables.push(
     woodsBarkMat,
     rustTrunkGeo,
@@ -993,7 +1228,12 @@ export function buildBellaHouseYardIntoGroup({
     firCrownGeo,
     firMat,
     silMat,
-    silGeo
+    silGeo,
+    forestBackdropMat,
+    forestBackdropGeo,
+    mountainBackdropMat,
+    mountainBackdropGeo,
+    sideBackdropGeo
   );
 
   return {
