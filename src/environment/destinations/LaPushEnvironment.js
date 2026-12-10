@@ -199,6 +199,7 @@ function createDriftwoodTrunkGeometry() {
   const geo = new THREE.CylinderGeometry(0.11, 0.24, 4.6, 8, 8);
   geo.rotateZ(Math.PI / 2);
   const pos = geo.attributes.position;
+  const uvAttr = geo.attributes.uv;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     let y = pos.getY(i);
@@ -210,6 +211,9 @@ function createDriftwoodTrunkGeometry() {
     y = y * rib + bendY;
     z = z * rib + bendZ;
     pos.setXYZ(i, x, y, z);
+    if (uvAttr) {
+      uvAttr.setXY(i, uvAttr.getX(i), uvAttr.getY(i) * 1.65);
+    }
   }
   geo.computeVertexNormals();
   geo.computeBoundingSphere();
@@ -287,6 +291,7 @@ export class LaPushEnvironment {
     this._silhouetteMats = [];
     this._wettableMats = [];
     this._beachWetUniform = null;
+    this._beachTimeUniform = null;
     this._returnGlowMat = null;
     this._beachObstacles = [];
     this._waterFoamRocks = [];
@@ -467,7 +472,8 @@ export class LaPushEnvironment {
       'lapush-forest-composite', 'lapush-floor-map', 'lapush-floor-nor', 'lapush-floor-rough',
       'lapush-rock-map', 'lapush-rock-nor', 'lapush-rock-rough',
       'lapush-bark-map', 'lapush-bark-nor',
-      'lapush-sand-map', 'lapush-sand-nor', 'lapush-sand-rough', 'lapush-driftwood-map'
+      'lapush-sand-map', 'lapush-sand-nor', 'lapush-sand-rough',
+      'lapush-driftwood-map', 'lapush-driftwood-nor', 'lapush-driftwood-rough'
     ].forEach((k) => {
       const t = this.textures[k];
       if (t) {
@@ -511,6 +517,7 @@ export class LaPushEnvironment {
     this._silhouetteMats = [];
     this._wettableMats = [];
     this._beachWetUniform = null;
+    this._beachTimeUniform = null;
     this._beachObstacles = [];
     this._waterFoamRocks = [];
     this._oceanUniforms = null;
@@ -811,12 +818,14 @@ export class LaPushEnvironment {
 
     const visual = this.getVisualSettings(this.initialMood);
     const wetUniform = { value: visual.wetness ? 0.55 : 0.0 };
+    const beachTimeUniform = { value: 0 };
     this._beachWetUniform = wetUniform;
+    this._beachTimeUniform = beachTimeUniform;
 
     const beachMat = new THREE.MeshStandardMaterial({
       map: g['lapush-sand-map'] || g['lapush-floor-map'] || null,
       normalMap: g['lapush-sand-nor'] || g['lapush-floor-nor'] || null,
-      normalScale: new THREE.Vector2(0.75, 0.75),
+      normalScale: new THREE.Vector2(0.88, 0.88),
       roughnessMap: g['lapush-sand-rough'] || g['lapush-floor-rough'] || null,
       roughness: 0.92,
       metalness: 0.03,
@@ -826,27 +835,50 @@ export class LaPushEnvironment {
 
     beachMat.onBeforeCompile = (shader) => {
       shader.uniforms.uGlobalWet = wetUniform;
+      shader.uniforms.uBeachTime = beachTimeUniform;
       shader.vertexShader = `
         attribute float aWetness;
         varying float vBeachWet;
+        varying vec3 vBeachWorldPos;
       ` + shader.vertexShader;
       shader.vertexShader = shader.vertexShader.replace(
         '#include <begin_vertex>',
         `
         #include <begin_vertex>
         vBeachWet = aWetness;
+        vBeachWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
         `
       );
       shader.fragmentShader = `
         uniform float uGlobalWet;
+        uniform float uBeachTime;
         varying float vBeachWet;
+        varying vec3 vBeachWorldPos;
       ` + shader.fragmentShader;
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `
+        #include <color_fragment>
+        float sandPatch = sin(vBeachWorldPos.x * 0.19 + vBeachWorldPos.z * 0.14) * cos(vBeachWorldPos.x * 0.11 - vBeachWorldPos.z * 0.21);
+        float puddleNoise = sin(vBeachWorldPos.x * 0.68 + vBeachWorldPos.z * 0.52) * 0.5 + cos(vBeachWorldPos.x * 0.44 - vBeachWorldPos.z * 0.86) * 0.5;
+        float tideWave = sin(uBeachTime * 0.78 + vBeachWorldPos.z * 0.075) * 0.5 + 0.5;
+        float swashFilm = smoothstep(0.55, 0.96, vBeachWet) * smoothstep(0.15, 0.85, tideWave);
+        float puddleMask = smoothstep(0.58, 0.94, vBeachWet) * smoothstep(0.24, 0.70, puddleNoise);
+        diffuseColor.rgb *= (0.94 + sandPatch * 0.08);
+        diffuseColor.rgb *= mix(1.0, 0.72, clamp(swashFilm * 0.65 + puddleMask * 0.80, 0.0, 1.0));
+        `
+      );
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <roughnessmap_fragment>',
         `
         #include <roughnessmap_fragment>
+        float bPuddleNoise = sin(vBeachWorldPos.x * 0.68 + vBeachWorldPos.z * 0.52) * 0.5 + cos(vBeachWorldPos.x * 0.44 - vBeachWorldPos.z * 0.86) * 0.5;
+        float bTideWave = sin(uBeachTime * 0.78 + vBeachWorldPos.z * 0.075) * 0.5 + 0.5;
+        float bSwashFilm = smoothstep(0.55, 0.96, vBeachWet) * smoothstep(0.15, 0.85, bTideWave);
+        float bPuddleMask = smoothstep(0.58, 0.94, vBeachWet) * smoothstep(0.24, 0.70, bPuddleNoise);
         float combinedWet = clamp(max(vBeachWet, uGlobalWet * 0.68), 0.0, 1.0);
         roughnessFactor = mix(roughnessFactor, 0.18, combinedWet * 0.88);
+        roughnessFactor = mix(roughnessFactor, 0.06, clamp(bSwashFilm * 0.65 + bPuddleMask * 0.92, 0.0, 1.0));
         `
       );
     };
@@ -1067,11 +1099,12 @@ export class LaPushEnvironment {
     const trunkGeo = createDriftwoodTrunkGeometry();
     const driftwoodMat = new THREE.MeshStandardMaterial({
       map: g['lapush-driftwood-map'] || g['lapush-bark-map'] || null,
-      normalMap: g['lapush-bark-nor'] || g['bark-nor'] || null,
-      normalScale: new THREE.Vector2(0.85, 0.85),
-      roughness: 0.90,
+      normalMap: g['lapush-driftwood-nor'] || g['lapush-bark-nor'] || g['bark-nor'] || null,
+      normalScale: new THREE.Vector2(1.15, 1.15),
+      roughnessMap: g['lapush-driftwood-rough'] || null,
+      roughness: 0.92,
       metalness: 0.02,
-      color: 0xd0cbc2
+      color: 0xd4cfc6
     });
     this._trackWetMat(driftwoodMat, 0.52, 0xa8a39b);
 
@@ -1149,11 +1182,62 @@ export class LaPushEnvironment {
       map: g['lapush-rock-map'] || g['rock-map'] || null,
       normalMap: g['lapush-rock-nor'] || g['rock-nor'] || null,
       roughnessMap: g['lapush-rock-rough'] || g['rock-rough'] || null,
-      roughness: 0.78,
+      roughness: 0.80,
       metalness: 0.05,
-      color: 0x3b4245
+      color: 0x4b5152
     });
-    this._trackWetMat(stackMat, 0.34, 0x2e3539);
+    stackMat.onBeforeCompile = (shader) => {
+      shader.vertexShader = `
+        varying vec3 vStackWorldPos;
+        varying vec3 vStackWorldNormal;
+      ` + shader.vertexShader;
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `
+        #include <begin_vertex>
+        #ifdef USE_INSTANCING
+          vStackWorldPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+          vStackWorldNormal = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal);
+        #else
+          vStackWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+          vStackWorldNormal = normalize(mat3(modelMatrix) * objectNormal);
+        #endif
+        `
+      );
+      shader.fragmentShader = `
+        varying vec3 vStackWorldPos;
+        varying vec3 vStackWorldNormal;
+      ` + shader.fragmentShader;
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `
+        #include <color_fragment>
+        float hY = vStackWorldPos.y;
+        float strata = sin(hY * 2.8 + vStackWorldPos.x * 0.35 - vStackWorldPos.z * 0.28) * 0.5 + 0.5;
+        float crag = sin(vStackWorldPos.x * 1.15 + vStackWorldPos.z * 0.95) * cos(hY * 1.6 - vStackWorldPos.x * 0.7) * 0.5 + 0.5;
+        float slopeUp = smoothstep(0.28, 0.72, vStackWorldNormal.y);
+        float wetBand = 1.0 - smoothstep(1.1, 2.7 + crag * 0.45, hY);
+        float barnacleBand = smoothstep(1.3, 2.1, hY) * (1.0 - smoothstep(2.4, 3.3, hY)) * smoothstep(0.45, 0.85, crag);
+        float cliffBand = smoothstep(2.3, 4.4, hY) * (1.0 - slopeUp * 0.65);
+        float crownMoss = smoothstep(6.8, 10.5, hY) * slopeUp;
+        vec3 cliffStone = mix(vec3(0.28, 0.31, 0.30), vec3(0.47, 0.49, 0.46), strata * 0.65 + crag * 0.35);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.52 + cliffStone * 0.56, cliffBand * 0.72);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.15, 0.23, 0.14), crownMoss * 0.62);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.44, 0.45, 0.42), barnacleBand * 0.36);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.085, 0.098, 0.096), wetBand * 0.84);
+        `
+      );
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <roughnessmap_fragment>',
+        `
+        #include <roughnessmap_fragment>
+        float sCrag = sin(vStackWorldPos.x * 1.15 + vStackWorldPos.z * 0.95) * cos(vStackWorldPos.y * 1.6 - vStackWorldPos.x * 0.7) * 0.5 + 0.5;
+        float sWet = 1.0 - smoothstep(1.1, 2.7 + sCrag * 0.45, vStackWorldPos.y);
+        roughnessFactor = mix(roughnessFactor, 0.16, sWet * 0.90);
+        `
+      );
+    };
+    this._trackWetMat(stackMat, 0.34, 0x3b4244);
 
     // North headland basalt spur + left sea stack island + larger right far-back rock mountain + skerries
     const formations = [
@@ -2050,9 +2134,12 @@ export class LaPushEnvironment {
     const shrubMat = new THREE.MeshStandardMaterial({
       map: g['lapush-shrub-map'] || g['lapush-fir-map'] || g['fir-map'] || null,
       alphaMap: g['lapush-shrub-alpha'] || g['lapush-fir-alpha'] || g['fir-alpha'] || null,
+      normalMap: g['lapush-shrub-nor'] || null,
+      normalScale: new THREE.Vector2(0.75, 0.75),
+      roughnessMap: g['lapush-shrub-rough'] || null,
       alphaTest: 0.36,
       side: THREE.DoubleSide,
-      roughness: 0.80,
+      roughness: 0.76,
       metalness: 0.02,
       color: 0xc2d4bf
     });
@@ -2647,6 +2734,9 @@ export class LaPushEnvironment {
       }
     }
 
+    if (this._beachTimeUniform) {
+      this._beachTimeUniform.value = elapsed;
+    }
     if (this._oceanUniforms) {
       this._oceanUniforms.uTime.value = elapsed;
     }

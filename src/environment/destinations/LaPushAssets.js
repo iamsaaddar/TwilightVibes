@@ -149,6 +149,71 @@ function createFallbackTexture(key, renderer) {
   return tex;
 }
 
+function periodicHash(ix, iy, px, py, seed = 1337) {
+  const wx = ((ix % px) + px) % px;
+  const wy = ((iy % py) + py) % py;
+  let n = (wx * 374761393 + wy * 668265263 + seed * 1442695041) | 0;
+  n = (n ^ (n >>> 13)) * 1274126177;
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+}
+
+function periodicNoise(u, v, px, py, seed = 1337) {
+  const x = u * px;
+  const y = v * py;
+  const x0 = Math.floor(x);
+  const y0 = Math.floor(y);
+  const fx = x - x0;
+  const fy = y - y0;
+  const sx = fx * fx * (3 - 2 * fx);
+  const sy = fy * fy * (3 - 2 * fy);
+  const n00 = periodicHash(x0, y0, px, py, seed);
+  const n10 = periodicHash(x0 + 1, y0, px, py, seed);
+  const n01 = periodicHash(x0, y0 + 1, px, py, seed);
+  const n11 = periodicHash(x0 + 1, y0 + 1, px, py, seed);
+  const nx0 = n00 + (n10 - n00) * sx;
+  const nx1 = n01 + (n11 - n01) * sx;
+  return nx0 + (nx1 - nx0) * sy;
+}
+
+function heightFieldToNormalTexture(height, size, strength = 2.8, wrap = true, renderer = null) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const img = ctx.createImageData(size, size);
+  const data = img.data;
+
+  const sample = (x, y) => {
+    const sx = wrap ? ((x + size) % size) : Math.max(0, Math.min(size - 1, x));
+    const sy = wrap ? ((y + size) % size) : Math.max(0, Math.min(size - 1, y));
+    return height[sy * size + sx];
+  };
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const hL = sample(x - 1, y);
+      const hR = sample(x + 1, y);
+      const hU = sample(x, y - 1);
+      const hD = sample(x, y + 1);
+      const dx = (hL - hR) * strength;
+      const dy = (hD - hU) * strength;
+      const invLen = 1.0 / Math.hypot(dx, dy, 1.0);
+      const idx = (y * size + x) * 4;
+      data[idx + 0] = Math.round((dx * invLen * 0.5 + 0.5) * 255);
+      data[idx + 1] = Math.round((dy * invLen * 0.5 + 0.5) * 255);
+      data[idx + 2] = Math.round((invLen * 0.5 + 0.5) * 255);
+      data[idx + 3] = 255;
+    }
+  }
+
+  ctx.putImageData(img, 0, 0);
+  const nor = new THREE.CanvasTexture(canvas);
+  nor.wrapS = nor.wrapT = wrap ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+  if (renderer && renderer.capabilities) {
+    nor.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  }
+  return nor;
+}
+
 function createCoastalShrubTextures(renderer) {
   const S = 512;
   const colorCanvas = document.createElement('canvas');
@@ -159,35 +224,66 @@ function createCoastalShrubTextures(renderer) {
   alphaCanvas.width = alphaCanvas.height = S;
   const actx = alphaCanvas.getContext('2d');
 
-  ctx.fillStyle = '#1f331e';
+  const roughCanvas = document.createElement('canvas');
+  roughCanvas.width = roughCanvas.height = S;
+  const rctx = roughCanvas.getContext('2d');
+
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = bumpCanvas.height = S;
+  const bctx = bumpCanvas.getContext('2d');
+
+  ctx.fillStyle = '#1d301c';
   ctx.fillRect(0, 0, S, S);
   actx.fillStyle = '#000000';
   actx.fillRect(0, 0, S, S);
+  rctx.fillStyle = 'rgb(215,215,215)';
+  rctx.fillRect(0, 0, S, S);
+  bctx.fillStyle = '#000000';
+  bctx.fillRect(0, 0, S, S);
 
   const rand = createSeededRand(55913);
 
-  // Woody coastal salal stems fanning from base
-  for (let s = 0; s < 14; s++) {
-    const startX = S * 0.5 + (rand() - 0.5) * 48;
-    const endX = S * (0.14 + (s / 13) * 0.72) + (rand() - 0.5) * 32;
-    const endY = S * (0.16 + rand() * 0.46);
-    ctx.strokeStyle = 'rgba(62, 50, 38, 0.9)';
-    ctx.lineWidth = 3.2;
+  // Branching woody Pacific Northwest salal stems
+  for (let s = 0; s < 16; s++) {
+    const startX = S * 0.5 + (rand() - 0.5) * 52;
+    const endX = S * (0.12 + (s / 15) * 0.76) + (rand() - 0.5) * 30;
+    const endY = S * (0.15 + rand() * 0.45);
+    const ctrlX = (startX + endX) * 0.5 + (rand() - 0.5) * 24;
+    const ctrlY = S * 0.58;
+
+    ctx.strokeStyle = 'rgba(56, 45, 34, 0.96)';
+    ctx.lineWidth = 3.6;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(startX, S * 0.96);
-    ctx.quadraticCurveTo((startX + endX) * 0.5, S * 0.6, endX, endY);
+    ctx.moveTo(startX, S * 0.97);
+    ctx.quadraticCurveTo(ctrlX, ctrlY, endX, endY);
     ctx.stroke();
 
     actx.strokeStyle = '#ffffff';
-    actx.lineWidth = 3.2;
+    actx.lineWidth = 3.6;
     actx.beginPath();
-    actx.moveTo(startX, S * 0.96);
-    actx.quadraticCurveTo((startX + endX) * 0.5, S * 0.6, endX, endY);
+    actx.moveTo(startX, S * 0.97);
+    actx.quadraticCurveTo(ctrlX, ctrlY, endX, endY);
     actx.stroke();
+
+    rctx.strokeStyle = 'rgb(236,236,236)';
+    rctx.lineWidth = 3.6;
+    rctx.beginPath();
+    rctx.moveTo(startX, S * 0.97);
+    rctx.quadraticCurveTo(ctrlX, ctrlY, endX, endY);
+    rctx.stroke();
   }
 
-  // Broad waxy Pacific Northwest salal / huckleberry leaves
+  const traceOvateLeaf = (targetCtx, rw, rh) => {
+    targetCtx.beginPath();
+    targetCtx.moveTo(0, rh);
+    targetCtx.bezierCurveTo(rw * 1.15, rh * 0.45, rw * 0.95, -rh * 0.45, 0, -rh);
+    targetCtx.bezierCurveTo(-rw * 0.95, -rh * 0.45, -rw * 1.15, rh * 0.45, 0, rh);
+    targetCtx.closePath();
+  };
+
+  // Pointed ovate waxy salal / huckleberry leaves ordered back-to-front with subtle depth shadows & veins
+  const leaves = [];
   for (let i = 0; i < 420; i++) {
     const spread = Math.pow(rand(), 0.72);
     const angle = -Math.PI * 0.5 + (rand() - 0.5) * Math.PI * 0.92;
@@ -195,48 +291,115 @@ function createCoastalShrubTextures(renderer) {
     const lx = S * 0.5 + Math.cos(angle) * dist * 1.1;
     const ly = S * 0.88 + Math.sin(angle) * dist * 1.05;
     if (ly < 24 || lx < 18 || lx > S - 18) continue;
+    leaves.push({
+      lx,
+      ly,
+      rw: 10 + rand() * 13,
+      rh: 16 + rand() * 17,
+      rot: angle + Math.PI * 0.5 + (rand() - 0.5) * 0.75,
+      shade: rand(),
+      isTip: spread > 0.65 && rand() < 0.28,
+      depth: spread
+    });
+  }
+  leaves.sort((a, b) => a.depth - b.depth);
 
-    const rw = 10 + rand() * 14;
-    const rh = 15 + rand() * 18;
-    const rot = angle + Math.PI * 0.5 + (rand() - 0.5) * 0.7;
+  for (let i = 0; i < leaves.length; i++) {
+    const lf = leaves[i];
+    const baseR = lf.isTip ? 72 + rand() * 22 : lf.shade < 0.4 ? 26 + rand() * 16 : lf.shade < 0.82 ? 42 + rand() * 22 : 60 + rand() * 22;
+    const baseG = lf.isTip ? 92 + rand() * 24 : lf.shade < 0.4 ? 46 + rand() * 18 : lf.shade < 0.82 ? 72 + rand() * 24 : 96 + rand() * 24;
+    const baseB = lf.isTip ? 42 + rand() * 14 : lf.shade < 0.4 ? 24 + rand() * 12 : lf.shade < 0.82 ? 36 + rand() * 16 : 48 + rand() * 18;
 
-    const shade = rand();
-    const r = shade < 0.4 ? 32 + rand() * 18 : shade < 0.82 ? 48 + rand() * 24 : 68 + rand() * 28;
-    const g = shade < 0.4 ? 54 + rand() * 22 : shade < 0.82 ? 78 + rand() * 30 : 102 + rand() * 28;
-    const b = shade < 0.4 ? 30 + rand() * 16 : shade < 0.82 ? 42 + rand() * 18 : 54 + rand() * 22;
-
+    // Soft leaf shadow underneath onto deeper foliage
     ctx.save();
-    ctx.translate(lx, ly);
-    ctx.rotate(rot);
-    ctx.fillStyle = `rgb(${r | 0},${g | 0},${b | 0})`;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, rw, rh, 0, 0, Math.PI * 2);
+    ctx.translate(lf.lx - 1.5, lf.ly + 2.2);
+    ctx.rotate(lf.rot);
+    ctx.fillStyle = 'rgba(8, 15, 10, 0.28)';
+    traceOvateLeaf(ctx, lf.rw * 1.04, lf.rh * 1.04);
     ctx.fill();
     ctx.restore();
 
+    // Leaf body with axial cuticle gradient & central midrib vein
+    ctx.save();
+    ctx.translate(lf.lx, lf.ly);
+    ctx.rotate(lf.rot);
+    const lGrad = ctx.createLinearGradient(0, lf.rh, 0, -lf.rh);
+    lGrad.addColorStop(0.0, `rgb(${(baseR * 0.68) | 0},${(baseG * 0.74) | 0},${(baseB * 0.72) | 0})`);
+    lGrad.addColorStop(0.55, `rgb(${baseR | 0},${baseG | 0},${baseB | 0})`);
+    lGrad.addColorStop(1.0, `rgb(${Math.min(255, (baseR * 1.24) | 0)},${Math.min(255, (baseG * 1.22) | 0)},${Math.min(255, (baseB * 1.15) | 0)})`);
+    ctx.fillStyle = lGrad;
+    traceOvateLeaf(ctx, lf.rw, lf.rh);
+    ctx.fill();
+
+    ctx.strokeStyle = `rgba(${Math.min(255, (baseR + 34) | 0)},${Math.min(255, (baseG + 42) | 0)},${Math.min(255, (baseB + 22) | 0)},0.46)`;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(0, lf.rh * 0.82);
+    ctx.lineTo(0, -lf.rh * 0.78);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(18, 30, 18, 0.35)';
+    ctx.lineWidth = 0.8;
+    traceOvateLeaf(ctx, lf.rw, lf.rh);
+    ctx.stroke();
+    ctx.restore();
+
+    // Alpha cutout
     actx.save();
-    actx.translate(lx, ly);
-    actx.rotate(rot);
+    actx.translate(lf.lx, lf.ly);
+    actx.rotate(lf.rot);
     actx.fillStyle = '#ffffff';
-    actx.beginPath();
-    actx.ellipse(0, 0, rw, rh, 0, 0, Math.PI * 2);
+    traceOvateLeaf(actx, lf.rw, lf.rh);
     actx.fill();
     actx.restore();
+
+    // Waxy cuticle roughness (slicker on midrib & upper blade, rougher along edges/underside)
+    const rVal = Math.round(145 + (1 - lf.shade) * 48);
+    rctx.save();
+    rctx.translate(lf.lx, lf.ly);
+    rctx.rotate(lf.rot);
+    rctx.fillStyle = `rgb(${rVal},${rVal},${rVal})`;
+    traceOvateLeaf(rctx, lf.rw, lf.rh);
+    rctx.fill();
+    rctx.restore();
+
+    // Soft leaf curvature bump map
+    bctx.save();
+    bctx.translate(lf.lx, lf.ly);
+    bctx.rotate(lf.rot);
+    const bGrad = bctx.createRadialGradient(0, 0, lf.rw * 0.1, 0, 0, lf.rh);
+    bGrad.addColorStop(0.0, 'rgba(230,230,230,0.92)');
+    bGrad.addColorStop(0.7, 'rgba(138,138,138,0.85)');
+    bGrad.addColorStop(1.0, 'rgba(42,42,42,0.8)');
+    bctx.fillStyle = bGrad;
+    traceOvateLeaf(bctx, lf.rw, lf.rh);
+    bctx.fill();
+    bctx.restore();
   }
+
+  const bumpImg = bctx.getImageData(0, 0, S, S).data;
+  const height = new Float32Array(S * S);
+  for (let i = 0; i < S * S; i++) {
+    height[i] = bumpImg[i * 4] / 255;
+  }
+  const nor = heightFieldToNormalTexture(height, S, 2.4, false, renderer);
 
   const map = new THREE.CanvasTexture(colorCanvas);
   map.encoding = THREE.sRGBEncoding;
   map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping;
   const alpha = new THREE.CanvasTexture(alphaCanvas);
   alpha.wrapS = alpha.wrapT = THREE.ClampToEdgeWrapping;
+  const rough = new THREE.CanvasTexture(roughCanvas);
+  rough.wrapS = rough.wrapT = THREE.ClampToEdgeWrapping;
 
   if (renderer && renderer.capabilities) {
     const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     map.anisotropy = aniso;
     alpha.anisotropy = aniso;
+    rough.anisotropy = aniso;
   }
 
-  return { map, alpha };
+  return { map, alpha, nor, rough };
 }
 
 function createCoastalForestComposite(renderer, loaded) {
@@ -284,129 +447,87 @@ function createCoastalForestComposite(renderer, loaded) {
   return tex;
 }
 
-function createPhase1GuideTexture(renderer) {
-  const size = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
-  const ctx = canvas.getContext('2d');
-
-  ctx.fillStyle = '#5f605d';
-  ctx.fillRect(0, 0, size, size);
-
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
-  ctx.lineWidth = 1;
-  for (let i = 0; i <= 8; i++) {
-    const p = (i / 8) * size;
-    ctx.beginPath();
-    ctx.moveTo(p, 0);
-    ctx.lineTo(p, size);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(0, p);
-    ctx.lineTo(size, p);
-    ctx.stroke();
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.encoding = THREE.sRGBEncoding;
-  if (renderer && renderer.capabilities) {
-    tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
-  }
-  return tex;
-}
-
 function createCoastalSandTextures(renderer) {
   const S = 512;
   const diffCanvas = document.createElement('canvas');
   diffCanvas.width = diffCanvas.height = S;
   const ctx = diffCanvas.getContext('2d');
-
-  const norCanvas = document.createElement('canvas');
-  norCanvas.width = norCanvas.height = S;
-  const nctx = norCanvas.getContext('2d');
+  const diffImg = ctx.createImageData(S, S);
+  const dData = diffImg.data;
 
   const roughCanvas = document.createElement('canvas');
   roughCanvas.width = roughCanvas.height = S;
   const rctx = roughCanvas.getContext('2d');
+  const roughImg = rctx.createImageData(S, S);
+  const rData = roughImg.data;
 
+  const height = new Float32Array(S * S);
   const rand = createSeededRand(41827);
+  const TAU = Math.PI * 2;
 
-  // Cold muted Pacific Northwest grey-brown basaltic sand base
-  ctx.fillStyle = '#5a5750';
-  ctx.fillRect(0, 0, S, S);
-  nctx.fillStyle = 'rgb(128,128,255)';
-  nctx.fillRect(0, 0, S, S);
-  rctx.fillStyle = 'rgb(232,232,232)';
-  rctx.fillRect(0, 0, S, S);
+  for (let y = 0; y < S; y++) {
+    const v = y / S;
+    for (let x = 0; x < S; x++) {
+      const u = x / S;
+      const idx = y * S + x;
 
-  // Subtle wind- & tide-swept sand ripple bands
-  for (let y = 0; y < S; y += 2) {
-    const wave = Math.sin((y / S) * Math.PI * 16) * 0.5 + 0.5;
-    const tone = Math.round(78 + wave * 20);
-    ctx.fillStyle = `rgba(${tone + 6}, ${tone + 3}, ${tone - 3}, 0.16)`;
-    ctx.fillRect(0, y, S, 2);
+      // Seamless organic wind/tide ripple domain warp (zero ruler-straight stripes)
+      const warpA = periodicNoise(u, v, 4, 4, 101) * 1.45 + periodicNoise(u, v, 8, 8, 202) * 0.55;
+      const warpB = periodicNoise(u, v, 3, 6, 303) * 0.85;
+      const phase1 = v * TAU * 7.0 + u * TAU * 1.0 + warpA * 2.15;
+      const phase2 = v * TAU * 14.0 - u * TAU * 2.0 + warpB * 2.6;
+      // Asymmetric coastal sand ripple crest profile
+      const ripple = Math.sin(phase1 + 0.36 * Math.sin(phase1)) * 0.65
+                   + Math.sin(phase2 + 0.25 * Math.sin(phase2)) * 0.35;
 
-    const ny = Math.round(128 + Math.cos((y / S) * Math.PI * 16) * 16);
-    nctx.fillStyle = `rgb(128, ${ny}, 252)`;
-    nctx.fillRect(0, y, S, 2);
-  }
+      const patchLow = periodicNoise(u, v, 5, 5, 404);
+      const patchMid = periodicNoise(u, v, 14, 14, 505);
+      const grainNoise = periodicNoise(u, v, 96, 96, 606);
+      const grainHash = rand();
 
-  // Organic damp/dry sand mottling patches
-  for (let i = 0; i < 180; i++) {
-    const x = rand() * S;
-    const y = rand() * S;
-    const r = 14 + rand() * 44;
-    const dark = rand() < 0.55;
-    const g = ctx.createRadialGradient(x, y, 2, x, y, r);
-    g.addColorStop(0, dark ? 'rgba(64,61,56,0.22)' : 'rgba(112,108,99,0.20)');
-    g.addColorStop(1, 'rgba(90,87,80,0)');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
+      // Packed wet-heavy mineral wisps in ripple troughs + tiny quartz/shell highlights
+      const troughFactor = Math.max(0, 0.5 - ripple * 0.45);
+      const mineralBand = Math.max(0, patchMid - 0.52) * troughFactor;
+      const h = 0.5 + ripple * 0.16 + (patchLow - 0.5) * 0.14 + (grainNoise - 0.5) * 0.10 + (grainHash - 0.5) * 0.06;
+      height[idx] = h;
 
-    const rg = rctx.createRadialGradient(x, y, 2, x, y, r);
-    rg.addColorStop(0, dark ? 'rgba(195,195,195,0.28)' : 'rgba(246,246,246,0.24)');
-    rg.addColorStop(1, 'rgba(232,232,232,0)');
-    rctx.fillStyle = rg;
-    rctx.beginPath();
-    rctx.arc(x, y, r, 0, Math.PI * 2);
-    rctx.fill();
-  }
+      // Cold Pacific Northwest grey-taupe basaltic sand palette
+      let r = 88 + ripple * 11 + (patchLow - 0.5) * 18 + (grainNoise - 0.5) * 14;
+      let g = 85 + ripple * 10 + (patchLow - 0.5) * 17 + (grainNoise - 0.5) * 13;
+      let b = 78 + ripple * 9 + (patchLow - 0.5) * 15 + (grainNoise - 0.5) * 12;
 
-  // Fine basalt, quartz & shell sand grit + tiny dark pebbles
-  for (let i = 0; i < 5200; i++) {
-    const gx = rand() * S;
-    const gy = rand() * S;
-    const isPebble = i % 37 === 0;
-    const sz = isPebble ? 1.8 + rand() * 2.6 : 0.8 + rand() * 1.4;
-    const v = rand();
-    if (isPebble) {
-      ctx.fillStyle = v < 0.65 ? 'rgba(42,41,39,0.72)' : 'rgba(118,112,102,0.65)';
-    } else if (v < 0.45) {
-      ctx.fillStyle = 'rgba(54,52,48,0.42)';
-    } else if (v < 0.85) {
-      ctx.fillStyle = 'rgba(108,104,95,0.36)';
-    } else {
-      ctx.fillStyle = 'rgba(136,130,118,0.32)';
-    }
-    ctx.fillRect(gx, gy, sz, sz);
+      // Dark magnetite streaks
+      r -= mineralBand * 32;
+      g -= mineralBand * 30;
+      b -= mineralBand * 25;
 
-    if (i % 3 === 0) {
-      const nx = Math.round(112 + rand() * 32);
-      const ny = Math.round(112 + rand() * 32);
-      nctx.fillStyle = `rgba(${nx}, ${ny}, 248, 0.55)`;
-      nctx.fillRect(gx, gy, sz, sz);
+      // Subtle basaltic pebbles & pale crushed shell flecks
+      if (grainHash > 0.991) {
+        r += 26; g += 24; b += 20;
+      } else if (grainHash < 0.014) {
+        r -= 24; g -= 24; b -= 22;
+      }
+
+      const p4 = idx * 4;
+      dData[p4 + 0] = Math.max(24, Math.min(180, r | 0));
+      dData[p4 + 1] = Math.max(24, Math.min(176, g | 0));
+      dData[p4 + 2] = Math.max(22, Math.min(168, b | 0));
+      dData[p4 + 3] = 255;
+
+      const roughVal = Math.max(178, Math.min(248, Math.round(230 - troughFactor * 24 - (1 - patchLow) * 18 + (grainHash - 0.5) * 14)));
+      rData[p4 + 0] = rData[p4 + 1] = rData[p4 + 2] = roughVal;
+      rData[p4 + 3] = 255;
     }
   }
+
+  ctx.putImageData(diffImg, 0, 0);
+  rctx.putImageData(roughImg, 0, 0);
 
   const map = new THREE.CanvasTexture(diffCanvas);
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
   map.encoding = THREE.sRGBEncoding;
 
-  const nor = new THREE.CanvasTexture(norCanvas);
-  nor.wrapS = nor.wrapT = THREE.RepeatWrapping;
+  const nor = heightFieldToNormalTexture(height, S, 3.0, true, renderer);
 
   const rough = new THREE.CanvasTexture(roughCanvas);
   rough.wrapS = rough.wrapT = THREE.RepeatWrapping;
@@ -414,59 +535,132 @@ function createCoastalSandTextures(renderer) {
   if (renderer && renderer.capabilities) {
     const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     map.anisotropy = aniso;
-    nor.anisotropy = aniso;
     rough.anisotropy = aniso;
   }
   return { map, nor, rough };
 }
 
-function createBleachedDriftwoodTexture(renderer) {
+function createBleachedDriftwoodTextures(renderer) {
   const S = 512;
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = S;
-  const ctx = canvas.getContext('2d');
+  const diffCanvas = document.createElement('canvas');
+  diffCanvas.width = diffCanvas.height = S;
+  const ctx = diffCanvas.getContext('2d');
+  const diffImg = ctx.createImageData(S, S);
+  const dData = diffImg.data;
+
+  const roughCanvas = document.createElement('canvas');
+  roughCanvas.width = roughCanvas.height = S;
+  const rctx = roughCanvas.getContext('2d');
+  const roughImg = rctx.createImageData(S, S);
+  const rData = roughImg.data;
+
+  const height = new Float32Array(S * S);
+
+  // Two organic weathered knot whorls along the seamless log surface
+  const knots = [
+    { u: 0.28, v: 0.36, ru: 0.085, rv: 0.14 },
+    { u: 0.71, v: 0.72, ru: 0.072, rv: 0.11 }
+  ];
+
+  // Precompute wandering longitudinal sun-check fissures
   const rand = createSeededRand(63209);
-
-  // Sun- & salt-bleached Pacific Northwest driftwood pale grey-taupe
-  ctx.fillStyle = '#7e786f';
-  ctx.fillRect(0, 0, S, S);
-
-  // Long fibrous wood grain striations & weathered splits
-  for (let i = 0; i < 640; i++) {
-    const x = rand() * S;
-    const w = 1 + rand() * 4.5;
-    const tone = rand();
-    if (tone < 0.25) {
-      ctx.fillStyle = 'rgba(54, 49, 44, 0.34)';
-    } else if (tone < 0.72) {
-      ctx.fillStyle = 'rgba(116, 110, 101, 0.32)';
-    } else {
-      ctx.fillStyle = 'rgba(164, 158, 147, 0.30)';
-    }
-    ctx.fillRect(x, 0, w, S);
+  const fissures = [];
+  for (let c = 0; c < 18; c++) {
+    fissures.push({
+      u0: rand(),
+      wobble: (rand() - 0.5) * 0.025,
+      freq: 1 + (c % 3),
+      width: 0.0028 + rand() * 0.0042,
+      depth: 0.28 + rand() * 0.24
+    });
   }
 
-  // Deep weathered longitudinal check cracks
-  for (let c = 0; c < 42; c++) {
-    let cx = rand() * S;
-    ctx.strokeStyle = c % 3 === 0 ? 'rgba(38, 35, 31, 0.65)' : 'rgba(176, 170, 158, 0.42)';
-    ctx.lineWidth = 0.9 + rand() * 1.6;
-    ctx.beginPath();
-    ctx.moveTo(cx, 0);
-    for (let y = 32; y <= S; y += 32) {
-      cx += (rand() - 0.5) * 6;
-      ctx.lineTo(cx, y);
+  for (let y = 0; y < S; y++) {
+    const v = y / S;
+    for (let x = 0; x < S; x++) {
+      const u = x / S;
+      const idx = y * S + x;
+
+      // Smooth grain deflection around knot whorls (seamless wrap in u & v)
+      let knotShade = 0;
+      let grainDeflect = 0;
+      for (let k = 0; k < knots.length; k++) {
+        const kn = knots[k];
+        let du = u - kn.u;
+        let dv = v - kn.v;
+        if (du > 0.5) du -= 1;
+        if (du < -0.5) du += 1;
+        if (dv > 0.5) dv -= 1;
+        if (dv < -0.5) dv += 1;
+        const dist = Math.hypot(du / kn.ru, dv / kn.rv);
+        if (dist < 2.2) {
+          const push = Math.exp(-dist * dist * 1.15);
+          grainDeflect += Math.sign(du || 1) * push * 0.065;
+          if (dist < 1.15) {
+            knotShade = Math.max(knotShade, Math.cos((dist / 1.15) * Math.PI * 0.5));
+          }
+        }
+      }
+
+      const gu = (u + grainDeflect + 1) % 1;
+      const warp = periodicNoise(gu, v, 8, 4, 707) * 0.035;
+      const gFine = periodicNoise((gu + warp) % 1, v, 56, 6, 808);
+      const gMicro = periodicNoise((gu + warp) % 1, v, 112, 12, 909);
+      const bleachPatch = periodicNoise(u, v, 4, 3, 955);
+
+      let crack = 0;
+      for (let c = 0; c < fissures.length; c++) {
+        const fs = fissures[c];
+        const targetU = (fs.u0 + Math.sin(v * Math.PI * 2 * fs.freq) * fs.wobble + 1) % 1;
+        let du = Math.abs(gu - targetU);
+        if (du > 0.5) du = 1 - du;
+        if (du < fs.width) {
+          const t = 1 - du / fs.width;
+          crack = Math.max(crack, t * t * fs.depth);
+        }
+      }
+
+      const ridge = gFine * 0.65 + gMicro * 0.35;
+      const h = 0.52 + (ridge - 0.5) * 0.24 - crack * 0.9 + knotShade * 0.08;
+      height[idx] = h;
+
+      // Sun-bleached silver-ash ridges, weathered taupe grain, deep dark check crevices
+      const sunBleach = ridge * 0.55 + bleachPatch * 0.45;
+      let r = 104 + sunBleach * 58 - crack * 145 - knotShade * 34;
+      let g = 99 + sunBleach * 55 - crack * 140 - knotShade * 38;
+      let b = 91 + sunBleach * 50 - crack * 130 - knotShade * 42;
+
+      const p4 = idx * 4;
+      dData[p4 + 0] = Math.max(22, Math.min(205, r | 0));
+      dData[p4 + 1] = Math.max(20, Math.min(198, g | 0));
+      dData[p4 + 2] = Math.max(18, Math.min(186, b | 0));
+      dData[p4 + 3] = 255;
+
+      // Sand-abraded bleached outer wood slightly smoother (~0.70), deep fissures very matte (~0.96)
+      const roughVal = Math.max(166, Math.min(250, Math.round(218 - sunBleach * 42 + crack * 85)));
+      rData[p4 + 0] = rData[p4 + 1] = rData[p4 + 2] = roughVal;
+      rData[p4 + 3] = 255;
     }
-    ctx.stroke();
   }
 
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.encoding = THREE.sRGBEncoding;
+  ctx.putImageData(diffImg, 0, 0);
+  rctx.putImageData(roughImg, 0, 0);
+
+  const map = new THREE.CanvasTexture(diffCanvas);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.encoding = THREE.sRGBEncoding;
+
+  const nor = heightFieldToNormalTexture(height, S, 3.4, true, renderer);
+
+  const rough = new THREE.CanvasTexture(roughCanvas);
+  rough.wrapS = rough.wrapT = THREE.RepeatWrapping;
+
   if (renderer && renderer.capabilities) {
-    tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    map.anisotropy = aniso;
+    rough.anisotropy = aniso;
   }
-  return tex;
+  return { map, nor, rough };
 }
 
 export async function preloadLaPushTextures(renderer, sharedTextures, onProgress = null) {
@@ -524,6 +718,8 @@ export async function preloadLaPushTextures(renderer, sharedTextures, onProgress
   const shrub = createCoastalShrubTextures(renderer);
   sharedTextures['lapush-shrub-map'] = shrub.map;
   sharedTextures['lapush-shrub-alpha'] = shrub.alpha;
+  sharedTextures['lapush-shrub-nor'] = shrub.nor;
+  sharedTextures['lapush-shrub-rough'] = shrub.rough;
   done++;
   if (onProgress) {
     onProgress(Math.round((done / total) * 100), `Prepared coastal understory (${done}/${total})`);
@@ -533,14 +729,16 @@ export async function preloadLaPushTextures(renderer, sharedTextures, onProgress
   sharedTextures['lapush-sand-map'] = sand.map;
   sharedTextures['lapush-sand-nor'] = sand.nor;
   sharedTextures['lapush-sand-rough'] = sand.rough;
-  sharedTextures['lapush-driftwood-map'] = createBleachedDriftwoodTexture(renderer);
+  const driftwood = createBleachedDriftwoodTextures(renderer);
+  sharedTextures['lapush-driftwood-map'] = driftwood.map;
+  sharedTextures['lapush-driftwood-nor'] = driftwood.nor;
+  sharedTextures['lapush-driftwood-rough'] = driftwood.rough;
   done++;
   if (onProgress) {
     onProgress(Math.round((done / total) * 100), `Prepared coastal sand & driftwood (${done}/${total})`);
   }
 
   sharedTextures['lapush-forest-composite'] = createCoastalForestComposite(renderer, sharedTextures);
-  sharedTextures['lapush-guide-surface'] = createPhase1GuideTexture(renderer);
   done++;
   if (onProgress) {
     onProgress(Math.round((done / total) * 100), `Loading ocean waves audio (${done}/${total})`);

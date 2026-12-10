@@ -13,6 +13,10 @@ export class ForestAudioEngine {
     this.oceanBuffer = null; this.oceanRawData = null; this.oceanSource = null;
     this._oceanDecoding = false; this._oceanFetching = false;
     this._oceanTargetGain = 0.72; this._oceanTargetCutoff = 6200;
+    this.laPushAmbientGain = null;
+    this.thunderBedGain = null;
+    this._birdTimer = null;
+    this._thunderTimer = null;
     this.envProfile = 'forest';
     this._rainMoodBoost = 0;
     this.forestProgressions = [
@@ -45,7 +49,7 @@ export class ForestAudioEngine {
     this.chordBusGain.connect(this.lofiGain);
     comp.connect(this.masterGain); this.masterGain.connect(this.ctx.destination);
     this.noiseBuffer = this.createNoiseBuffer(4.0);
-    this.startRainAndWind(); this.startOceanSurfNodes(); this.startVinylCrackle(); this.startLofiChords();
+    this.startRainAndWind(); this.startOceanSurfNodes(); this.startLaPushAmbientNodes(); this.startVinylCrackle(); this.startLofiChords();
     this.initialized = true;
     this.setEnvironmentProfile(this.envProfile);
     if (this.oceanRawData && !this.oceanBuffer) {
@@ -237,6 +241,226 @@ export class ForestAudioEngine {
     this._rainMoodBoost = mood && mood.rainIntensity ? mood.rainIntensity : 0;
     this.setEnvironmentProfile(this.envProfile);
   }
+  startLaPushAmbientNodes() {
+    this.laPushAmbientGain = this.ctx.createGain();
+    this.laPushAmbientGain.gain.value = 0.0;
+    this.laPushAmbientGain.connect(this.natureGain);
+
+    // Subtle deep storm-cloud sky undertone blending smoothly behind ocean waves
+    const cloudSrc = this.ctx.createBufferSource();
+    cloudSrc.buffer = this.noiseBuffer;
+    cloudSrc.loop = true;
+    const cloudLp = this.ctx.createBiquadFilter();
+    cloudLp.type = 'lowpass';
+    cloudLp.frequency.value = 88;
+    cloudLp.Q.value = 0.85;
+
+    const cloudLfo = this.ctx.createOscillator();
+    cloudLfo.type = 'sine';
+    cloudLfo.frequency.value = 0.055; // Slow ~18s cloud drift
+    const cloudDepth = this.ctx.createGain();
+    cloudDepth.gain.value = 34;
+    cloudLfo.connect(cloudDepth);
+    cloudDepth.connect(cloudLp.frequency);
+
+    this.thunderBedGain = this.ctx.createGain();
+    this.thunderBedGain.gain.value = 0.55;
+    cloudSrc.connect(cloudLp);
+    cloudLp.connect(this.thunderBedGain);
+    this.thunderBedGain.connect(this.laPushAmbientGain);
+    cloudSrc.start();
+    cloudLfo.start();
+  }
+  _clearLaPushAmbientTimers() {
+    if (this._birdTimer) {
+      clearTimeout(this._birdTimer);
+      this._birdTimer = null;
+    }
+    if (this._thunderTimer) {
+      clearTimeout(this._thunderTimer);
+      this._thunderTimer = null;
+    }
+  }
+  _startLaPushAmbientSchedulers() {
+    if (!this._birdTimer) {
+      const initialBirdMs = 4200 + Math.random() * 4500;
+      this._birdTimer = setTimeout(() => this._tickLaPushSeabirds(), initialBirdMs);
+    }
+    if (!this._thunderTimer) {
+      const initialThunderMs = 6800 + Math.random() * 5200;
+      this._thunderTimer = setTimeout(() => this._tickLaPushThunder(), initialThunderMs);
+    }
+  }
+  _tickLaPushSeabirds() {
+    this._birdTimer = null;
+    if (!this.initialized || !this.ctx || this.envProfile !== 'la-push') return;
+    if (!this.isMuted && this.ctx.state === 'running') {
+      this._playDistantSeabirdCall();
+    }
+    const nextMs = 13500 + Math.random() * 14500;
+    this._birdTimer = setTimeout(() => this._tickLaPushSeabirds(), nextMs);
+  }
+  _playDistantSeabirdCall() {
+    if (!this.ctx || !this.laPushAmbientGain) return;
+    const now = this.ctx.currentTime;
+    const calls = Math.random() < 0.45 ? 1 : Math.random() < 0.78 ? 2 : 3;
+    const pan = (Math.random() * 1.45 - 0.72); // Spread across left/right offshore horizon
+
+    const distFilter = this.ctx.createBiquadFilter();
+    distFilter.type = 'lowpass';
+    distFilter.frequency.value = 2150 + Math.random() * 600; // Fog-softened distance air rolloff
+    distFilter.Q.value = 0.6;
+
+    const wetBus = this.ctx.createGain();
+    wetBus.gain.value = 0.36;
+    const echoDelay = this.ctx.createDelay(0.6);
+    echoDelay.delayTime.value = 0.24 + Math.random() * 0.12;
+    const echoLp = this.ctx.createBiquadFilter();
+    echoLp.type = 'lowpass';
+    echoLp.frequency.value = 1350;
+    const echoFb = this.ctx.createGain();
+    echoFb.gain.value = 0.28;
+
+    distFilter.connect(echoDelay);
+    echoDelay.connect(echoLp);
+    echoLp.connect(echoFb);
+    echoFb.connect(echoDelay);
+    echoLp.connect(wetBus);
+
+    let outNode = distFilter;
+    if (typeof this.ctx.createStereoPanner === 'function') {
+      const panner = this.ctx.createStereoPanner();
+      panner.pan.value = pan;
+      distFilter.connect(panner);
+      wetBus.connect(panner);
+      outNode = panner;
+    } else {
+      wetBus.connect(this.laPushAmbientGain);
+    }
+    outNode.connect(this.laPushAmbientGain);
+
+    for (let c = 0; c < calls; c++) {
+      const start = now + c * (0.48 + Math.random() * 0.22);
+      const dur = 0.42 + Math.random() * 0.24 - c * 0.04;
+      const baseFreq = 620 + Math.random() * 170 - c * 28;
+
+      const osc1 = this.ctx.createOscillator();
+      osc1.type = 'triangle';
+      osc1.frequency.setValueAtTime(baseFreq * 0.88, start);
+      osc1.frequency.linearRampToValueAtTime(baseFreq * 1.16, start + dur * 0.26);
+      osc1.frequency.exponentialRampToValueAtTime(baseFreq * 0.72, start + dur);
+
+      const osc2 = this.ctx.createOscillator();
+      osc2.type = 'sine';
+      osc2.frequency.setValueAtTime(baseFreq * 1.76, start);
+      osc2.frequency.linearRampToValueAtTime(baseFreq * 2.30, start + dur * 0.26);
+      osc2.frequency.exponentialRampToValueAtTime(baseFreq * 1.40, start + dur);
+
+      // Gentle raspy gull syrinx modulation
+      const rasp = this.ctx.createOscillator();
+      rasp.type = 'sine';
+      rasp.frequency.value = 26 + Math.random() * 8;
+      const raspGain = this.ctx.createGain();
+      raspGain.gain.value = 16;
+      rasp.connect(raspGain);
+      raspGain.connect(osc1.frequency);
+
+      const formant = this.ctx.createBiquadFilter();
+      formant.type = 'bandpass';
+      formant.frequency.value = baseFreq * 1.85;
+      formant.Q.value = 1.65;
+
+      const breath = this.ctx.createBufferSource();
+      breath.buffer = this.noiseBuffer;
+      const breathGain = this.ctx.createGain();
+      breathGain.gain.value = 0.09;
+      breath.connect(breathGain);
+      breathGain.connect(formant);
+
+      const g2 = this.ctx.createGain();
+      g2.gain.value = 0.30;
+      osc1.connect(formant);
+      osc2.connect(g2);
+      g2.connect(formant);
+
+      const env = this.ctx.createGain();
+      const peak = (0.036 + Math.random() * 0.018) * (c === 0 ? 1.0 : 0.82);
+      env.gain.setValueAtTime(0.0001, start);
+      env.gain.linearRampToValueAtTime(peak, start + 0.075);
+      env.gain.setValueAtTime(peak * 0.88, start + dur * 0.45);
+      env.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+
+      formant.connect(env);
+      env.connect(distFilter);
+
+      osc1.start(start);
+      osc2.start(start);
+      rasp.start(start);
+      breath.start(start, Math.random() * 2.8, dur + 0.05);
+
+      osc1.stop(start + dur + 0.04);
+      osc2.stop(start + dur + 0.04);
+      rasp.stop(start + dur + 0.04);
+      breath.stop(start + dur + 0.05);
+    }
+  }
+  _tickLaPushThunder() {
+    this._thunderTimer = null;
+    if (!this.initialized || !this.ctx || this.envProfile !== 'la-push') return;
+    if (!this.isMuted && this.ctx.state === 'running') {
+      this._playSoothingThunderRoll();
+    }
+    const baseWait = this._rainMoodBoost > 0 ? 15000 : 21000;
+    const jitter = this._rainMoodBoost > 0 ? 12000 : 16000;
+    this._thunderTimer = setTimeout(() => this._tickLaPushThunder(), baseWait + Math.random() * jitter);
+  }
+  _playSoothingThunderRoll() {
+    if (!this.ctx || !this.laPushAmbientGain || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const pan = (Math.random() * 1.15 - 0.575);
+    const stormScale = this._rainMoodBoost > 0 ? 1.25 : 0.92;
+    const swells = 2 + (Math.random() < 0.6 ? 1 : 0);
+
+    let dest = this.laPushAmbientGain;
+    if (typeof this.ctx.createStereoPanner === 'function') {
+      const panner = this.ctx.createStereoPanner();
+      panner.pan.value = pan;
+      panner.connect(this.laPushAmbientGain);
+      dest = panner;
+    }
+
+    for (let s = 0; s < swells; s++) {
+      const start = now + s * (0.85 + Math.random() * 0.75);
+      const attack = 0.75 + Math.random() * 0.55;
+      const tail = 3.6 + Math.random() * 2.8;
+      const total = attack + tail;
+
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      src.loop = true;
+
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      const startCut = (185 + Math.random() * 65) * (s === 0 ? 1.0 : 0.84);
+      lp.frequency.setValueAtTime(startCut, start);
+      lp.frequency.exponentialRampToValueAtTime(52 + Math.random() * 18, start + total);
+      lp.Q.value = 1.1;
+
+      const env = this.ctx.createGain();
+      const peak = (1.05 + Math.random() * 0.45) * stormScale * (s === 0 ? 1.0 : 0.78);
+      env.gain.setValueAtTime(0.0001, start);
+      env.gain.linearRampToValueAtTime(peak, start + attack);
+      env.gain.exponentialRampToValueAtTime(Math.max(0.0001, peak * 0.36), start + attack + tail * 0.45);
+      env.gain.exponentialRampToValueAtTime(0.0001, start + total);
+
+      src.connect(lp);
+      lp.connect(env);
+      env.connect(dest);
+
+      src.start(start, Math.random() * 2.5);
+      src.stop(start + total + 0.1);
+    }
+  }
   setEnvironmentProfile(profile = 'forest') {
     this.envProfile = profile;
     const isMeadow = profile === 'meadow';
@@ -278,6 +502,18 @@ export class ForestAudioEngine {
         this.oceanMasterGain.gain.setTargetAtTime(0.0, now, 0.55);
       }
     }
+    if (this.laPushAmbientGain) {
+      if (isLaPush) {
+        this.laPushAmbientGain.gain.setTargetAtTime(1.0, now, 1.1);
+        if (this.thunderBedGain) {
+          this.thunderBedGain.gain.setTargetAtTime(this._rainMoodBoost > 0 ? 0.95 : 0.55, now, 0.9);
+        }
+        this._startLaPushAmbientSchedulers();
+      } else {
+        this.laPushAmbientGain.gain.setTargetAtTime(0.0, now, 0.55);
+        this._clearLaPushAmbientTimers();
+      }
+    }
   }
   startLofiChords() {
     const play = () => {
@@ -313,18 +549,52 @@ export class ForestAudioEngine {
     const isLaPush = this.envProfile === 'la-push';
     const isRoad = this.envProfile === 'lonely-road' || this.envProfile === 'bella-house';
     const isRocky = this.envProfile === 'downhill-path' || this.envProfile === 'uphill-path';
+
+    if (isLaPush) {
+      // Calm, unhurried soft damp-sand step: cushion sub-thump + hushed warm sand brush
+      const thud = this.ctx.createOscillator();
+      thud.type = 'sine';
+      const bf = 42 + Math.random() * 8;
+      thud.frequency.setValueAtTime(bf, now);
+      thud.frequency.exponentialRampToValueAtTime(24, now + 0.14);
+      const tg = this.ctx.createGain();
+      tg.gain.setValueAtTime(0.0001, now);
+      tg.gain.linearRampToValueAtTime(0.048, now + 0.036);
+      tg.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+      thud.connect(tg);
+      tg.connect(this.stepsGain);
+      thud.start(now);
+      thud.stop(now + 0.17);
+
+      const sand = this.ctx.createBufferSource();
+      sand.buffer = this.noiseBuffer;
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 840 + Math.random() * 240;
+      lp.Q.value = 0.65;
+      const sg = this.ctx.createGain();
+      sg.gain.setValueAtTime(0.0001, now);
+      sg.gain.linearRampToValueAtTime(0.15 + Math.random() * 0.03, now + 0.048);
+      sg.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+      sand.connect(lp);
+      lp.connect(sg);
+      sg.connect(this.stepsGain);
+      sand.start(now, Math.random() * 3.1, 0.26);
+      return;
+    }
+
     const thud=this.ctx.createOscillator(); thud.type='sine';
-    const bf=(isMeadow ? 56 : isLaPush ? 62 : isRoad ? 82 : isRocky ? 76 : 68)+Math.random()*14;
+    const bf=(isMeadow ? 56 : isRoad ? 82 : isRocky ? 76 : 68)+Math.random()*14;
     thud.frequency.setValueAtTime(bf,now); thud.frequency.exponentialRampToValueAtTime(isRoad ? 34 : isRocky ? 32 : 28,now+0.11);
     const tg=this.ctx.createGain();
-    tg.gain.setValueAtTime(0.001,now); tg.gain.linearRampToValueAtTime(isMeadow ? 0.11 : isLaPush ? 0.14 : isRoad ? 0.25 : 0.22,now+0.015);
+    tg.gain.setValueAtTime(0.001,now); tg.gain.linearRampToValueAtTime(isMeadow ? 0.11 : isRoad ? 0.25 : 0.22,now+0.015);
     tg.gain.exponentialRampToValueAtTime(0.001,now+(isRoad ? 0.10 : 0.13));
     thud.connect(tg); tg.connect(this.stepsGain); thud.start(now); thud.stop(now+0.14);
     const cr=this.ctx.createBufferSource(); cr.buffer=this.noiseBuffer;
     const f=this.ctx.createBiquadFilter(); f.type='bandpass';
-    f.frequency.value=(isMeadow ? 1700 : isLaPush ? 1450 : isRoad ? 1480 : isRocky ? 1360 : 1100)+Math.random()*650; f.Q.value=isMeadow ? 1.1 : isLaPush ? 1.0 : isRoad ? 1.8 : isRocky ? 1.65 : 1.4;
+    f.frequency.value=(isMeadow ? 1700 : isRoad ? 1480 : isRocky ? 1360 : 1100)+Math.random()*650; f.Q.value=isMeadow ? 1.1 : isRoad ? 1.8 : isRocky ? 1.65 : 1.4;
     const cg=this.ctx.createGain();
-    cg.gain.setValueAtTime(0.001,now); cg.gain.linearRampToValueAtTime((isMeadow ? 0.18 : isLaPush ? 0.22 : isRoad ? 0.24 : 0.28)+Math.random()*0.07,now+0.025);
+    cg.gain.setValueAtTime(0.001,now); cg.gain.linearRampToValueAtTime((isMeadow ? 0.18 : isRoad ? 0.24 : 0.28)+Math.random()*0.07,now+0.025);
     cg.gain.exponentialRampToValueAtTime(0.001,now+(isRoad ? 0.14 : 0.19));
     cr.connect(f); f.connect(cg); cg.connect(this.stepsGain);
     cr.start(now,Math.random()*3.2,0.22);
