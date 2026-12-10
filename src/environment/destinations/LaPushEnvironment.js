@@ -1867,7 +1867,7 @@ export class LaPushEnvironment {
 
     // Light inner coastal conifer line (65 trees along the forest boundary)
     for (let i = 0; i < 65; i++) {
-      const z = -54.0 + (i / 64) * 108.0 + (rand() - 0.5) * 0.8;
+      const z = -50.0 + (i / 64) * 100.0 + (rand() - 0.5) * 0.8;
       const edgeX = getLaPushForestEdgeX(z);
       const depth = 1.4 + rand() * 3.6;
       const x = edgeX - depth;
@@ -1879,6 +1879,25 @@ export class LaPushEnvironment {
         rotY: rand() * Math.PI * 2,
         tier: 0
       });
+    }
+
+    // 3D evergreen headland wrap closing off both north (-Z) and south (+Z) beach ends naturally
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 10; i++) {
+        const frac = i / 9;
+        const hz = side * (45.0 + frac * 8.5 + (rand() - 0.5) * 1.4);
+        const edgeX = getLaPushForestEdgeX(hz);
+        const shoreX = getLaPushShorelineX(hz);
+        const hx = THREE.MathUtils.lerp(edgeX - 3.5, shoreX - 3.0, frac * 0.85) + (rand() - 0.5) * 1.6;
+        if (!isClearOfOverlookCorridor(hx, hz, 0.28)) continue;
+        treeItems.push({
+          x: hx,
+          z: hz,
+          scale: (0.86 - frac * 0.28) * (0.88 + rand() * 0.24),
+          rotY: rand() * Math.PI * 2,
+          tier: 0
+        });
+      }
     }
 
     const treeTrunkGeo = new THREE.CylinderGeometry(0.18, 0.44, 22, 7);
@@ -1915,11 +1934,22 @@ export class LaPushEnvironment {
     // 2. Young sub-canopy saplings filling lower trunk gaps near the front boundary & return corridor (lightweight)
     const sapItems = [];
     for (let i = 0; i < 92; i++) {
-      const z = -54.0 + (i / 91) * 108.0 + (rand() - 0.5) * 0.9;
+      const z = -50.0 + (i / 91) * 100.0 + (rand() - 0.5) * 0.9;
       const edgeX = getLaPushForestEdgeX(z);
       const x = edgeX - (0.65 + rand() * 5.2);
       if (!isClearOfOverlookCorridor(x, z, 0.22)) continue;
       sapItems.push({ x, z, scale: 0.65 + rand() * 0.52, rotY: rand() * Math.PI * 2 });
+    }
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 12; i++) {
+        const frac = i / 11;
+        const hz = side * (45.2 + frac * 8.2 + (rand() - 0.5) * 1.4);
+        const edgeX = getLaPushForestEdgeX(hz);
+        const shoreX = getLaPushShorelineX(hz);
+        const hx = THREE.MathUtils.lerp(edgeX - 2.0, shoreX - 1.5, frac * 0.9) + (rand() - 0.5) * 1.5;
+        if (!isClearOfOverlookCorridor(hx, hz, 0.25)) continue;
+        sapItems.push({ x: hx, z: hz, scale: (0.82 - frac * 0.24) * (0.8 + rand() * 0.35), rotY: rand() * Math.PI * 2 });
+      }
     }
     // Line the shaded return woodland trail cheeks tightly with saplings
     for (let step = 0; step <= 8; step++) {
@@ -2181,72 +2211,70 @@ export class LaPushEnvironment {
 
     const rand = createSeededRandom(variant === 'far' ? 19073 : 42019);
 
-    // Back ridge spires (softer, cool dark charcoal-olive)
-    const farCount = 16;
+    // Back ridge conifers (soft irregular evergreen plumes, zero stiff geometric spikes)
+    const farCount = 18;
     for (let i = 0; i < farCount; i++) {
-      const cx = (i / farCount) * w + (rand() - 0.5) * 32;
-      const top = 16 + rand() * 58;
-      const span = 58 + rand() * 34;
-      const trunkTone = variant === 'far' ? 'rgba(20, 30, 27, 0.72)' : 'rgba(13, 21, 18, 0.86)';
+      const cx = (i / farCount) * w + (rand() - 0.5) * 28;
+      const top = 22 + rand() * 56;
+      const span = 64 + rand() * 38;
+      const trunkTone = variant === 'far' ? 'rgba(20, 30, 27, 0.68)' : 'rgba(13, 21, 18, 0.84)';
       ctx.fillStyle = trunkTone;
       ctx.fillRect(cx - 3, top + 24, 6, h - top - 24);
 
-      const tiers = 15;
+      const tiers = 14;
       for (let t = 0; t < tiers; t++) {
         const frac = t / (tiers - 1);
-        const yTop = top + frac * (h - top - 26);
-        const tierH = 26 + frac * 18;
-        const halfW = (0.10 + Math.pow(frac, 0.85) * 0.90) * span * 0.56;
-        const alpha = (variant === 'far' ? 0.52 : 0.64) + frac * 0.30;
+        const yCenter = top + 10 + frac * (h - top - 34);
+        const halfW = (0.14 + Math.pow(frac, 0.80) * 0.86) * span * 0.58;
+        const alpha = (variant === 'far' ? 0.38 : 0.52) + frac * 0.28;
         ctx.fillStyle = variant === 'far'
           ? `rgba(22, 32, 29, ${alpha.toFixed(2)})`
           : `rgba(15, 24, 20, ${alpha.toFixed(2)})`;
-        ctx.beginPath();
-        ctx.moveTo(cx, yTop);
-        ctx.lineTo(cx - halfW * 0.65, yTop + tierH * 0.62);
-        ctx.lineTo(cx - halfW, yTop + tierH);
-        ctx.lineTo(cx - halfW * 0.18, yTop + tierH * 0.78);
-        ctx.lineTo(cx + halfW * 0.18, yTop + tierH * 0.78);
-        ctx.lineTo(cx + halfW, yTop + tierH);
-        ctx.lineTo(cx + halfW * 0.65, yTop + tierH * 0.62);
-        ctx.closePath();
-        ctx.fill();
+        const tufts = 5;
+        for (let k = 0; k < tufts; k++) {
+          const ox = ((k / (tufts - 1)) - 0.5) * halfW * 1.45 + (rand() - 0.5) * 8;
+          const oy = Math.abs(ox) * 0.22 + (rand() - 0.5) * 7;
+          const rx = (12 + frac * 16) * (0.75 + rand() * 0.45);
+          const ry = (8 + frac * 9) * (0.75 + rand() * 0.4);
+          ctx.beginPath();
+          ctx.ellipse(cx + ox, yCenter + oy, rx, ry, (ox < 0 ? -0.25 : 0.25), 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
     }
 
-    // Near mature Douglas fir & western hemlock layer with crisp drooping bough silhouettes & dark visible trunks
-    const nearCount = 11;
+    // Near mature Douglas fir & western hemlock layer with organic drooping foliage masses
+    const nearCount = 13;
     for (let i = 0; i < nearCount; i++) {
-      const cx = ((i + 0.5) / nearCount) * w + (rand() - 0.5) * 28;
-      const top = 8 + (i % 3) * 22 + rand() * 18;
-      const span = 68 + rand() * 34;
+      const cx = ((i + 0.5) / nearCount) * w + (rand() - 0.5) * 26;
+      const top = 12 + (i % 3) * 20 + rand() * 18;
+      const span = 76 + rand() * 36;
 
-      const trunkGrad = ctx.createLinearGradient(0, top + 20, 0, h);
-      trunkGrad.addColorStop(0, 'rgba(11, 17, 14, 0.78)');
-      trunkGrad.addColorStop(1, 'rgba(6, 10, 8, 0.96)');
+      const trunkGrad = ctx.createLinearGradient(0, top + 22, 0, h);
+      trunkGrad.addColorStop(0, 'rgba(11, 17, 14, 0.72)');
+      trunkGrad.addColorStop(1, 'rgba(6, 10, 8, 0.94)');
       ctx.fillStyle = trunkGrad;
-      ctx.fillRect(cx - 5, top + 20, 10, h - top - 20);
+      ctx.fillRect(cx - 5, top + 22, 10, h - top - 22);
 
       const tiers = 16;
       for (let t = 0; t < tiers; t++) {
         const frac = t / (tiers - 1);
-        const yTop = top + frac * (h - top - 20);
-        const tierH = 28 + frac * 20;
-        const halfW = (0.11 + Math.pow(frac, 0.82) * 0.89) * span * 0.62;
-        const alpha = 0.72 + frac * 0.25;
+        const yCenter = top + 12 + frac * (h - top - 26);
+        const halfW = (0.14 + Math.pow(frac, 0.78) * 0.86) * span * 0.64;
+        const alpha = 0.54 + frac * 0.30;
         ctx.fillStyle = variant === 'far'
           ? `rgba(16, 25, 22, ${alpha.toFixed(2)})`
           : `rgba(10, 17, 14, ${alpha.toFixed(2)})`;
-        ctx.beginPath();
-        ctx.moveTo(cx, yTop);
-        ctx.lineTo(cx - halfW * 0.72, yTop + tierH * 0.58);
-        ctx.lineTo(cx - halfW, yTop + tierH);
-        ctx.lineTo(cx - halfW * 0.20, yTop + tierH * 0.80);
-        ctx.lineTo(cx + halfW * 0.20, yTop + tierH * 0.80);
-        ctx.lineTo(cx + halfW, yTop + tierH);
-        ctx.lineTo(cx + halfW * 0.72, yTop + tierH * 0.58);
-        ctx.closePath();
-        ctx.fill();
+        const tufts = 6;
+        for (let k = 0; k < tufts; k++) {
+          const ox = ((k / (tufts - 1)) - 0.5) * halfW * 1.5 + (rand() - 0.5) * 9;
+          const oy = Math.abs(ox) * 0.24 + (rand() - 0.5) * 8;
+          const rx = (13 + frac * 18) * (0.75 + rand() * 0.45);
+          const ry = (9 + frac * 10) * (0.75 + rand() * 0.42);
+          ctx.beginPath();
+          ctx.ellipse(cx + ox, yCenter + oy, rx, ry, (ox < 0 ? -0.3 : 0.3), 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
     }
 
@@ -2278,8 +2306,8 @@ export class LaPushEnvironment {
 
     // Layer 2a: Lightweight overlapping dark tree trunks behind inner coastal conifers (creates deep vertical trunk density)
     const darkTrunkItems = [];
-    for (let i = 0; i < 115; i++) {
-      const z = -58.0 + (i / 114) * 116.0 + (rand() - 0.5) * 1.1;
+    for (let i = 0; i < 105; i++) {
+      const z = -47.5 + (i / 104) * 95.0 + (rand() - 0.5) * 1.0;
       const edgeX = getLaPushForestEdgeX(z);
       const depth = 4.6 + rand() * 11.2;
       const x = edgeX - depth;
@@ -2328,21 +2356,22 @@ export class LaPushEnvironment {
     this._silhouetteMats.push(midCardMat);
 
     const midCardItems = [];
-    for (let i = 0; i < 108; i++) {
-      const z = -58.0 + (i / 107) * 116.0 + (rand() - 0.5) * 0.9;
+    for (let i = 0; i < 96; i++) {
+      const z = -47.0 + (i / 95) * 94.0 + (rand() - 0.5) * 0.8;
       const edgeX = getLaPushForestEdgeX(z);
       const depth = 5.4 + rand() * 10.6;
       const x = edgeX - depth;
       if (!isClearOfOverlookCorridor(x, z, 0.28)) continue;
-      // Orient mostly tangential to the cove arc with slight organic jitter
+      // Taper height smoothly near the north/south headland tips so cards never protrude past 3D trees
+      const tipScale = 1.0 - smoothstep(Math.abs(z), 36.0, 47.5) * 0.45;
       const nextEdgeX = getLaPushForestEdgeX(z + 2.0);
       const tangentYaw = Math.atan2(nextEdgeX - edgeX, 2.0) + Math.PI * 0.5;
       midCardItems.push({
         x,
         z,
         sx: 0.88 + rand() * 0.44,
-        sy: 0.86 + rand() * 0.42,
-        rotY: tangentYaw + (rand() - 0.5) * 0.52
+        sy: (0.86 + rand() * 0.42) * tipScale,
+        rotY: tangentYaw + (rand() - 0.5) * 0.45
       });
     }
     const midCardMesh = new THREE.InstancedMesh(midCardGeo, midCardMat, midCardItems.length);
@@ -2361,7 +2390,7 @@ export class LaPushEnvironment {
     midCardMesh.frustumCulled = false;
     this.vegetationGroup.add(midCardMesh);
 
-    // Layer 3: Dual continuous misty horizon curtains sealing 100% of sky gaps in far atmospheric haze
+    // Layer 3: Dual continuous misty horizon curtains curving softly behind the headland trees & tapering into terrain
     const buildCurtain = (depthOffset, baseHeight, baseHex, fogBlend, opacity, tex, skipReturnGap) => {
       const mat = new THREE.MeshBasicMaterial({
         map: tex,
@@ -2384,19 +2413,21 @@ export class LaPushEnvironment {
 
       for (let i = 0; i <= segs; i++) {
         const t = i / segs;
-        const wz = -60.0 + t * 120.0;
+        const wz = -55.0 + t * 110.0;
         const edgeX = getLaPushForestEdgeX(wz);
-        const endHook = smoothstep(Math.abs(wz), LA_PUSH_COVE_HALF_SPAN_Z - 1.5, LA_PUSH_COVE_HALF_SPAN_Z + 11.5);
-        const wx = edgeX - depthOffset + endHook * (depthOffset + 13.0);
-        const wy = getLaPushTerrainHeight(wx, wz) - 2.4;
-        const h = baseHeight + smoothstep(-wz, 20.0, 50.0) * 6.5;
+        // Tuck the far ends gently behind (-X) the 3D headland trees & taper down into terrain so no flat edge shows
+        const endPull = smoothstep(Math.abs(wz), 38.0, 54.5);
+        const wx = edgeX - depthOffset - endPull * 9.5;
+        const wy = getLaPushTerrainHeight(wx, wz) - 2.4 - endPull * 5.0;
+        const endTaper = 1.0 - smoothstep(Math.abs(wz), 39.0, 54.5) * 0.92;
+        const h = (baseHeight + smoothstep(-wz, 20.0, 48.0) * 5.5) * endTaper;
 
         positions.push(wx, wy, wz);
         positions.push(wx, wy + h, wz);
         uvs.push(t * 10.5, 0, t * 10.5, 1);
 
         if (i > 0) {
-          const prevZ = -60.0 + ((i - 1) / segs) * 120.0;
+          const prevZ = -55.0 + ((i - 1) / segs) * 110.0;
           const midZ = (wz + prevZ) * 0.5;
           const midX = getLaPushForestEdgeX(midZ) - depthOffset;
           if (skipReturnGap && !isClearOfOverlookCorridor(midX, midZ, 0.25) && midZ > 36.0 && midZ < 45.0) {
