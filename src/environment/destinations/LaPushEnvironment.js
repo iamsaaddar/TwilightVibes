@@ -1134,19 +1134,25 @@ export class LaPushEnvironment {
     });
     this._trackWetMat(stackMat, 0.34, 0x2e3539);
 
-    // North headland basalt spur + dramatic La Push sea stack island + jagged offshore skerries
+    // North headland basalt spur + left sea stack island + larger right far-back rock mountain + skerries
     const formations = [
       // North headland rocky point stepping into surf (connects forest arm cleanly to sea)
       { x: 24.5, y: 1.6, z: -51.5, sx: 8.6, sy: 6.2, sz: 7.4, rotY: 0.4, foamR: 9.2 },
       { x: 31.8, y: 0.2, z: -49.2, sx: 5.4, sy: 3.4, sz: 4.8, rotY: 1.8, foamR: 6.2 },
-      // Iconic dramatic right-side La Push sea stack island (matching reference photo silhouette)
+      // Iconic dramatic left-side La Push sea stack island
       { x: 59.0, y: 4.2, z: -44.2, sx: 8.2, sy: 10.6, sz: 7.2, rotY: 0.9, foamR: 11.4 },
       { x: 64.2, y: 1.4, z: -42.0, sx: 4.4, sy: 4.6, sz: 4.2, rotY: 2.3, foamR: 6.0 },
-      // Low jagged coastal skerries & reef rocks catching wave break
+      // Larger right far-back sloped sea stack mountain (wedge ridge massif + shoulder + shore buttress)
+      { x: 78.0, y: 4.8, z: 48.0, sx: 11.0, sy: 14.2, sz: 9.2, rotY: 2.15, foamR: 14.0 },
+      { x: 71.2, y: 2.0, z: 43.4, sx: 8.6, sy: 9.2, sz: 7.4, rotY: 0.85, foamR: 10.5 },
+      { x: 66.4, y: 0.4, z: 40.6, sx: 5.8, sy: 4.8, sz: 5.2, rotY: 1.55, foamR: 7.2 },
+      // Low jagged coastal skerries & distant horizon rock needles catching wave break
       { x: 41.5, y: -0.35, z: -33.0, sx: 3.2, sy: 1.8, sz: 2.8, rotY: 1.2, foamR: 4.6 },
       { x: 47.8, y: -0.20, z: -46.2, sx: 3.6, sy: 2.1, sz: 3.2, rotY: 2.6, foamR: 4.8 },
       { x: 52.0, y: -0.42, z: -36.5, sx: 2.4, sy: 1.4, sz: 2.2, rotY: 0.5, foamR: 3.8 },
-      { x: 73.5, y: -0.15, z: -34.5, sx: 3.5, sy: 2.2, sz: 3.0, rotY: 1.9, foamR: 4.8 }
+      { x: 73.5, y: -0.15, z: -34.5, sx: 3.5, sy: 2.2, sz: 3.0, rotY: 1.9, foamR: 4.8 },
+      { x: 98.0, y: 0.6, z: 31.0, sx: 3.4, sy: 4.2, sz: 2.8, rotY: 1.1, foamR: 5.0 },
+      { x: 103.5, y: 0.1, z: 34.5, sx: 2.2, sy: 2.6, sz: 2.0, rotY: 2.4, foamR: 3.6 }
     ];
 
     const stackMesh = new THREE.InstancedMesh(stackGeo, stackMat, formations.length);
@@ -1158,7 +1164,7 @@ export class LaPushEnvironment {
       d.scale.set(it.sx, it.sy, it.sz);
       d.updateMatrix();
       stackMesh.setMatrixAt(i, d.matrix);
-      col.setHSL(0.55, 0.08, i === 2 ? 0.28 : 0.24 + (i % 3) * 0.04);
+      col.setHSL(0.55, 0.08, (i === 2 || i === 4) ? 0.28 : 0.24 + (i % 3) * 0.04);
       stackMesh.setColorAt(i, col);
       this._waterFoamRocks.push({ x: it.x, z: it.z, radius: it.foamR });
     });
@@ -1167,13 +1173,23 @@ export class LaPushEnvironment {
     stackMesh.frustumCulled = false;
     this.waterGroup.add(stackMesh);
 
-    // Small wind-sculpted evergreens perched on the summit of the main sea stack (matching reference)
+    // Wind-sculpted evergreens perched on both the left sea stack and the larger right far-back ridge
     const capTrees = [
+      // Left sea stack summit trees
       { x: 57.6, y: 11.4, z: -45.0, s: 0.34, rotY: 0.4 },
       { x: 59.2, y: 12.1, z: -44.2, s: 0.42, rotY: 1.5 },
       { x: 60.4, y: 11.6, z: -43.5, s: 0.32, rotY: 2.6 },
       { x: 58.4, y: 11.1, z: -42.8, s: 0.28, rotY: 0.9 },
-      { x: 61.1, y: 10.6, z: -44.9, s: 0.26, rotY: 2.1 }
+      { x: 61.1, y: 10.6, z: -44.9, s: 0.26, rotY: 2.1 },
+      // Right far-back sloped mountain ridge cascading evergreens (shoulder -> summit crest)
+      { x: 70.6, y: 10.8, z: 42.8, s: 0.30, rotY: 0.6 },
+      { x: 72.1, y: 11.8, z: 43.8, s: 0.36, rotY: 1.9 },
+      { x: 73.6, y: 13.0, z: 45.0, s: 0.38, rotY: 2.7 },
+      { x: 75.2, y: 15.2, z: 46.1, s: 0.42, rotY: 1.1 },
+      { x: 76.6, y: 17.6, z: 47.0, s: 0.45, rotY: 2.3 },
+      { x: 78.0, y: 19.3, z: 48.0, s: 0.50, rotY: 0.8 },
+      { x: 79.3, y: 18.4, z: 48.7, s: 0.44, rotY: 1.7 },
+      { x: 77.4, y: 18.6, z: 49.0, s: 0.40, rotY: 2.9 }
     ];
     const capTrunkGeo = new THREE.CylinderGeometry(0.14, 0.34, 15.0, 5);
     capTrunkGeo.translate(0, 7.5, 0);
