@@ -40,11 +40,11 @@ export class HUD {
   setAssetsReady() {
     if (this.startBtn) {
       this.startBtn.disabled = false;
-      this.startBtn.className = 'w-full py-3.5 px-6 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 active:scale-[0.99] border border-emerald-400/30 text-emerald-100 font-medium text-sm tracking-wide transition-all shadow-lg shadow-emerald-950/50 cursor-pointer';
-      this.startBtn.textContent = 'Enter Forest & Enable Audio [Enter]';
+      this.startBtn.className = 'w-full py-4 px-8 rounded-lg bg-[#8B101B] hover:bg-[#a21320] active:scale-[0.99] border border-red-900/50 text-slate-100 font-serif tracking-wider text-base transition-all duration-300 shadow-[0_0_25px_rgba(139,16,27,0.35)] hover:shadow-[0_0_35px_rgba(139,16,27,0.65)] cursor-pointer';
+      this.startBtn.textContent = 'Enter Forest';
     }
     if (this.loadingLabel) {
-      this.loadingLabel.textContent = 'Ready · Press [Enter] or click to begin walk';
+      this.loadingLabel.textContent = 'Ready · Press Enter to begin';
     }
   }
 

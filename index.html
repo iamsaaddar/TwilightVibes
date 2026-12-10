@@ -24,20 +24,28 @@
   <div id="transition-veil" class="fixed inset-0 pointer-events-none z-30" style="opacity: 0; background: radial-gradient(circle at center, rgba(226,238,244,0.96) 0%, rgba(186,210,224,0.98) 65%, rgba(145,174,192,1) 100%);"></div>
   <div class="fixed inset-0 pointer-events-none z-10" style="background: radial-gradient(circle at center, transparent 60%, rgba(10,18,22,0.56) 100%);"></div>
 
-  <div id="welcome-overlay" class="fixed inset-0 z-40 flex items-center justify-center bg-[#070d12]/85 backdrop-blur-xl transition-opacity duration-700">
-    <div class="glass-panel rounded-2xl p-8 max-w-md w-full mx-4 text-center space-y-5">
-      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-950/60 border border-emerald-700/30 text-xs font-mono text-emerald-300/90">
-        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-        47.9390° N, 124.3855° W · FORKS, WA
+  <div id="welcome-overlay" class="fixed inset-0 z-40 flex items-center justify-center bg-[#070b0e] transition-opacity duration-700">
+    <!-- Subtle drifting fog background animation layer -->
+    <div class="absolute inset-0 pointer-events-none opacity-40 overflow-hidden">
+      <div class="absolute -inset-[50%] bg-[radial-gradient(ellipse_at_center,rgba(40,65,75,0.25)_0%,transparent_70%)] animate-[pulse_8s_ease-in-out_infinite]"></div>
+      <div class="absolute inset-0 bg-[linear-gradient(to_bottom,rgba(11,19,26,0.85)_0%,rgba(7,11,14,0.96)_100%)]"></div>
+    </div>
+
+    <div class="relative z-10 max-w-xl w-full mx-6 text-center space-y-8 px-4">
+      <div class="space-y-4">
+        <!-- Title with subtle silver-white gradient texture -->
+        <h1 class="text-4xl sm:text-6xl font-serif font-light tracking-wide text-transparent bg-clip-text bg-gradient-to-b from-slate-100 via-slate-200 to-slate-400 drop-shadow-[0_2px_15px_rgba(255,255,255,0.12)]">Twilight Forest</h1>
+        <!-- Italic serif quote -->
+        <p class="text-base sm:text-lg font-serif italic text-slate-300/85 tracking-wide max-w-lg mx-auto leading-relaxed">&ldquo;Twilight, again. Another ending. No matter how perfect the day is, it always has to end.&rdquo;</p>
       </div>
-      <h1 class="text-2xl font-medium tracking-tight text-slate-100">Photoreal Twilight Forest</h1>
-      <p class="text-sm text-slate-300/80 leading-relaxed">PBR bark, damp forest floor, alpha-cut fir branches and sword ferns, lit by volumetric god rays. Ambient forest audio and synced footsteps remain.</p>
-      <div class="w-full bg-slate-800/60 rounded-full h-1.5 overflow-hidden">
-        <div id="loading-bar" class="loading-bar h-full bg-emerald-400/80 rounded-full" style="width: 0%;"></div>
+
+      <div class="pt-2 space-y-4 max-w-xs mx-auto">
+        <button id="start-btn" disabled class="w-full py-4 px-8 rounded-lg bg-[#8B101B]/70 hover:bg-[#8B101B] border border-red-950/40 text-slate-200/50 font-serif tracking-wider text-base cursor-not-allowed transition-all duration-300 shadow-[0_0_20px_rgba(139,16,27,0.15)] hover:shadow-[0_0_30px_rgba(139,16,27,0.45)]">Preparing Forest…</button>
+        <div id="loading-label" class="text-xs font-serif italic text-slate-400 tracking-wide">Loading atmosphere…</div>
+        <div class="w-full bg-slate-900/80 rounded-full h-1 overflow-hidden max-w-[200px] mx-auto">
+          <div id="loading-bar" class="loading-bar h-full bg-[#8B101B] rounded-full" style="width: 0%;"></div>
+        </div>
       </div>
-      <div id="loading-label" class="text-[11px] font-mono text-slate-400">Loading CC0 assets from Poly Haven…</div>
-      <button id="start-btn" disabled class="w-full py-3.5 px-6 rounded-xl bg-emerald-500/10 border border-emerald-400/20 text-emerald-200/50 font-medium text-sm tracking-wide cursor-not-allowed transition-all">Preparing Forest…</button>
-      <p class="text-[11px] text-slate-400/70 font-mono">Press [H] hide HUD · Drag mouse to look · WASD in manual mode</p>
     </div>
   </div>
 
