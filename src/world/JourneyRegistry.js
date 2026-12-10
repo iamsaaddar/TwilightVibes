@@ -29,13 +29,28 @@ export const JOURNEY_REGISTRY = {
   },
   'downhill-path': {
     id: 'downhill-path',
-    title: 'Wet Rocky Ravine',
+    title: 'Steep Rocky Ravine',
     subtitleSuffix: 'Downward Narrow Trail',
     branchId: 'right',
     keepWarm: false,
     async create({ scene, renderer, textures, mood }) {
       const { DownhillEnvironment } = await import('../environment/journeys/DownhillEnvironment.js');
       return new DownhillEnvironment(scene, renderer, textures, mood);
+    }
+  },
+  'la-push': {
+    id: 'la-push',
+    title: 'La Push Coastal Cove',
+    subtitleSuffix: 'First Beach Cove',
+    branchId: null,
+    keepWarm: false,
+    async preload(renderer, textures, onProgress) {
+      const { preloadLaPushTextures } = await import('../environment/destinations/LaPushAssets.js');
+      return preloadLaPushTextures(renderer, textures, onProgress);
+    },
+    async create({ scene, renderer, textures, mood }) {
+      const { LaPushEnvironment } = await import('../environment/destinations/LaPushEnvironment.js');
+      return new LaPushEnvironment(scene, renderer, textures, mood);
     }
   },
   'lonely-road': {

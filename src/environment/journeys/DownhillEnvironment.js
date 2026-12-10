@@ -5,6 +5,7 @@ import { createCrossCardGeometry, getCrownTextures } from '../Vegetation.js';
 import { DownhillNavigation } from './DownhillNavigation.js';
 import {
   DOWNHILL_ARCH_S,
+  DOWNHILL_ARCH_TRIGGER_S,
   DOWNHILL_END_Z,
   DOWNHILL_ENTRY_SPAWN_S,
   DOWNHILL_PATH,
@@ -365,7 +366,21 @@ export class DownhillEnvironment {
         entry: { branchId: 'right', s: 7.8 }
       };
     }
-    // Twin-tree bright archway is the endpoint for now; destination portal hook will attach here later.
+    if (proj.s >= DOWNHILL_ARCH_TRIGGER_S && proj.dist <= 2.1) {
+      return {
+        type: 'transformation-gate',
+        veilStyle: 'bright',
+        sourceId: this.id,
+        targetId: 'la-push',
+        entryPoint: 'entrance',
+        badge: '47.90° N · Quileute Coastline',
+        title: 'La Push Coastal Cove',
+        description: 'Beyond the glowing archway lies a secluded Pacific Northwest C-shaped cove wrapped in dense evergreen rainforest. Coastal textures load into memory during this crossing.',
+        preparingLabel: 'Preparing La Push Cove…',
+        primaryLabel: 'Enter La Push Coastal Cove',
+        readyHint: 'Press [Enter] to step onto the coastal overlook'
+      };
+    }
     return null;
   }
 

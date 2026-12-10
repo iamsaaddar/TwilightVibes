@@ -132,6 +132,7 @@ export class ForestSimulation {
       window.skipToRavineEnd = () => this.skipToRavineEnd();
       window.skipToLonelyRoad = () => this.skipToLonelyRoad();
       window.skipToMeadow = () => this.skipToMeadow();
+      window.skipToLaPush = () => this.skipToLaPush();
       window.skipToBellaHouse = () => this.skipToBellaHouse();
       window.dispatchEvent(new Event('forest-ready'));
     }).catch((err) => {
@@ -363,6 +364,14 @@ export class ForestSimulation {
     this.beginFromStartMenu();
     await this.envManager.prepareEnvironment('meadow');
     this.envManager.activateCachedImmediate('meadow', null, this.highDetail);
+    return true;
+  }
+
+  async skipToLaPush() {
+    if (!this.ready || !this.envManager || !this.postProcessing) return false;
+    this.beginFromStartMenu();
+    await this.envManager.prepareEnvironment('la-push');
+    this.envManager.activateCachedImmediate('la-push', null, this.highDetail);
     return true;
   }
 

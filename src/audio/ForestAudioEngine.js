@@ -91,24 +91,25 @@ export class ForestAudioEngine {
     this.envProfile = profile;
     const isMeadow = profile === 'meadow';
     const isBella = profile === 'bella-house';
+    const isLaPush = profile === 'la-push';
     this.progressions = (isMeadow || isBella) ? this.meadowProgressions : this.forestProgressions;
     if (!this.initialized || !this.ctx) return;
     const now = this.ctx.currentTime;
-    const rainBase = isMeadow ? 0.02 : isBella ? 0.14 : 0.42;
+    const rainBase = isMeadow ? 0.02 : isLaPush ? 0.04 : isBella ? 0.14 : 0.42;
     const rainTarget = this._rainMoodBoost > 0
-      ? (isMeadow ? 0.28 : isBella ? 0.46 : 0.64)
+      ? (isMeadow ? 0.28 : isLaPush ? 0.48 : isBella ? 0.46 : 0.64)
       : rainBase;
     if (this.rainGain) {
       this.rainGain.gain.setTargetAtTime(rainTarget, now, 0.65);
     }
     if (this.windGain) {
-      this.windGain.gain.setTargetAtTime(isMeadow ? 0.48 : isBella ? 0.56 : 0.85, now, 0.65);
+      this.windGain.gain.setTargetAtTime(isMeadow ? 0.48 : isLaPush ? 0.96 : isBella ? 0.56 : 0.85, now, 0.65);
     }
     if (this.windFilter) {
-      this.windFilter.frequency.setTargetAtTime(isMeadow ? 460 : isBella ? 380 : 320, now, 0.65);
+      this.windFilter.frequency.setTargetAtTime(isMeadow ? 460 : isLaPush ? 390 : isBella ? 380 : 320, now, 0.65);
     }
     if (this.vinylGain) {
-      this.vinylGain.gain.setTargetAtTime(isMeadow ? 0.14 : isBella ? 0.18 : 0.25, now, 0.65);
+      this.vinylGain.gain.setTargetAtTime(isMeadow ? 0.14 : isLaPush ? 0.16 : isBella ? 0.18 : 0.25, now, 0.65);
     }
   }
   startLofiChords() {
@@ -142,20 +143,21 @@ export class ForestAudioEngine {
     if(!this.initialized||!this.ctx||this.isMuted) return;
     const now=this.ctx.currentTime;
     const isMeadow = this.envProfile === 'meadow';
+    const isLaPush = this.envProfile === 'la-push';
     const isRoad = this.envProfile === 'lonely-road' || this.envProfile === 'bella-house';
     const isRocky = this.envProfile === 'downhill-path' || this.envProfile === 'uphill-path';
     const thud=this.ctx.createOscillator(); thud.type='sine';
-    const bf=(isMeadow ? 56 : isRoad ? 82 : isRocky ? 76 : 68)+Math.random()*14;
+    const bf=(isMeadow ? 56 : isLaPush ? 62 : isRoad ? 82 : isRocky ? 76 : 68)+Math.random()*14;
     thud.frequency.setValueAtTime(bf,now); thud.frequency.exponentialRampToValueAtTime(isRoad ? 34 : isRocky ? 32 : 28,now+0.11);
     const tg=this.ctx.createGain();
-    tg.gain.setValueAtTime(0.001,now); tg.gain.linearRampToValueAtTime(isMeadow ? 0.11 : isRoad ? 0.25 : 0.22,now+0.015);
+    tg.gain.setValueAtTime(0.001,now); tg.gain.linearRampToValueAtTime(isMeadow ? 0.11 : isLaPush ? 0.14 : isRoad ? 0.25 : 0.22,now+0.015);
     tg.gain.exponentialRampToValueAtTime(0.001,now+(isRoad ? 0.10 : 0.13));
     thud.connect(tg); tg.connect(this.stepsGain); thud.start(now); thud.stop(now+0.14);
     const cr=this.ctx.createBufferSource(); cr.buffer=this.noiseBuffer;
     const f=this.ctx.createBiquadFilter(); f.type='bandpass';
-    f.frequency.value=(isMeadow ? 1700 : isRoad ? 1480 : isRocky ? 1360 : 1100)+Math.random()*650; f.Q.value=isMeadow ? 1.1 : isRoad ? 1.8 : isRocky ? 1.65 : 1.4;
+    f.frequency.value=(isMeadow ? 1700 : isLaPush ? 1450 : isRoad ? 1480 : isRocky ? 1360 : 1100)+Math.random()*650; f.Q.value=isMeadow ? 1.1 : isLaPush ? 1.0 : isRoad ? 1.8 : isRocky ? 1.65 : 1.4;
     const cg=this.ctx.createGain();
-    cg.gain.setValueAtTime(0.001,now); cg.gain.linearRampToValueAtTime((isMeadow ? 0.18 : isRoad ? 0.24 : 0.28)+Math.random()*0.07,now+0.025);
+    cg.gain.setValueAtTime(0.001,now); cg.gain.linearRampToValueAtTime((isMeadow ? 0.18 : isLaPush ? 0.22 : isRoad ? 0.24 : 0.28)+Math.random()*0.07,now+0.025);
     cg.gain.exponentialRampToValueAtTime(0.001,now+(isRoad ? 0.14 : 0.19));
     cr.connect(f); f.connect(cg); cg.connect(this.stepsGain);
     cr.start(now,Math.random()*3.2,0.22);

@@ -167,7 +167,7 @@ export class EnvironmentManager {
       this.transitionState = 'gate_fading_out';
       this._activeGatePortal = portal;
       this.runtime.player.setMovementLocked(true);
-      this._setVeilStyle('cavern');
+      this._setVeilStyle(portal.veilStyle || 'cavern');
       return;
     }
     if (!portal.targetId) return;
@@ -276,6 +276,8 @@ export class EnvironmentManager {
     if (!this._veilEl) return;
     if (mode === 'cavern') {
       this._veilEl.style.background = 'radial-gradient(circle at center, rgba(18,30,38,0.96) 0%, rgba(10,18,24,0.98) 65%, rgba(6,10,14,1) 100%)';
+    } else if (mode === 'bright') {
+      this._veilEl.style.background = 'radial-gradient(circle at center, rgba(255,252,240,0.98) 0%, rgba(255,244,214,0.99) 58%, rgba(235,228,205,1) 100%)';
     } else {
       this._veilEl.style.background = 'radial-gradient(circle at center, rgba(226,238,244,0.96) 0%, rgba(186,210,224,0.98) 65%, rgba(145,174,192,1) 100%)';
     }
