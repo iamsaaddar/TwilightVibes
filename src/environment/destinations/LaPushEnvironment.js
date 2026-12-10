@@ -274,8 +274,10 @@ export class LaPushEnvironment {
     this._beachObstacles = [];
     this._waterFoamRocks = [];
     this._oceanUniforms = null;
+    this._farOceanUniforms = null;
     this._skyUniforms = null;
     this._skyDome = null;
+    this._splashData = null;
 
     this._dummy = new THREE.Object3D();
     this._disposables = [];
@@ -311,18 +313,18 @@ export class LaPushEnvironment {
     const key = this._resolveMoodKey(moodKey);
     if (key === 'dawn') {
       return {
-        sky: 0x455159,
-        fog: 0x525e66,
-        fogDensity: 0.0132,
+        sky: 0x2f393f,
+        fog: 0x3b464d,
+        fogDensity: 0.0135,
         dirColor: 0xc2cfd6,
         dirIntensity: 0.72,
         hemiSky: 0x6f808a,
         hemiGround: 0x161f1b,
         hemiIntensity: 0.78,
         mistOpacity: 0.36,
-        mistColor: 0xaab8bf,
+        mistColor: 0x96a6ad,
         cameraFar: 245,
-        bloomStrength: 0.06,
+        bloomStrength: 0.055,
         godRaysExposure: 0.025,
         godRaysTint: [0.76, 0.85, 0.88],
         gradeStrength: 0.56,
@@ -331,32 +333,33 @@ export class LaPushEnvironment {
         grainAmount: 0.013,
         wetness: true,
         rainIntensity: 0.88,
-        oceanDeep: 0x12191d,
-        oceanShallow: 0x243036,
-        oceanSkyReflect: 0x6f7e86,
-        oceanSun: 0xa9b8c0,
-        oceanFoam: 0xc9d3d6,
+        oceanDeep: 0x070d10,
+        oceanMid: 0x0f191d,
+        oceanShallow: 0x172429,
+        oceanSkyReflect: 0x2a353b,
+        oceanSun: 0x4b575e,
+        oceanFoam: 0x5c6669,
         waveAmp: 1.24,
-        skyTop: 0x3b474f,
-        skyHorizon: 0x5b676f,
-        skyGlow: 0x7d8d95
+        skyTop: 0x161d22,
+        skyHorizon: 0x364148,
+        skyGlow: 0x4f5d64
       };
     }
     if (key === 'overcast') {
       return {
-        sky: 0x8e8a80,
-        fog: 0x898479,
-        fogDensity: 0.0098,
+        sky: 0x6b675e,
+        fog: 0x736e64,
+        fogDensity: 0.0102,
         dirColor: 0xf2e1c7,
         dirIntensity: 1.05,
         hemiSky: 0xc8c0b2,
         hemiGround: 0x332c22,
         hemiIntensity: 0.88,
         mistOpacity: 0.24,
-        mistColor: 0xcfc8ba,
+        mistColor: 0xbeb7a9,
         cameraFar: 245,
-        bloomStrength: 0.08,
-        godRaysExposure: 0.055,
+        bloomStrength: 0.075,
+        godRaysExposure: 0.05,
         godRaysTint: [0.96, 0.90, 0.78],
         gradeStrength: 0.0,
         newMoonStrength: 0.88,
@@ -364,32 +367,33 @@ export class LaPushEnvironment {
         grainAmount: 0.014,
         wetness: false,
         rainIntensity: 0.0,
-        oceanDeep: 0x21272b,
-        oceanShallow: 0x3d4344,
-        oceanSkyReflect: 0xbcb5a8,
-        oceanSun: 0xede0c9,
-        oceanFoam: 0xdfd9ce,
+        oceanDeep: 0x0c1114,
+        oceanMid: 0x171e20,
+        oceanShallow: 0x232a2b,
+        oceanSkyReflect: 0x494741,
+        oceanSun: 0x827768,
+        oceanFoam: 0x76726a,
         waveAmp: 0.94,
-        skyTop: 0x75726a,
-        skyHorizon: 0x9b958a,
-        skyGlow: 0xd9cbb5
+        skyTop: 0x383732,
+        skyHorizon: 0x625e55,
+        skyGlow: 0x867e70
       };
     }
-    // Default 'twilight' mood: overcast cool Pacific Northwest misty slate-teal
+    // Default 'twilight' mood: deep moody Pacific Northwest slate-teal matching wet basalt & sand
     return {
-      sky: 0x3b4d51,
-      fog: 0x4b5f62,
-      fogDensity: 0.0124,
+      sky: 0x2c3b3e,
+      fog: 0x39494c,
+      fogDensity: 0.0128,
       dirColor: 0xc0d5d4,
       dirIntensity: 0.82,
       hemiSky: 0x7b9898,
       hemiGround: 0x16241c,
       hemiIntensity: 0.84,
       mistOpacity: 0.33,
-      mistColor: 0x9ab5b5,
+      mistColor: 0x89a3a4,
       cameraFar: 245,
-      bloomStrength: 0.07,
-      godRaysExposure: 0.04,
+      bloomStrength: 0.065,
+      godRaysExposure: 0.038,
       godRaysTint: [0.72, 0.88, 0.90],
       gradeStrength: 0.0,
       newMoonStrength: 0.0,
@@ -397,15 +401,16 @@ export class LaPushEnvironment {
       grainAmount: 0.013,
       wetness: false,
       rainIntensity: 0.0,
-      oceanDeep: 0x132227,
-      oceanShallow: 0x283e43,
-      oceanSkyReflect: 0x7b9698,
-      oceanSun: 0xb6cccb,
-      oceanFoam: 0xd1dcda,
+      oceanDeep: 0x081013,
+      oceanMid: 0x111e22,
+      oceanShallow: 0x1b2b2f,
+      oceanSkyReflect: 0x2f4043,
+      oceanSun: 0x556769,
+      oceanFoam: 0x637170,
       waveAmp: 1.0,
-      skyTop: 0x36484c,
-      skyHorizon: 0x576b6e,
-      skyGlow: 0x8da4a6
+      skyTop: 0x192427,
+      skyHorizon: 0x344447,
+      skyGlow: 0x4f6163
     };
   }
 
@@ -492,8 +497,10 @@ export class LaPushEnvironment {
     this._beachObstacles = [];
     this._waterFoamRocks = [];
     this._oceanUniforms = null;
+    this._farOceanUniforms = null;
     this._skyUniforms = null;
     this._skyDome = null;
+    this._splashData = null;
     this.windUniforms = [];
     this.mistPlanes = [];
     this.mistMat = null;
@@ -1190,11 +1197,51 @@ export class LaPushEnvironment {
   }
 
   buildOceanWater() {
-    const segsZ = 136;
-    const segsX = 68;
-    const zMin = -160.0;
-    const zMax = 160.0;
-    const oceanFarX = 225.0;
+    const visual = this.getVisualSettings(this.initialMood);
+    const sharedGlslNoise = `
+      float lpHash(vec2 p) {
+        p = fract(p * vec2(123.34, 456.21));
+        p += dot(p, p + 45.32);
+        return fract(p.x * p.y);
+      }
+      float lpNoise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(lpHash(i), lpHash(i + vec2(1.0, 0.0)), f.x),
+          mix(lpHash(i + vec2(0.0, 1.0)), lpHash(i + vec2(1.0, 1.0)), f.x),
+          f.y
+        );
+      }
+      float lpFbm4(vec2 p) {
+        float v = 0.0;
+        float a = 0.5;
+        for (int i = 0; i < 4; i++) {
+          v += lpNoise(p) * a;
+          p *= 2.03;
+          a *= 0.5;
+        }
+        return v;
+      }
+      float lpFbm5(vec2 p) {
+        float v = 0.0;
+        float a = 0.5;
+        for (int i = 0; i < 5; i++) {
+          v += lpNoise(p) * a;
+          p *= 2.03;
+          a *= 0.5;
+        }
+        return v;
+      }
+    `;
+
+    // 1. HIGH-DETAIL NEAR-SHORE LAYER (shoreX - 2.8m -> shoreX + 49m): Gerstner swells, shoaling & rock surf
+    const segsZ = 148;
+    const segsX = 60;
+    const zMin = -94.0;
+    const zMax = 94.0;
+    const nearSpan = 49.0;
 
     const positions = [];
     const uvs = [];
@@ -1209,30 +1256,35 @@ export class LaPushEnvironment {
       const wz = zMin + (zMax - zMin) * tz;
       const clampedZ = THREE.MathUtils.clamp(wz, -LA_PUSH_COVE_HALF_SPAN_Z - 14.0, LA_PUSH_COVE_HALF_SPAN_Z + 14.0);
       const baseShoreX = getLaPushShorelineX(clampedZ) + getLaPushWaveScallop(wz);
-      const xStart = baseShoreX - 3.2;
+      const xStart = baseShoreX - 2.8;
+      const xEnd = baseShoreX + nearSpan;
 
       for (let ix = 0; ix <= segsX; ix++) {
         const tx = ix / segsX;
-        // Pack finer vertex resolution near the shoreline breaker zone (first ~24m), wider out at sea
-        const nonLinear = Math.pow(tx, 1.85);
-        const wx = xStart + (oceanFarX - xStart) * nonLinear;
+        // Concentrate ~70% of horizontal detail inside the first 22m surf & shoreline swash zone
+        const nonLinear = Math.pow(tx, 1.55);
+        const wx = xStart + (xEnd - xStart) * nonLinear;
         const shoreDist = wx - baseShoreX;
 
-        positions.push(wx, 0.0, wz);
-        uvs.push(wx * 0.05, wz * 0.05);
+        // Glide thin swash water slightly above the sloped foreshore sand to avoid depth-clipping seams
+        const followBeach = 1.0 - smoothstep(shoreDist, -0.4, 2.5);
+        const groundY = getLaPushTerrainHeight(wx, wz);
+        const baseY = Math.max(0.0, groundY + 0.018) * followBeach;
+
+        positions.push(wx, baseY, wz);
+        uvs.push(wx * 0.08, wz * 0.08);
         shoreDists.push(shoreDist);
 
-        // Precompute proximity to coastal boulders, reefs & sea stack bases for surf collar foam
         let rFoam = 0.0;
-        if (shoreDist > -2.5 && shoreDist < 85.0) {
+        if (shoreDist > -2.4 && shoreDist < 48.0) {
           for (let r = 0; r < rocks.length; r++) {
             const rk = rocks[r];
             const dz = wz - rk.z;
-            if (Math.abs(dz) > rk.radius + 3.2) continue;
+            if (Math.abs(dz) > rk.radius + 3.4) continue;
             const dx = wx - rk.x;
-            if (Math.abs(dx) > rk.radius + 3.2) continue;
+            if (Math.abs(dx) > rk.radius + 3.4) continue;
             const dist = Math.hypot(dx, dz);
-            const band = 1.0 - smoothstep(Math.abs(dist - rk.radius * 0.85), 0.15, 2.35);
+            const band = 1.0 - smoothstep(Math.abs(dist - rk.radius * 0.84), 0.15, 2.45);
             if (band > rFoam) rFoam = band;
           }
         }
@@ -1249,28 +1301,29 @@ export class LaPushEnvironment {
       }
     }
 
-    const oceanGeo = new THREE.BufferGeometry();
-    oceanGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    oceanGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-    oceanGeo.setAttribute('aShoreDist', new THREE.Float32BufferAttribute(shoreDists, 1));
-    oceanGeo.setAttribute('aRockFoam', new THREE.Float32BufferAttribute(rockFoams, 1));
-    oceanGeo.setIndex(indices);
-    oceanGeo.computeBoundingSphere();
+    const nearGeo = new THREE.BufferGeometry();
+    nearGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    nearGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    nearGeo.setAttribute('aShoreDist', new THREE.Float32BufferAttribute(shoreDists, 1));
+    nearGeo.setAttribute('aRockFoam', new THREE.Float32BufferAttribute(rockFoams, 1));
+    nearGeo.setIndex(indices);
+    nearGeo.computeBoundingSphere();
 
-    const visual = this.getVisualSettings(this.initialMood);
     this._oceanUniforms = {
       uTime: { value: 0 },
       uWaveAmp: { value: visual.waveAmp },
       uDeepColor: { value: new THREE.Color(visual.oceanDeep) },
+      uMidColor: { value: new THREE.Color(visual.oceanMid) },
       uShallowColor: { value: new THREE.Color(visual.oceanShallow) },
       uSkyReflectColor: { value: new THREE.Color(visual.oceanSkyReflect) },
+      uSkyTopColor: { value: new THREE.Color(visual.skyTop) },
       uSunColor: { value: new THREE.Color(visual.oceanSun) },
       uFoamColor: { value: new THREE.Color(visual.oceanFoam) },
       uFogColor: { value: new THREE.Color(visual.fog) },
       uFogDensity: { value: visual.fogDensity }
     };
 
-    const oceanMat = new THREE.ShaderMaterial({
+    const nearMat = new THREE.ShaderMaterial({
       uniforms: this._oceanUniforms,
       transparent: true,
       depthWrite: false,
@@ -1283,31 +1336,78 @@ export class LaPushEnvironment {
         uniform float uWaveAmp;
 
         varying vec3 vWorldPos;
+        varying vec3 vNormal;
         varying float vShoreDist;
         varying float vRockFoam;
-        varying float vWaveElev;
+        varying float vHeight;
+        varying float vFoamHint;
+
+        vec4 gerstnerWave(vec2 p, float t, vec2 dir, float wavelength, float amplitude, float steepness, float speed) {
+          vec2 d = normalize(dir);
+          float k = 6.2831853 / wavelength;
+          float c = sqrt(9.81 / k);
+          float phase = k * dot(d, p) - c * t * speed;
+          float cosP = cos(phase);
+          float sinP = sin(phase);
+          vec3 disp = vec3(
+            steepness * amplitude * d.x * cosP,
+            amplitude * sinP,
+            steepness * amplitude * d.y * cosP
+          );
+          // Pack slope (nx, nz, nyReduction)
+          float slope = k * amplitude;
+          return vec4(disp, slope * cosP);
+        }
 
         void main() {
           vec3 pos = position;
-          float deepMask = smoothstep(0.35, 7.2, aShoreDist);
+          vec2 xz = pos.xz;
 
-          // Rolling Pacific swell moving shoreward (-X) + subtle cross-sea chop
-          float swell1 = sin(aShoreDist * 0.42 - uTime * 1.18 + sin(pos.z * 0.08) * 1.35) * 0.14;
-          float swell2 = sin(aShoreDist * 0.86 - uTime * 1.62 + pos.z * 0.19) * 0.072;
-          float crossChop = sin(pos.x * 0.34 + pos.z * 0.43 - uTime * 1.42) * 0.052;
+          // Damp waves at both the wet sand swash edge and before the 34.2m..47.5m handoff to farWater
+          float crashDamp = smoothstep(-0.30, 3.6, aShoreDist);
+          float outerFade = 1.0 - smoothstep(24.0, 34.0, aShoreDist);
+          float shoalMult = 0.72 + (1.0 - smoothstep(3.5, 24.0, aShoreDist)) * 0.45;
+          float ampMult = crashDamp * outerFade * shoalMult * uWaveAmp;
 
-          // Subtle near-shore swash lip surge synchronized with shoreline foam wash
-          float swashMask = 1.0 - smoothstep(0.4, 4.4, abs(aShoreDist));
-          float swashSurge = sin(uTime * 0.82 + pos.z * 0.068) * 0.032 * swashMask;
+          vec2 d1 = normalize(vec2(-0.90, -0.34));
+          vec2 d2 = normalize(vec2(-0.70, 0.71));
+          vec2 d3 = normalize(vec2(-0.84, -0.54));
+          vec2 d4 = normalize(vec2(-0.42, 0.90));
 
-          float disp = (swell1 + swell2 + crossChop) * deepMask * uWaveAmp + swashSurge * uWaveAmp;
-          pos.y += disp;
+          float a1 = 0.28 * ampMult;
+          float a2 = 0.16 * ampMult;
+          float a3 = 0.085 * ampMult;
+          float a4 = 0.042 * ampMult;
+
+          vec4 w1 = gerstnerWave(xz, uTime, d1, 38.0, a1, 0.48, 0.56);
+          vec4 w2 = gerstnerWave(xz, uTime, d2, 21.0, a2, 0.54, 0.74);
+          vec4 w3 = gerstnerWave(xz, uTime, d3, 10.5, a3, 0.62, 0.96);
+          vec4 w4 = gerstnerWave(xz, uTime, d4, 5.4,  a4, 0.68, 1.18);
+
+          vec3 total = w1.xyz + w2.xyz + w3.xyz + w4.xyz;
+
+          // Gentle near-shore swash lip surge synchronized with tide pulse
+          float swashZone = 1.0 - smoothstep(0.2, 4.2, abs(aShoreDist));
+          float swashLift = sin(uTime * 0.78 + xz.y * 0.075) * 0.022 * swashZone * uWaveAmp;
+          total.y += swashLift;
+
+          pos += total;
+
+          // Continuous analytical Gerstner surface normal
+          float nx = d1.x * w1.w + d2.x * w2.w + d3.x * w3.w + d4.x * w4.w;
+          float nz = d1.y * w1.w + d2.y * w2.w + d3.y * w3.w + d4.y * w4.w;
+          vec3 smoothN = normalize(vec3(-nx, 1.0, -nz));
+
+          float normHeight = clamp(total.y * 1.45 + 0.5, 0.0, 1.0);
+          float crestFoam = smoothstep(0.64, 0.94, normHeight);
 
           vec4 worldPosition = modelMatrix * vec4(pos, 1.0);
           vWorldPos = worldPosition.xyz;
+          vNormal = normalize(mat3(modelMatrix) * smoothN);
           vShoreDist = aShoreDist;
           vRockFoam = aRockFoam;
-          vWaveElev = disp;
+          vHeight = total.y;
+          vFoamHint = crestFoam * 0.42;
 
           gl_Position = projectionMatrix * viewMatrix * worldPosition;
         }
@@ -1316,115 +1416,279 @@ export class LaPushEnvironment {
         uniform float uTime;
         uniform float uWaveAmp;
         uniform vec3 uDeepColor;
+        uniform vec3 uMidColor;
         uniform vec3 uShallowColor;
         uniform vec3 uSkyReflectColor;
+        uniform vec3 uSkyTopColor;
         uniform vec3 uSunColor;
         uniform vec3 uFoamColor;
         uniform vec3 uFogColor;
         uniform float uFogDensity;
 
         varying vec3 vWorldPos;
+        varying vec3 vNormal;
         varying float vShoreDist;
         varying float vRockFoam;
-        varying float vWaveElev;
+        varying float vHeight;
+        varying float vFoamHint;
 
-        float wavePattern(vec2 p, float t) {
-          float w1 = sin(p.x * 0.46 + p.y * 0.18 + t * 1.15);
-          float w2 = cos(p.x * 0.82 - p.y * 0.64 + t * 1.48);
-          float w3 = sin(p.x * 1.45 + p.y * 1.25 - t * 1.85);
-          return w1 * 0.45 + w2 * 0.35 + w3 * 0.20;
-        }
+        ${sharedGlslNoise}
 
         void main() {
-          vec2 p = vWorldPos.xz;
+          vec2 uv = vWorldPos.xz;
           float t = uTime;
 
-          // Analytical surface ripple derivatives for crisp cloudy-sky reflections
-          float gx = 0.0;
-          float gz = 0.0;
+          // Multi-octave micro-ripple normal perturbation (no triangle facets)
+          float e = 0.22;
+          vec2 ripUv = uv * 0.38 + vec2(t * 0.045, -t * 0.015);
+          float h0 = lpFbm5(ripUv);
+          float hx = lpFbm5((uv + vec2(e, 0.0)) * 0.38 + vec2(t * 0.045, -t * 0.015));
+          float hz = lpFbm5((uv + vec2(0.0, e)) * 0.38 + vec2(t * 0.045, -t * 0.015));
+          vec3 detailN = normalize(vec3(h0 - hx, e * 2.2, h0 - hz));
 
-          float p1 = p.x * 0.44 + p.y * 0.16 + t * 1.15;
-          gx += cos(p1) * 0.44 * 0.095;
-          gz += cos(p1) * 0.16 * 0.095;
+          float ripFade = smoothstep(-0.3, 2.2, vShoreDist);
+          vec3 n = normalize(mix(vNormal, detailN, 0.36 * ripFade));
 
-          float p2 = p.x * 0.78 - p.y * 0.62 + t * 1.52;
-          gx += cos(p2) * 0.78 * 0.068;
-          gz += -cos(p2) * 0.62 * 0.068;
+          vec3 viewDir = normalize(cameraPosition - vWorldPos);
+          float cosV = max(dot(n, viewDir), 0.0);
+          // Authentic Schlick Fresnel: keeps downward coastal look dark & deep, reflects sky at grazing angles
+          float fresnel = 0.02 + 0.98 * pow(1.0 - cosV, 5.0);
 
-          float p3 = p.x * 1.55 + p.y * 1.28 - t * 2.05;
-          gx += cos(p3) * 1.55 * 0.036;
-          gz += cos(p3) * 1.28 * 0.036;
+          float d1 = lpFbm5(uv * 0.024 + vec2(t * 0.008, -t * 0.006));
+          float d2 = lpFbm5(uv * 0.075 + vec2(-t * 0.022, t * 0.016));
+          float depthDetail = d1 * 0.62 + d2 * 0.38;
 
-          float p4 = p.x * 2.95 - p.y * 2.35 + t * 2.45;
-          gx += cos(p4) * 2.95 * 0.020;
-          gz += -cos(p4) * 2.35 * 0.020;
+          // Deep cold Pacific Northwest water tones matching wet charcoal-taupe beach sand
+          float depthMix = smoothstep(-0.2, 13.5, vShoreDist);
+          vec3 water = mix(uShallowColor, uMidColor, smoothstep(-0.2, 5.2, vShoreDist));
+          water = mix(water, uDeepColor, depthMix * (0.58 + 0.42 * smoothstep(0.20, 0.76, depthDetail)));
 
-          float dampNearShore = smoothstep(-0.3, 2.4, vShoreDist);
-          float amp = mix(0.45, 1.15, clamp(uWaveAmp * 0.85, 0.0, 1.3)) * dampNearShore;
-          vec3 N = normalize(vec3(-gx * amp, 1.0, -gz * amp));
+          // Subtle cold teal subsurface scatter only inside raised shoaling wave crests
+          float sss = smoothstep(0.08, 0.26, vHeight) * 0.22;
+          water += vec3(0.012, 0.026, 0.028) * sss;
 
-          vec3 V = normalize(cameraPosition - vWorldPos);
-          float ndotv = max(dot(N, V), 0.0);
-          float fresnel = clamp(0.08 + pow(1.0 - ndotv, 3.4) * 0.86, 0.0, 0.94);
+          // Muted overcast sky reflection gradient matching the dark sky dome & fog horizon
+          vec3 reflDir = reflect(-viewDir, n);
+          float reflElev = clamp(reflDir.y, 0.0, 1.0);
+          vec3 skyRef = mix(uSkyReflectColor, uSkyTopColor, smoothstep(0.04, 0.52, reflElev));
+          skyRef = mix(uFogColor, skyRef, smoothstep(-0.04, 0.14, reflDir.y));
 
-          // Cloudy Pacific overcast sky reflection + soft horizon break glint behind the sea stack
-          vec3 R = reflect(-V, N);
-          vec3 L = normalize(vec3(0.76, 0.30, -0.58));
-          float spec = pow(max(dot(R, L), 0.0), 46.0) * 0.36 + pow(max(dot(R, L), 0.0), 9.0) * 0.11;
+          vec3 sunDir = normalize(vec3(0.76, 0.22, -0.58));
+          vec3 halfVec = normalize(sunDir + viewDir);
+          float nDotH = max(dot(n, halfVec), 0.0);
+          float spec = pow(nDotH, 190.0) * 0.26 + pow(nDotH, 36.0) * 0.08;
 
-          float depthMix = smoothstep(-0.2, 12.5, vShoreDist);
-          vec3 baseWater = mix(uShallowColor, uDeepColor, depthMix);
-          vec3 waterCol = mix(baseWater, uSkyReflectColor, fresnel * (0.46 + depthMix * 0.34));
-          waterCol += uSunColor * spec * smoothstep(-0.1, 3.0, vShoreDist);
+          vec3 color = mix(water, skyRef, clamp(fresnel * (0.58 + depthMix * 0.32), 0.0, 0.88));
+          color += uSunColor * spec * smoothstep(-0.1, 3.5, vShoreDist) * smoothstep(0.28, 0.78, depthDetail);
 
-          // Organic shoreline wave wash & frothy seafoam
-          float tideCycle = sin(t * 0.82 + p.y * 0.072) * 0.78 + sin(t * 0.45 - p.y * 0.14) * 0.36;
+          // Near-shore organic frothy surf & lacy swash edge
+          float tideCycle = sin(t * 0.78 + uv.y * 0.075) * 0.82 + sin(t * 0.42 - uv.y * 0.14) * 0.40;
           float effShore = vShoreDist + tideCycle;
-          float lacy = wavePattern(p * 1.35, t * 0.72) * 0.5 + 0.5;
-          float fineBubble = wavePattern(p * 3.1, -t * 1.1) * 0.5 + 0.5;
-          float foamMaskNoise = clamp(lacy * 0.65 + fineBubble * 0.35, 0.0, 1.0);
 
-          // Thin lacy swash lip gliding up the wet sand + incoming curling breaker rows
-          float swashEdge = exp(-pow((effShore - 0.15) / 0.55, 2.0)) * smoothstep(0.20, 0.74, foamMaskNoise);
-          float breaker1 = exp(-pow((effShore - 2.35) / 0.88, 2.0)) * smoothstep(0.18, 0.72, foamMaskNoise + 0.12);
-          float breaker2 = exp(-pow((effShore - 6.2) / 1.15, 2.0)) * smoothstep(0.32, 0.82, foamMaskNoise);
-          float breaker3 = exp(-pow((effShore - 11.4) / 1.45, 2.0)) * smoothstep(0.46, 0.88, foamMaskNoise);
+          float foamNoise = lpFbm5(uv * 1.45 + vec2(t * 0.18, t * 0.09));
+          float fineCell = lpFbm4(uv * 3.8 - vec2(t * 0.28, -t * 0.14));
+          float foamPattern = clamp(foamNoise * 0.62 + fineCell * 0.38, 0.0, 1.0);
 
-          // Whitewater surf collars lapping around boulders, skerries & sea stack bases
-          float rockPulse = 0.55 + 0.45 * sin(t * 1.35 + p.x * 0.3 + p.y * 0.35);
-          float rockFoam = vRockFoam * rockPulse * smoothstep(0.18, 0.70, foamMaskNoise + 0.10);
+          float swashEdge = exp(-pow((effShore - 0.10) / 0.48, 2.0)) * smoothstep(0.32, 0.72, foamPattern);
+          float breaker1 = exp(-pow((effShore - 2.15) / 0.82, 2.0)) * smoothstep(0.34, 0.76, foamPattern);
+          float breaker2 = exp(-pow((effShore - 5.45) / 1.10, 2.0)) * smoothstep(0.42, 0.84, foamPattern);
 
-          // Subtle offshore wave-crest whitecaps
-          float whitecaps = smoothstep(0.10, 0.24, vWaveElev) * smoothstep(0.44, 0.84, foamMaskNoise) * 0.42;
+          // Organic whitewater churn wrapping around shoreline boulders, reefs & sea stack
+          float rockPulse = 0.56 + 0.44 * sin(t * 1.32 + uv.x * 0.28 + uv.y * 0.34);
+          float rockChurn = vRockFoam * rockPulse * smoothstep(0.26, 0.70, foamPattern + 0.08) * 0.82;
+
+          float crestWhite = vFoamHint * smoothstep(0.38, 0.78, foamPattern) * smoothstep(0.28, 0.66, depthDetail);
 
           float foam = clamp(
-            swashEdge * 0.94 + breaker1 * 0.86 + breaker2 * 0.56 + breaker3 * 0.34 + rockFoam * 0.88 + whitecaps,
+            swashEdge * 0.72 + breaker1 * 0.68 + breaker2 * 0.42 + rockChurn + crestWhite,
             0.0,
-            0.94
+            0.84
           );
-          waterCol = mix(waterCol, uFoamColor, foam);
+          color = mix(color, uFoamColor, foam);
 
-          // Seamless alpha feathering where thin swash water meets dark wet sand
-          float shoreFeather = smoothstep(-0.34, 0.92, effShore);
-          float bodyAlpha = mix(0.66, 0.985, smoothstep(0.0, 5.8, effShore));
-          float alpha = clamp(max(shoreFeather * bodyAlpha, foam * 0.82 * smoothstep(-0.42, -0.04, effShore)), 0.0, 0.99);
+          // Seamless shoreline swash feather + outer 35m..47.5m fade into ultra-light farWater
+          float shoreFeather = smoothstep(-0.32, 0.80, effShore);
+          float bodyAlpha = mix(0.62, 1.0, smoothstep(0.0, 5.2, effShore));
+          float outerMask = 1.0 - smoothstep(35.0, 47.5, vShoreDist);
+          float alpha = clamp(
+            max(shoreFeather * bodyAlpha, foam * 0.72 * smoothstep(-0.42, -0.04, effShore)) * outerMask,
+            0.0,
+            1.0
+          );
           if (alpha < 0.01) discard;
 
-          // Match Three.js FogExp2 atmospheric haze smoothly out to the horizon
           float fogDist = length(cameraPosition - vWorldPos);
           float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * fogDist * fogDist);
-          vec3 finalCol = mix(waterCol, uFogColor, clamp(fogFactor, 0.0, 1.0));
+          vec3 finalCol = mix(color, uFogColor, clamp(fogFactor, 0.0, 1.0));
 
           gl_FragColor = vec4(finalCol, alpha);
         }
       `
     });
 
-    const oceanMesh = new THREE.Mesh(oceanGeo, oceanMat);
-    oceanMesh.renderOrder = 1;
-    oceanMesh.frustumCulled = false;
-    this.waterGroup.add(oceanMesh);
-    this._disposables.push(oceanGeo, oceanMat);
+    const nearWater = new THREE.Mesh(nearGeo, nearMat);
+    nearWater.renderOrder = 2;
+    nearWater.frustumCulled = false;
+    this.waterGroup.add(nearWater);
+
+    // 2. ULTRA-LIGHTWEIGHT FAR WATER LAYER (128 triangles conforming to ~34.2m offshore -> 275m horizon)
+    const farSegsZ = 16;
+    const farSegsX = 4;
+    const farZMin = -240.0;
+    const farZMax = 240.0;
+    const farPositions = [];
+    const farIndices = [];
+    for (let iz = 0; iz <= farSegsZ; iz++) {
+      const tz = iz / farSegsZ;
+      const wz = farZMin + (farZMax - farZMin) * tz;
+      const clampedZ = THREE.MathUtils.clamp(wz, -LA_PUSH_COVE_HALF_SPAN_Z - 14.0, LA_PUSH_COVE_HALF_SPAN_Z + 14.0);
+      const farStartX = getLaPushShorelineX(clampedZ) + getLaPushWaveScallop(wz) + 34.2;
+      const farEndX = 275.0;
+      for (let ix = 0; ix <= farSegsX; ix++) {
+        const tx = ix / farSegsX;
+        const wx = farStartX + (farEndX - farStartX) * (tx * tx);
+        farPositions.push(wx, -0.015, wz);
+        if (iz > 0 && ix > 0) {
+          const row = farSegsX + 1;
+          const a = (iz - 1) * row + (ix - 1);
+          const b = a + 1;
+          const c = iz * row + (ix - 1);
+          const d = c + 1;
+          farIndices.push(a, c, b, b, c, d);
+        }
+      }
+    }
+    const farGeo = new THREE.BufferGeometry();
+    farGeo.setAttribute('position', new THREE.Float32BufferAttribute(farPositions, 3));
+    farGeo.setIndex(farIndices);
+    farGeo.computeBoundingSphere();
+
+    this._farOceanUniforms = {
+      uTime: this._oceanUniforms.uTime,
+      uDeepColor: this._oceanUniforms.uDeepColor,
+      uSkyReflectColor: this._oceanUniforms.uSkyReflectColor,
+      uSkyTopColor: this._oceanUniforms.uSkyTopColor,
+      uSunColor: this._oceanUniforms.uSunColor,
+      uFogColor: this._oceanUniforms.uFogColor,
+      uFogDensity: this._oceanUniforms.uFogDensity
+    };
+
+    const farMat = new THREE.ShaderMaterial({
+      uniforms: this._farOceanUniforms,
+      transparent: false,
+      depthWrite: true,
+      side: THREE.FrontSide,
+      vertexShader: `
+        varying vec3 vWorldPos;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform vec3 uDeepColor;
+        uniform vec3 uSkyReflectColor;
+        uniform vec3 uSkyTopColor;
+        uniform vec3 uSunColor;
+        uniform vec3 uFogColor;
+        uniform float uFogDensity;
+        varying vec3 vWorldPos;
+
+        void main() {
+          // Faint far horizon swell hint without expensive per-vertex wave displacement
+          float r1 = cos(vWorldPos.x * 0.22 + vWorldPos.z * 0.08 - uTime * 0.72) * 0.018;
+          float r2 = cos(vWorldPos.x * 0.48 - vWorldPos.z * 0.34 + uTime * 0.95) * 0.012;
+          vec3 n = normalize(vec3(-r1, 1.0, -r2));
+          vec3 viewDir = normalize(cameraPosition - vWorldPos);
+          float cosV = max(dot(n, viewDir), 0.0);
+          float fresnel = 0.02 + 0.98 * pow(1.0 - cosV, 5.0);
+
+          vec3 reflDir = reflect(-viewDir, n);
+          vec3 skyRef = mix(uFogColor, mix(uSkyReflectColor, uSkyTopColor, 0.25), smoothstep(-0.04, 0.14, reflDir.y));
+          vec3 color = mix(uDeepColor, skyRef, clamp(fresnel * 0.88, 0.0, 0.90));
+
+          vec3 sunDir = normalize(vec3(0.76, 0.22, -0.58));
+          vec3 halfVec = normalize(sunDir + viewDir);
+          float spec = pow(max(dot(n, halfVec), 0.0), 220.0) * 0.22;
+          color += uSunColor * spec;
+
+          float fogDist = length(cameraPosition - vWorldPos);
+          float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * fogDist * fogDist);
+          color = mix(color, uFogColor, clamp(fogFactor, 0.0, 1.0));
+
+          gl_FragColor = vec4(color, 1.0);
+        }
+      `
+    });
+
+    const farWater = new THREE.Mesh(farGeo, farMat);
+    farWater.renderOrder = 1;
+    farWater.frustumCulled = false;
+    this.waterGroup.add(farWater);
+
+    // 3. SUBTLE NEAR-SHORE ROCK SURF SPRAY PARTICLES (only along rocky surf pockets)
+    const splashRocks = rocks.filter((r) => {
+      const sx = getLaPushShorelineX(THREE.MathUtils.clamp(r.z, -LA_PUSH_COVE_HALF_SPAN_Z, LA_PUSH_COVE_HALF_SPAN_Z));
+      return r.x >= sx - 2.2 && r.x <= sx + 14.0;
+    });
+    const splashCount = 110;
+    const spPos = new Float32Array(splashCount * 3);
+    const spVel = [];
+    const spLife = new Float32Array(splashCount);
+    const spMaxLife = new Float32Array(splashCount);
+
+    for (let i = 0; i < splashCount; i++) {
+      spPos[i * 3 + 1] = -999;
+      spVel.push(new THREE.Vector3());
+      spLife[i] = 0;
+      spMaxLife[i] = 1;
+    }
+
+    const spCanvas = document.createElement('canvas');
+    spCanvas.width = spCanvas.height = 64;
+    const sctx = spCanvas.getContext('2d');
+    const sg = sctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    sg.addColorStop(0.0, 'rgba(220, 228, 228, 0.62)');
+    sg.addColorStop(0.45, 'rgba(182, 194, 196, 0.26)');
+    sg.addColorStop(1.0, 'rgba(150, 162, 165, 0)');
+    sctx.fillStyle = sg;
+    sctx.fillRect(0, 0, 64, 64);
+    const spTex = new THREE.CanvasTexture(spCanvas);
+    this._localTextures.push(spTex);
+
+    const spGeo = new THREE.BufferGeometry();
+    spGeo.setAttribute('position', new THREE.BufferAttribute(spPos, 3));
+    const spMat = new THREE.PointsMaterial({
+      map: spTex,
+      size: 0.72,
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
+      color: new THREE.Color(visual.oceanFoam),
+      fog: true
+    });
+    const splashPoints = new THREE.Points(spGeo, spMat);
+    splashPoints.renderOrder = 3;
+    splashPoints.frustumCulled = false;
+    this.waterGroup.add(splashPoints);
+
+    this._splashData = {
+      geo: spGeo,
+      mat: spMat,
+      points: splashPoints,
+      count: splashCount,
+      pos: spPos,
+      vel: spVel,
+      life: spLife,
+      maxLife: spMaxLife,
+      rocks: splashRocks,
+      cursor: 0,
+      timer: 0
+    };
+
+    this._disposables.push(nearGeo, nearMat, farGeo, farMat, spGeo, spMat);
   }
 
   buildOvercastSkyDome() {
@@ -1437,7 +1701,7 @@ export class LaPushEnvironment {
       uFogColor: { value: new THREE.Color(visual.fog) }
     };
 
-    const skyGeo = new THREE.SphereGeometry(232, 32, 20);
+    const skyGeo = new THREE.SphereGeometry(234, 32, 20);
     const skyMat = new THREE.ShaderMaterial({
       uniforms: this._skyUniforms,
       side: THREE.BackSide,
@@ -1459,28 +1723,53 @@ export class LaPushEnvironment {
         uniform vec3 uFogColor;
         varying vec3 vLocalDir;
 
+        float skyHash(vec2 p) {
+          p = fract(p * vec2(123.34, 456.21));
+          p += dot(p, p + 45.32);
+          return fract(p.x * p.y);
+        }
+        float skyNoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(skyHash(i), skyHash(i + vec2(1.0, 0.0)), f.x),
+            mix(skyHash(i + vec2(0.0, 1.0)), skyHash(i + vec2(1.0, 1.0)), f.x),
+            f.y
+          );
+        }
+        float skyFbm4(vec2 p) {
+          float v = 0.0;
+          float a = 0.5;
+          for (int i = 0; i < 4; i++) {
+            v += skyNoise(p) * a;
+            p *= 2.03;
+            a *= 0.5;
+          }
+          return v;
+        }
+
         void main() {
           vec3 dir = normalize(vLocalDir);
-          float elev = clamp(dir.y, 0.0, 1.0);
+          float h = clamp(dir.y, 0.0, 1.0);
 
-          // Soft moody Pacific Northwest overcast cloud layers
-          vec2 uv = dir.xz / (elev + 0.24);
-          float c1 = sin(uv.x * 1.4 + uTime * 0.015) * cos(uv.y * 1.2 - uTime * 0.012);
-          float c2 = sin(uv.x * 2.9 - uv.y * 2.4 + uTime * 0.022) * 0.5;
-          float cloudBand = clamp((c1 + c2) * 0.35 + 0.5, 0.0, 1.0);
+          // Deep, brooding Pacific Northwest overcast storm deck matching dark beach & forest
+          vec3 skyCol = mix(uHorizonColor, uTopColor, smoothstep(0.02, 0.72, h));
 
-          vec3 skyCol = mix(uHorizonColor, uTopColor, pow(elev, 0.58));
-          skyCol = mix(skyCol, uGlowColor, cloudBand * 0.24 * smoothstep(0.02, 0.55, elev));
+          vec2 cloudUV = dir.xz / max(dir.y + 0.18, 0.06);
+          float cA = skyFbm4(cloudUV * 0.34 + vec2(uTime * 0.0025, uTime * 0.001));
+          float cB = skyFbm4(cloudUV * 0.88 + vec2(cA * 1.5) + vec2(uTime * 0.004, -uTime * 0.002));
+          float darkCloud = smoothstep(0.32, 0.72, cB);
+          skyCol = mix(skyCol, skyCol * 0.58, darkCloud * 0.62);
 
-          // Soft silver-amber horizon cloud break behind the offshore sea stack (+X, -Z)
+          // Restrained pale overcast cloud break behind offshore sea stack (+X, -Z)
           vec3 breakDir = normalize(vec3(0.76, 0.09, -0.64));
-          float breakSpot = pow(max(dot(dir, breakDir), 0.0), 4.2);
-          float lowHorizonBand = exp(-pow((elev - 0.065) / 0.11, 2.0));
-          skyCol = mix(skyCol, uGlowColor, clamp(breakSpot * lowHorizonBand * 0.72, 0.0, 0.78));
+          float breakSpot = pow(max(dot(dir, breakDir), 0.0), 5.0);
+          float lowBand = exp(-pow((h - 0.07) / 0.10, 2.0));
+          skyCol = mix(skyCol, uGlowColor, clamp(breakSpot * lowBand * 0.58, 0.0, 0.62));
 
-          // Seamless blend into exact scene FogExp2 color at & below the sea horizon
-          float fogRim = 1.0 - smoothstep(0.0, 0.16, dir.y);
-          skyCol = mix(skyCol, uFogColor, fogRim);
+          // Seamless blend into exact scene FogExp2 color at sea level
+          skyCol = mix(uFogColor, skyCol, smoothstep(-0.04, 0.16, dir.y));
 
           gl_FragColor = vec4(skyCol, 1.0);
         }
@@ -2268,6 +2557,47 @@ export class LaPushEnvironment {
     if (this._skyUniforms) {
       this._skyUniforms.uTime.value = elapsed;
     }
+    if (this._splashData && this._splashData.rocks.length > 0 && highDetail) {
+      const sd = this._splashData;
+      sd.points.visible = true;
+      const wavePulse = 0.5 + 0.5 * Math.sin(elapsed * 0.85) * Math.sin(elapsed * 0.38 + 1.0);
+      const spawnRate = 0.055 + wavePulse * 0.065;
+      sd.timer += dt;
+      while (sd.timer > spawnRate) {
+        sd.timer -= spawnRate;
+        const idx = sd.cursor;
+        sd.cursor = (sd.cursor + 1) % sd.count;
+        const rk = sd.rocks[(idx * 7 + Math.floor(elapsed * 13)) % sd.rocks.length];
+        sd.pos[idx * 3 + 0] = rk.x + (Math.sin(idx * 12.7 + elapsed) * 0.5) * rk.radius * 0.7;
+        sd.pos[idx * 3 + 1] = 0.25 + (idx % 4) * 0.16;
+        sd.pos[idx * 3 + 2] = rk.z + (Math.cos(idx * 9.3 - elapsed) * 0.5) * rk.radius * 0.7;
+        sd.vel[idx].set(-0.6 - (idx % 3) * 0.35, 1.8 + (idx % 5) * 0.42, (Math.sin(idx + elapsed) * 0.55));
+        const life = 0.55 + (idx % 5) * 0.14;
+        sd.life[idx] = life;
+        sd.maxLife[idx] = life;
+      }
+      let spDirty = false;
+      for (let i = 0; i < sd.count; i++) {
+        if (sd.life[i] <= 0) continue;
+        sd.life[i] -= dt;
+        if (sd.life[i] <= 0) {
+          sd.pos[i * 3 + 1] = -999;
+          spDirty = true;
+          continue;
+        }
+        const v = sd.vel[i];
+        sd.pos[i * 3 + 0] += v.x * dt;
+        sd.pos[i * 3 + 1] += v.y * dt;
+        sd.pos[i * 3 + 2] += v.z * dt;
+        v.y -= 7.2 * dt;
+        spDirty = true;
+      }
+      if (spDirty) {
+        sd.geo.attributes.position.needsUpdate = true;
+      }
+    } else if (this._splashData) {
+      this._splashData.points.visible = false;
+    }
 
     if (this._returnGlowMat) {
       this._returnGlowMat.opacity = 0.44 + Math.sin(elapsed * 1.5) * 0.08;
@@ -2300,12 +2630,17 @@ export class LaPushEnvironment {
     if (this._oceanUniforms) {
       this._oceanUniforms.uWaveAmp.value = visual.waveAmp;
       this._oceanUniforms.uDeepColor.value.setHex(visual.oceanDeep);
+      this._oceanUniforms.uMidColor.value.setHex(visual.oceanMid);
       this._oceanUniforms.uShallowColor.value.setHex(visual.oceanShallow);
       this._oceanUniforms.uSkyReflectColor.value.setHex(visual.oceanSkyReflect);
+      this._oceanUniforms.uSkyTopColor.value.setHex(visual.skyTop);
       this._oceanUniforms.uSunColor.value.setHex(visual.oceanSun);
       this._oceanUniforms.uFoamColor.value.setHex(visual.oceanFoam);
       this._oceanUniforms.uFogColor.value.setHex(visual.fog);
       this._oceanUniforms.uFogDensity.value = visual.fogDensity;
+    }
+    if (this._splashData && this._splashData.mat && this._splashData.mat.color) {
+      this._splashData.mat.color.setHex(visual.oceanFoam);
     }
     if (this._skyUniforms) {
       this._skyUniforms.uTopColor.value.setHex(visual.skyTop);
