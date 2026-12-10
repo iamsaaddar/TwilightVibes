@@ -203,6 +203,34 @@ function createDriftwoodTrunkGeometry() {
   return geo;
 }
 
+function createSeaStackGeometry() {
+  const geo = new THREE.IcosahedronGeometry(1.0, 2);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const vx = pos.getX(i);
+    const vy = pos.getY(i);
+    const vz = pos.getZ(i);
+    const len = Math.hypot(vx, vy, vz) || 1;
+    const nx = vx / len;
+    const ny = vy / len;
+    const nz = vz / len;
+
+    // Tall craggy coastal sea stack: broad weathered pedestal tapering into jagged summit pinnacles
+    const heightNorm = (ny + 1.0) * 0.5; // 0 bottom .. 1 summit
+    const taper = THREE.MathUtils.lerp(1.22, 0.44, Math.pow(heightNorm, 1.15));
+    const ridge = Math.sin(nx * 5.8 + nz * 4.4) * 0.16 + Math.cos(ny * 8.2 - nx * 4.1) * 0.11;
+    const strata = Math.sin(ny * 14.0) * 0.05;
+    const radial = taper * (1.0 + ridge + strata);
+
+    let py = vy * 1.15;
+    if (py < -0.55) py = -0.55 + (py + 0.55) * 0.25;
+    pos.setXYZ(i, vx * radial, py, vz * radial * 0.88);
+  }
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  return geo;
+}
+
 export class LaPushEnvironment {
   constructor(scene, renderer, textures, initialMood = SIMULATION_DEFAULTS.currentMood) {
     this.id = 'la-push';
@@ -219,15 +247,15 @@ export class LaPushEnvironment {
 
     // Three-phase modular hierarchy under one root coordinate frame:
     // Phase 1 active: vegetationGroup
-    // Phase 2 active: beachGroup + temporary waterPlaceholderGroup
-    // Phase 3 future: waterGroup
+    // Phase 2 active: beachGroup
+    // Phase 3 active: waterGroup (ocean surf, offshore sea stack & overcast sky horizon)
     this.vegetationGroup = new THREE.Group();
     this.vegetationGroup.name = 'LaPushVegetationPhase1';
     this.beachGroup = new THREE.Group();
     this.beachGroup.name = 'LaPushBeachPhase2';
-    this.guideGroup = new THREE.Group();
-    this.guideGroup.name = 'LaPushWaterPlaceholder';
-    this.root.add(this.vegetationGroup, this.beachGroup, this.guideGroup);
+    this.waterGroup = new THREE.Group();
+    this.waterGroup.name = 'LaPushOceanPhase3';
+    this.root.add(this.vegetationGroup, this.beachGroup, this.waterGroup);
 
     this.navigation = new LaPushNavigation();
     this.windUniforms = [];
@@ -244,6 +272,10 @@ export class LaPushEnvironment {
     this._beachWetUniform = null;
     this._returnGlowMat = null;
     this._beachObstacles = [];
+    this._waterFoamRocks = [];
+    this._oceanUniforms = null;
+    this._skyUniforms = null;
+    this._skyDome = null;
 
     this._dummy = new THREE.Object3D();
     this._disposables = [];
@@ -281,7 +313,7 @@ export class LaPushEnvironment {
       return {
         sky: 0x455159,
         fog: 0x525e66,
-        fogDensity: 0.0155,
+        fogDensity: 0.0132,
         dirColor: 0xc2cfd6,
         dirIntensity: 0.72,
         hemiSky: 0x6f808a,
@@ -289,7 +321,7 @@ export class LaPushEnvironment {
         hemiIntensity: 0.78,
         mistOpacity: 0.36,
         mistColor: 0xaab8bf,
-        cameraFar: 185,
+        cameraFar: 245,
         bloomStrength: 0.06,
         godRaysExposure: 0.025,
         godRaysTint: [0.76, 0.85, 0.88],
@@ -298,14 +330,23 @@ export class LaPushEnvironment {
         twilightStrength: 0.0,
         grainAmount: 0.013,
         wetness: true,
-        rainIntensity: 0.88
+        rainIntensity: 0.88,
+        oceanDeep: 0x12191d,
+        oceanShallow: 0x243036,
+        oceanSkyReflect: 0x6f7e86,
+        oceanSun: 0xa9b8c0,
+        oceanFoam: 0xc9d3d6,
+        waveAmp: 1.24,
+        skyTop: 0x3b474f,
+        skyHorizon: 0x5b676f,
+        skyGlow: 0x7d8d95
       };
     }
     if (key === 'overcast') {
       return {
         sky: 0x8e8a80,
         fog: 0x898479,
-        fogDensity: 0.0112,
+        fogDensity: 0.0098,
         dirColor: 0xf2e1c7,
         dirIntensity: 1.05,
         hemiSky: 0xc8c0b2,
@@ -313,7 +354,7 @@ export class LaPushEnvironment {
         hemiIntensity: 0.88,
         mistOpacity: 0.24,
         mistColor: 0xcfc8ba,
-        cameraFar: 185,
+        cameraFar: 245,
         bloomStrength: 0.08,
         godRaysExposure: 0.055,
         godRaysTint: [0.96, 0.90, 0.78],
@@ -322,14 +363,23 @@ export class LaPushEnvironment {
         twilightStrength: 0.0,
         grainAmount: 0.014,
         wetness: false,
-        rainIntensity: 0.0
+        rainIntensity: 0.0,
+        oceanDeep: 0x21272b,
+        oceanShallow: 0x3d4344,
+        oceanSkyReflect: 0xbcb5a8,
+        oceanSun: 0xede0c9,
+        oceanFoam: 0xdfd9ce,
+        waveAmp: 0.94,
+        skyTop: 0x75726a,
+        skyHorizon: 0x9b958a,
+        skyGlow: 0xd9cbb5
       };
     }
     // Default 'twilight' mood: overcast cool Pacific Northwest misty slate-teal
     return {
       sky: 0x3b4d51,
       fog: 0x4b5f62,
-      fogDensity: 0.0142,
+      fogDensity: 0.0124,
       dirColor: 0xc0d5d4,
       dirIntensity: 0.82,
       hemiSky: 0x7b9898,
@@ -337,7 +387,7 @@ export class LaPushEnvironment {
       hemiIntensity: 0.84,
       mistOpacity: 0.33,
       mistColor: 0x9ab5b5,
-      cameraFar: 185,
+      cameraFar: 245,
       bloomStrength: 0.07,
       godRaysExposure: 0.04,
       godRaysTint: [0.72, 0.88, 0.90],
@@ -346,7 +396,16 @@ export class LaPushEnvironment {
       twilightStrength: 0.88,
       grainAmount: 0.013,
       wetness: false,
-      rainIntensity: 0.0
+      rainIntensity: 0.0,
+      oceanDeep: 0x132227,
+      oceanShallow: 0x283e43,
+      oceanSkyReflect: 0x7b9698,
+      oceanSun: 0xb6cccb,
+      oceanFoam: 0xd1dcda,
+      waveAmp: 1.0,
+      skyTop: 0x36484c,
+      skyHorizon: 0x576b6e,
+      skyGlow: 0x8da4a6
     };
   }
 
@@ -360,8 +419,10 @@ export class LaPushEnvironment {
     this.buildForestTerrain();
     this.buildBeachTerrain();
     this.buildShorelineRocksAndDriftwood();
-    this.buildWaterPlaceholder();
     this.buildForestWall();
+    this.buildOffshoreSeaStack();
+    this.buildOceanWater();
+    this.buildOvercastSkyDome();
     this.buildAtmosphere();
 
     this.navigation.setObstacles(this._beachObstacles);
@@ -411,8 +472,8 @@ export class LaPushEnvironment {
     while (this.beachGroup.children.length > 0) {
       this.beachGroup.remove(this.beachGroup.children[0]);
     }
-    while (this.guideGroup.children.length > 0) {
-      this.guideGroup.remove(this.guideGroup.children[0]);
+    while (this.waterGroup.children.length > 0) {
+      this.waterGroup.remove(this.waterGroup.children[0]);
     }
     while (this.root.children.length > 0) {
       this.root.remove(this.root.children[0]);
@@ -429,6 +490,10 @@ export class LaPushEnvironment {
     this._wettableMats = [];
     this._beachWetUniform = null;
     this._beachObstacles = [];
+    this._waterFoamRocks = [];
+    this._oceanUniforms = null;
+    this._skyUniforms = null;
+    this._skyDome = null;
     this.windUniforms = [];
     this.mistPlanes = [];
     this.mistMat = null;
@@ -759,6 +824,7 @@ export class LaPushEnvironment {
     const col = new THREE.Color();
 
     this._beachObstacles = [];
+    this._waterFoamRocks = [];
 
     const isOnOverlookPath = (x, z, pad = 0.35) => {
       const { corridorMask } = getLaPushOverlookRampInfluence(x, z);
@@ -798,12 +864,16 @@ export class LaPushEnvironment {
         ? (0.95 + Math.pow(rand(), 0.7) * 2.15)
         : (0.62 + Math.pow(rand(), 0.85) * 1.65);
 
+      const sx = sc * (0.95 + rand() * 0.62);
+      const sy = sc * (0.52 + rand() * 0.56);
+      const sz = sc * (0.92 + rand() * 0.58);
+
       boulderItems.push({
         x,
         z,
-        sx: sc * (0.95 + rand() * 0.62),
-        sy: sc * (0.52 + rand() * 0.56),
-        sz: sc * (0.92 + rand() * 0.58),
+        sx,
+        sy,
+        sz,
         rotX: (rand() - 0.5) * 0.32,
         rotY: rand() * Math.PI * 2,
         rotZ: (rand() - 0.5) * 0.32,
@@ -812,6 +882,9 @@ export class LaPushEnvironment {
 
       if (offsetFromShore < 0.8 && sc > 1.05) {
         this._beachObstacles.push({ x, z, radius: Math.max(0.85, sc * 0.72) });
+      }
+      if (offsetFromShore > -2.2) {
+        this._waterFoamRocks.push({ x, z, radius: Math.max(1.15, Math.max(sx, sz) * 0.96) });
       }
     }
 
@@ -1023,19 +1096,403 @@ export class LaPushEnvironment {
     this._disposables.push(boulderGeo, cobbleGeo, coastalRockMat, trunkGeo, driftwoodMat);
   }
 
-  buildWaterPlaceholder() {
-    // Clean muted Pacific slate-blue placeholder sheet past the shoreline until Phase 3 adds the animated ocean & wave wash
-    const oceanGeo = new THREE.PlaneGeometry(240, 280);
-    oceanGeo.rotateX(-Math.PI / 2);
-    const oceanMat = new THREE.MeshBasicMaterial({
-      color: 0x33424a,
-      fog: true
+  buildOffshoreSeaStack() {
+    const g = this.textures;
+    const d = this._dummy;
+    const col = new THREE.Color();
+    const crownTex = getCrownTextures(g);
+
+    const stackGeo = createSeaStackGeometry();
+    const stackMat = new THREE.MeshStandardMaterial({
+      map: g['lapush-rock-map'] || g['rock-map'] || null,
+      normalMap: g['lapush-rock-nor'] || g['rock-nor'] || null,
+      roughnessMap: g['lapush-rock-rough'] || g['rock-rough'] || null,
+      roughness: 0.78,
+      metalness: 0.05,
+      color: 0x3b4245
     });
-    const oceanSheet = new THREE.Mesh(oceanGeo, oceanMat);
-    oceanSheet.position.set(114, -0.04, -2);
-    oceanSheet.frustumCulled = false;
-    this.guideGroup.add(oceanSheet);
+    this._trackWetMat(stackMat, 0.34, 0x2e3539);
+
+    // North headland basalt spur + dramatic La Push sea stack island + jagged offshore skerries
+    const formations = [
+      // North headland rocky point stepping into surf (connects forest arm cleanly to sea)
+      { x: 24.5, y: 1.6, z: -51.5, sx: 8.6, sy: 6.2, sz: 7.4, rotY: 0.4, foamR: 9.2 },
+      { x: 31.8, y: 0.2, z: -49.2, sx: 5.4, sy: 3.4, sz: 4.8, rotY: 1.8, foamR: 6.2 },
+      // Iconic dramatic right-side La Push sea stack island (matching reference photo silhouette)
+      { x: 59.0, y: 4.2, z: -44.2, sx: 8.2, sy: 10.6, sz: 7.2, rotY: 0.9, foamR: 11.4 },
+      { x: 64.2, y: 1.4, z: -42.0, sx: 4.4, sy: 4.6, sz: 4.2, rotY: 2.3, foamR: 6.0 },
+      // Low jagged coastal skerries & reef rocks catching wave break
+      { x: 41.5, y: -0.35, z: -33.0, sx: 3.2, sy: 1.8, sz: 2.8, rotY: 1.2, foamR: 4.6 },
+      { x: 47.8, y: -0.20, z: -46.2, sx: 3.6, sy: 2.1, sz: 3.2, rotY: 2.6, foamR: 4.8 },
+      { x: 52.0, y: -0.42, z: -36.5, sx: 2.4, sy: 1.4, sz: 2.2, rotY: 0.5, foamR: 3.8 },
+      { x: 73.5, y: -0.15, z: -34.5, sx: 3.5, sy: 2.2, sz: 3.0, rotY: 1.9, foamR: 4.8 }
+    ];
+
+    const stackMesh = new THREE.InstancedMesh(stackGeo, stackMat, formations.length);
+    stackMesh.castShadow = true;
+    stackMesh.receiveShadow = true;
+    formations.forEach((it, i) => {
+      d.position.set(it.x, it.y, it.z);
+      d.rotation.set(0, it.rotY, 0);
+      d.scale.set(it.sx, it.sy, it.sz);
+      d.updateMatrix();
+      stackMesh.setMatrixAt(i, d.matrix);
+      col.setHSL(0.55, 0.08, i === 2 ? 0.28 : 0.24 + (i % 3) * 0.04);
+      stackMesh.setColorAt(i, col);
+      this._waterFoamRocks.push({ x: it.x, z: it.z, radius: it.foamR });
+    });
+    stackMesh.instanceMatrix.needsUpdate = true;
+    stackMesh.instanceColor.needsUpdate = true;
+    stackMesh.frustumCulled = false;
+    this.waterGroup.add(stackMesh);
+
+    // Small wind-sculpted evergreens perched on the summit of the main sea stack (matching reference)
+    const capTrees = [
+      { x: 57.6, y: 11.4, z: -45.0, s: 0.34, rotY: 0.4 },
+      { x: 59.2, y: 12.1, z: -44.2, s: 0.42, rotY: 1.5 },
+      { x: 60.4, y: 11.6, z: -43.5, s: 0.32, rotY: 2.6 },
+      { x: 58.4, y: 11.1, z: -42.8, s: 0.28, rotY: 0.9 },
+      { x: 61.1, y: 10.6, z: -44.9, s: 0.26, rotY: 2.1 }
+    ];
+    const capTrunkGeo = new THREE.CylinderGeometry(0.14, 0.34, 15.0, 5);
+    capTrunkGeo.translate(0, 7.5, 0);
+    const capCrownGeo = createCrossCardGeometry(3.8, 4.4, 5, 2.2, 15.0);
+    const capBarkMat = new THREE.MeshStandardMaterial({
+      map: g['lapush-bark-map'] || g['bark-map'] || null,
+      roughness: 0.95,
+      color: 0x262925
+    });
+    const capFirMat = new THREE.MeshStandardMaterial({
+      map: crownTex.map || g['lapush-fir-map'] || g['fir-map'] || null,
+      alphaMap: crownTex.alpha || g['lapush-fir-alpha'] || g['fir-alpha'] || null,
+      alphaTest: 0.25,
+      side: THREE.DoubleSide,
+      roughness: 0.90,
+      color: 0x3b4d3e
+    });
+    const capTrunks = new THREE.InstancedMesh(capTrunkGeo, capBarkMat, capTrees.length);
+    const capCrowns = new THREE.InstancedMesh(capCrownGeo, capFirMat, capTrees.length);
+    capTrees.forEach((t, i) => {
+      d.position.set(t.x, t.y, t.z);
+      d.rotation.set(0.03, t.rotY, -0.05);
+      d.scale.setScalar(t.s);
+      d.updateMatrix();
+      capTrunks.setMatrixAt(i, d.matrix);
+      capCrowns.setMatrixAt(i, d.matrix);
+    });
+    capTrunks.instanceMatrix.needsUpdate = true;
+    capCrowns.instanceMatrix.needsUpdate = true;
+    capTrunks.frustumCulled = false;
+    capCrowns.frustumCulled = false;
+    this.waterGroup.add(capTrunks, capCrowns);
+
+    this._disposables.push(stackGeo, stackMat, capTrunkGeo, capCrownGeo, capBarkMat, capFirMat);
+  }
+
+  buildOceanWater() {
+    const segsZ = 136;
+    const segsX = 68;
+    const zMin = -160.0;
+    const zMax = 160.0;
+    const oceanFarX = 225.0;
+
+    const positions = [];
+    const uvs = [];
+    const shoreDists = [];
+    const rockFoams = [];
+    const indices = [];
+
+    const rocks = this._waterFoamRocks || [];
+
+    for (let iz = 0; iz <= segsZ; iz++) {
+      const tz = iz / segsZ;
+      const wz = zMin + (zMax - zMin) * tz;
+      const clampedZ = THREE.MathUtils.clamp(wz, -LA_PUSH_COVE_HALF_SPAN_Z - 14.0, LA_PUSH_COVE_HALF_SPAN_Z + 14.0);
+      const baseShoreX = getLaPushShorelineX(clampedZ) + getLaPushWaveScallop(wz);
+      const xStart = baseShoreX - 3.2;
+
+      for (let ix = 0; ix <= segsX; ix++) {
+        const tx = ix / segsX;
+        // Pack finer vertex resolution near the shoreline breaker zone (first ~24m), wider out at sea
+        const nonLinear = Math.pow(tx, 1.85);
+        const wx = xStart + (oceanFarX - xStart) * nonLinear;
+        const shoreDist = wx - baseShoreX;
+
+        positions.push(wx, 0.0, wz);
+        uvs.push(wx * 0.05, wz * 0.05);
+        shoreDists.push(shoreDist);
+
+        // Precompute proximity to coastal boulders, reefs & sea stack bases for surf collar foam
+        let rFoam = 0.0;
+        if (shoreDist > -2.5 && shoreDist < 85.0) {
+          for (let r = 0; r < rocks.length; r++) {
+            const rk = rocks[r];
+            const dz = wz - rk.z;
+            if (Math.abs(dz) > rk.radius + 3.2) continue;
+            const dx = wx - rk.x;
+            if (Math.abs(dx) > rk.radius + 3.2) continue;
+            const dist = Math.hypot(dx, dz);
+            const band = 1.0 - smoothstep(Math.abs(dist - rk.radius * 0.85), 0.15, 2.35);
+            if (band > rFoam) rFoam = band;
+          }
+        }
+        rockFoams.push(rFoam);
+
+        if (iz > 0 && ix > 0) {
+          const row = segsX + 1;
+          const a = (iz - 1) * row + (ix - 1);
+          const b = a + 1;
+          const c = iz * row + (ix - 1);
+          const d = c + 1;
+          indices.push(a, c, b, b, c, d);
+        }
+      }
+    }
+
+    const oceanGeo = new THREE.BufferGeometry();
+    oceanGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    oceanGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    oceanGeo.setAttribute('aShoreDist', new THREE.Float32BufferAttribute(shoreDists, 1));
+    oceanGeo.setAttribute('aRockFoam', new THREE.Float32BufferAttribute(rockFoams, 1));
+    oceanGeo.setIndex(indices);
+    oceanGeo.computeBoundingSphere();
+
+    const visual = this.getVisualSettings(this.initialMood);
+    this._oceanUniforms = {
+      uTime: { value: 0 },
+      uWaveAmp: { value: visual.waveAmp },
+      uDeepColor: { value: new THREE.Color(visual.oceanDeep) },
+      uShallowColor: { value: new THREE.Color(visual.oceanShallow) },
+      uSkyReflectColor: { value: new THREE.Color(visual.oceanSkyReflect) },
+      uSunColor: { value: new THREE.Color(visual.oceanSun) },
+      uFoamColor: { value: new THREE.Color(visual.oceanFoam) },
+      uFogColor: { value: new THREE.Color(visual.fog) },
+      uFogDensity: { value: visual.fogDensity }
+    };
+
+    const oceanMat = new THREE.ShaderMaterial({
+      uniforms: this._oceanUniforms,
+      transparent: true,
+      depthWrite: false,
+      depthTest: true,
+      side: THREE.FrontSide,
+      vertexShader: `
+        attribute float aShoreDist;
+        attribute float aRockFoam;
+        uniform float uTime;
+        uniform float uWaveAmp;
+
+        varying vec3 vWorldPos;
+        varying float vShoreDist;
+        varying float vRockFoam;
+        varying float vWaveElev;
+
+        void main() {
+          vec3 pos = position;
+          float deepMask = smoothstep(0.35, 7.2, aShoreDist);
+
+          // Rolling Pacific swell moving shoreward (-X) + subtle cross-sea chop
+          float swell1 = sin(aShoreDist * 0.42 - uTime * 1.18 + sin(pos.z * 0.08) * 1.35) * 0.14;
+          float swell2 = sin(aShoreDist * 0.86 - uTime * 1.62 + pos.z * 0.19) * 0.072;
+          float crossChop = sin(pos.x * 0.34 + pos.z * 0.43 - uTime * 1.42) * 0.052;
+
+          // Subtle near-shore swash lip surge synchronized with shoreline foam wash
+          float swashMask = 1.0 - smoothstep(0.4, 4.4, abs(aShoreDist));
+          float swashSurge = sin(uTime * 0.82 + pos.z * 0.068) * 0.032 * swashMask;
+
+          float disp = (swell1 + swell2 + crossChop) * deepMask * uWaveAmp + swashSurge * uWaveAmp;
+          pos.y += disp;
+
+          vec4 worldPosition = modelMatrix * vec4(pos, 1.0);
+          vWorldPos = worldPosition.xyz;
+          vShoreDist = aShoreDist;
+          vRockFoam = aRockFoam;
+          vWaveElev = disp;
+
+          gl_Position = projectionMatrix * viewMatrix * worldPosition;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uWaveAmp;
+        uniform vec3 uDeepColor;
+        uniform vec3 uShallowColor;
+        uniform vec3 uSkyReflectColor;
+        uniform vec3 uSunColor;
+        uniform vec3 uFoamColor;
+        uniform vec3 uFogColor;
+        uniform float uFogDensity;
+
+        varying vec3 vWorldPos;
+        varying float vShoreDist;
+        varying float vRockFoam;
+        varying float vWaveElev;
+
+        float wavePattern(vec2 p, float t) {
+          float w1 = sin(p.x * 0.46 + p.y * 0.18 + t * 1.15);
+          float w2 = cos(p.x * 0.82 - p.y * 0.64 + t * 1.48);
+          float w3 = sin(p.x * 1.45 + p.y * 1.25 - t * 1.85);
+          return w1 * 0.45 + w2 * 0.35 + w3 * 0.20;
+        }
+
+        void main() {
+          vec2 p = vWorldPos.xz;
+          float t = uTime;
+
+          // Analytical surface ripple derivatives for crisp cloudy-sky reflections
+          float gx = 0.0;
+          float gz = 0.0;
+
+          float p1 = p.x * 0.44 + p.y * 0.16 + t * 1.15;
+          gx += cos(p1) * 0.44 * 0.095;
+          gz += cos(p1) * 0.16 * 0.095;
+
+          float p2 = p.x * 0.78 - p.y * 0.62 + t * 1.52;
+          gx += cos(p2) * 0.78 * 0.068;
+          gz += -cos(p2) * 0.62 * 0.068;
+
+          float p3 = p.x * 1.55 + p.y * 1.28 - t * 2.05;
+          gx += cos(p3) * 1.55 * 0.036;
+          gz += cos(p3) * 1.28 * 0.036;
+
+          float p4 = p.x * 2.95 - p.y * 2.35 + t * 2.45;
+          gx += cos(p4) * 2.95 * 0.020;
+          gz += -cos(p4) * 2.35 * 0.020;
+
+          float dampNearShore = smoothstep(-0.3, 2.4, vShoreDist);
+          float amp = mix(0.45, 1.15, clamp(uWaveAmp * 0.85, 0.0, 1.3)) * dampNearShore;
+          vec3 N = normalize(vec3(-gx * amp, 1.0, -gz * amp));
+
+          vec3 V = normalize(cameraPosition - vWorldPos);
+          float ndotv = max(dot(N, V), 0.0);
+          float fresnel = clamp(0.08 + pow(1.0 - ndotv, 3.4) * 0.86, 0.0, 0.94);
+
+          // Cloudy Pacific overcast sky reflection + soft horizon break glint behind the sea stack
+          vec3 R = reflect(-V, N);
+          vec3 L = normalize(vec3(0.76, 0.30, -0.58));
+          float spec = pow(max(dot(R, L), 0.0), 46.0) * 0.36 + pow(max(dot(R, L), 0.0), 9.0) * 0.11;
+
+          float depthMix = smoothstep(-0.2, 12.5, vShoreDist);
+          vec3 baseWater = mix(uShallowColor, uDeepColor, depthMix);
+          vec3 waterCol = mix(baseWater, uSkyReflectColor, fresnel * (0.46 + depthMix * 0.34));
+          waterCol += uSunColor * spec * smoothstep(-0.1, 3.0, vShoreDist);
+
+          // Organic shoreline wave wash & frothy seafoam
+          float tideCycle = sin(t * 0.82 + p.y * 0.072) * 0.78 + sin(t * 0.45 - p.y * 0.14) * 0.36;
+          float effShore = vShoreDist + tideCycle;
+          float lacy = wavePattern(p * 1.35, t * 0.72) * 0.5 + 0.5;
+          float fineBubble = wavePattern(p * 3.1, -t * 1.1) * 0.5 + 0.5;
+          float foamMaskNoise = clamp(lacy * 0.65 + fineBubble * 0.35, 0.0, 1.0);
+
+          // Thin lacy swash lip gliding up the wet sand + incoming curling breaker rows
+          float swashEdge = exp(-pow((effShore - 0.15) / 0.55, 2.0)) * smoothstep(0.20, 0.74, foamMaskNoise);
+          float breaker1 = exp(-pow((effShore - 2.35) / 0.88, 2.0)) * smoothstep(0.18, 0.72, foamMaskNoise + 0.12);
+          float breaker2 = exp(-pow((effShore - 6.2) / 1.15, 2.0)) * smoothstep(0.32, 0.82, foamMaskNoise);
+          float breaker3 = exp(-pow((effShore - 11.4) / 1.45, 2.0)) * smoothstep(0.46, 0.88, foamMaskNoise);
+
+          // Whitewater surf collars lapping around boulders, skerries & sea stack bases
+          float rockPulse = 0.55 + 0.45 * sin(t * 1.35 + p.x * 0.3 + p.y * 0.35);
+          float rockFoam = vRockFoam * rockPulse * smoothstep(0.18, 0.70, foamMaskNoise + 0.10);
+
+          // Subtle offshore wave-crest whitecaps
+          float whitecaps = smoothstep(0.10, 0.24, vWaveElev) * smoothstep(0.44, 0.84, foamMaskNoise) * 0.42;
+
+          float foam = clamp(
+            swashEdge * 0.94 + breaker1 * 0.86 + breaker2 * 0.56 + breaker3 * 0.34 + rockFoam * 0.88 + whitecaps,
+            0.0,
+            0.94
+          );
+          waterCol = mix(waterCol, uFoamColor, foam);
+
+          // Seamless alpha feathering where thin swash water meets dark wet sand
+          float shoreFeather = smoothstep(-0.34, 0.92, effShore);
+          float bodyAlpha = mix(0.66, 0.985, smoothstep(0.0, 5.8, effShore));
+          float alpha = clamp(max(shoreFeather * bodyAlpha, foam * 0.82 * smoothstep(-0.42, -0.04, effShore)), 0.0, 0.99);
+          if (alpha < 0.01) discard;
+
+          // Match Three.js FogExp2 atmospheric haze smoothly out to the horizon
+          float fogDist = length(cameraPosition - vWorldPos);
+          float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * fogDist * fogDist);
+          vec3 finalCol = mix(waterCol, uFogColor, clamp(fogFactor, 0.0, 1.0));
+
+          gl_FragColor = vec4(finalCol, alpha);
+        }
+      `
+    });
+
+    const oceanMesh = new THREE.Mesh(oceanGeo, oceanMat);
+    oceanMesh.renderOrder = 1;
+    oceanMesh.frustumCulled = false;
+    this.waterGroup.add(oceanMesh);
     this._disposables.push(oceanGeo, oceanMat);
+  }
+
+  buildOvercastSkyDome() {
+    const visual = this.getVisualSettings(this.initialMood);
+    this._skyUniforms = {
+      uTime: { value: 0 },
+      uTopColor: { value: new THREE.Color(visual.skyTop) },
+      uHorizonColor: { value: new THREE.Color(visual.skyHorizon) },
+      uGlowColor: { value: new THREE.Color(visual.skyGlow) },
+      uFogColor: { value: new THREE.Color(visual.fog) }
+    };
+
+    const skyGeo = new THREE.SphereGeometry(232, 32, 20);
+    const skyMat = new THREE.ShaderMaterial({
+      uniforms: this._skyUniforms,
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+      vertexShader: `
+        varying vec3 vLocalDir;
+        void main() {
+          vLocalDir = normalize(position);
+          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+          gl_Position = projectionMatrix * mvPosition;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform vec3 uTopColor;
+        uniform vec3 uHorizonColor;
+        uniform vec3 uGlowColor;
+        uniform vec3 uFogColor;
+        varying vec3 vLocalDir;
+
+        void main() {
+          vec3 dir = normalize(vLocalDir);
+          float elev = clamp(dir.y, 0.0, 1.0);
+
+          // Soft moody Pacific Northwest overcast cloud layers
+          vec2 uv = dir.xz / (elev + 0.24);
+          float c1 = sin(uv.x * 1.4 + uTime * 0.015) * cos(uv.y * 1.2 - uTime * 0.012);
+          float c2 = sin(uv.x * 2.9 - uv.y * 2.4 + uTime * 0.022) * 0.5;
+          float cloudBand = clamp((c1 + c2) * 0.35 + 0.5, 0.0, 1.0);
+
+          vec3 skyCol = mix(uHorizonColor, uTopColor, pow(elev, 0.58));
+          skyCol = mix(skyCol, uGlowColor, cloudBand * 0.24 * smoothstep(0.02, 0.55, elev));
+
+          // Soft silver-amber horizon cloud break behind the offshore sea stack (+X, -Z)
+          vec3 breakDir = normalize(vec3(0.76, 0.09, -0.64));
+          float breakSpot = pow(max(dot(dir, breakDir), 0.0), 4.2);
+          float lowHorizonBand = exp(-pow((elev - 0.065) / 0.11, 2.0));
+          skyCol = mix(skyCol, uGlowColor, clamp(breakSpot * lowHorizonBand * 0.72, 0.0, 0.78));
+
+          // Seamless blend into exact scene FogExp2 color at & below the sea horizon
+          float fogRim = 1.0 - smoothstep(0.0, 0.16, dir.y);
+          skyCol = mix(skyCol, uFogColor, fogRim);
+
+          gl_FragColor = vec4(skyCol, 1.0);
+        }
+      `
+    });
+
+    const skyDome = new THREE.Mesh(skyGeo, skyMat);
+    skyDome.renderOrder = -10;
+    skyDome.frustumCulled = false;
+    this._skyDome = skyDome;
+    this.waterGroup.add(skyDome);
+    this._disposables.push(skyGeo, skyMat);
   }
 
   buildForestWall() {
@@ -1737,6 +2194,7 @@ export class LaPushEnvironment {
       const mp = new THREE.Mesh(canopyMistGeo, this.mistMat);
       const baseY = getLaPushTerrainHeight(wx, wz) + 6.5 + (i % 3) * 2.2;
       mp.position.set(wx, baseY, wz);
+      mp.renderOrder = 2;
       mp.userData = { baseX: wx, baseY, baseZ: wz, phase: i * 0.8 };
       this.vegetationGroup.add(mp);
       this.mistPlanes.push(mp);
@@ -1749,6 +2207,7 @@ export class LaPushEnvironment {
       const mp = new THREE.Mesh(rimMistGeo, this._lowerMistMat);
       const baseY = getLaPushTerrainHeight(wx, wz) + 2.1 + (i % 2) * 0.8;
       mp.position.set(wx, baseY, wz);
+      mp.renderOrder = 2;
       mp.userData = { baseX: wx, baseY, baseZ: wz, phase: i * 1.15 + 0.5 };
       this.vegetationGroup.add(mp);
       this.mistPlanes.push(mp);
@@ -1798,6 +2257,16 @@ export class LaPushEnvironment {
         mp.position.x = mp.userData.baseX + Math.sin(elapsed * 0.14 + mp.userData.phase) * 1.15;
         mp.lookAt(camPos.x, mp.position.y, camPos.z);
       }
+      if (this._skyDome) {
+        this._skyDome.position.set(camPos.x, -4.0, camPos.z);
+      }
+    }
+
+    if (this._oceanUniforms) {
+      this._oceanUniforms.uTime.value = elapsed;
+    }
+    if (this._skyUniforms) {
+      this._skyUniforms.uTime.value = elapsed;
     }
 
     if (this._returnGlowMat) {
@@ -1827,6 +2296,22 @@ export class LaPushEnvironment {
     }
     if (this._beachWetUniform) {
       this._beachWetUniform.value = wet ? 0.65 : 0.0;
+    }
+    if (this._oceanUniforms) {
+      this._oceanUniforms.uWaveAmp.value = visual.waveAmp;
+      this._oceanUniforms.uDeepColor.value.setHex(visual.oceanDeep);
+      this._oceanUniforms.uShallowColor.value.setHex(visual.oceanShallow);
+      this._oceanUniforms.uSkyReflectColor.value.setHex(visual.oceanSkyReflect);
+      this._oceanUniforms.uSunColor.value.setHex(visual.oceanSun);
+      this._oceanUniforms.uFoamColor.value.setHex(visual.oceanFoam);
+      this._oceanUniforms.uFogColor.value.setHex(visual.fog);
+      this._oceanUniforms.uFogDensity.value = visual.fogDensity;
+    }
+    if (this._skyUniforms) {
+      this._skyUniforms.uTopColor.value.setHex(visual.skyTop);
+      this._skyUniforms.uHorizonColor.value.setHex(visual.skyHorizon);
+      this._skyUniforms.uGlowColor.value.setHex(visual.skyGlow);
+      this._skyUniforms.uFogColor.value.setHex(visual.fog);
     }
 
     if (this.mistMat) {
