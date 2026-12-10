@@ -35,6 +35,19 @@ function createSeededRandom(seed = 84127) {
   };
 }
 
+function orderItemsForLOD(items) {
+  const tierA = [];
+  const tierB = [];
+  const tierC = [];
+  for (let i = 0; i < items.length; i++) {
+    const mod = i % 5;
+    if (mod === 0 || mod === 2) tierA.push(items[i]);
+    else if (mod === 4) tierB.push(items[i]);
+    else tierC.push(items[i]);
+  }
+  return tierA.concat(tierB, tierC);
+}
+
 function createCrossTuftGeometry(width, height, quads = 3) {
   const pos = [];
   const nor = [];
@@ -266,8 +279,11 @@ export class LaPushEnvironment {
     this.rain = null;
     this._fernMesh = null;
     this._shrubMesh = null;
+    this._midCardMesh = null;
     this._fernHighCount = 0;
     this._shrubHighCount = 0;
+    this._midCardHighCount = 0;
+    this._lastHighDetail = null;
     this._silhouetteMats = [];
     this._wettableMats = [];
     this._beachWetUniform = null;
@@ -509,6 +525,11 @@ export class LaPushEnvironment {
     this.rain = null;
     this._fernMesh = null;
     this._shrubMesh = null;
+    this._midCardMesh = null;
+    this._fernHighCount = 0;
+    this._shrubHighCount = 0;
+    this._midCardHighCount = 0;
+    this._lastHighDetail = null;
     this._returnGlowMat = null;
     this.root.visible = false;
     this.state = ENV_STATE.UNINITIALIZED;
@@ -625,8 +646,8 @@ export class LaPushEnvironment {
     const xMax = LA_PUSH_TERRAIN_X_MAX;
     const zMin = LA_PUSH_TERRAIN_Z_MIN;
     const zMax = LA_PUSH_TERRAIN_Z_MAX;
-    const segsX = 96;
-    const segsZ = 112;
+    const segsX = 64;
+    const segsZ = 76;
 
     const positions = [];
     const uvs = [];
@@ -712,8 +733,8 @@ export class LaPushEnvironment {
 
   buildBeachTerrain() {
     const g = this.textures;
-    const segsZ = 128;
-    const segsU = 38;
+    const segsZ = 96;
+    const segsU = 28;
     const zStart = -LA_PUSH_COVE_HALF_SPAN_Z - 6.0;
     const zEnd = LA_PUSH_COVE_HALF_SPAN_Z + 6.0;
 
@@ -1244,31 +1265,24 @@ export class LaPushEnvironment {
           f.y
         );
       }
-      float lpFbm4(vec2 p) {
-        float v = 0.0;
-        float a = 0.5;
-        for (int i = 0; i < 4; i++) {
-          v += lpNoise(p) * a;
-          p *= 2.03;
-          a *= 0.5;
-        }
-        return v;
+      float lpFbm2(vec2 p) {
+        return lpNoise(p) * 0.667 + lpNoise(p * 2.07) * 0.333;
       }
-      float lpFbm5(vec2 p) {
+      float lpFbm3(vec2 p) {
         float v = 0.0;
-        float a = 0.5;
-        for (int i = 0; i < 5; i++) {
+        float a = 0.54;
+        for (int i = 0; i < 3; i++) {
           v += lpNoise(p) * a;
-          p *= 2.03;
+          p *= 2.05;
           a *= 0.5;
         }
         return v;
       }
     `;
 
-    // 1. HIGH-DETAIL NEAR-SHORE LAYER (shoreX - 2.8m -> shoreX + 49m): Gerstner swells, shoaling & rock surf
-    const segsZ = 148;
-    const segsX = 60;
+    // 1. NEAR-SHORE LAYER (shoreX - 2.8m -> shoreX + 49m): Gerstner swells, shoaling & rock surf
+    const segsZ = 104;
+    const segsX = 42;
     const zMin = -94.0;
     const zMax = 94.0;
     const nearSpan = 49.0;
@@ -1468,25 +1482,27 @@ export class LaPushEnvironment {
           vec2 uv = vWorldPos.xz;
           float t = uTime;
 
-          // Multi-octave micro-ripple normal perturbation (no triangle facets)
-          float e = 0.22;
-          vec2 ripUv = uv * 0.38 + vec2(t * 0.045, -t * 0.015);
-          float h0 = lpFbm5(ripUv);
-          float hx = lpFbm5((uv + vec2(e, 0.0)) * 0.38 + vec2(t * 0.045, -t * 0.015));
-          float hz = lpFbm5((uv + vec2(0.0, e)) * 0.38 + vec2(t * 0.045, -t * 0.015));
-          vec3 detailN = normalize(vec3(h0 - hx, e * 2.2, h0 - hz));
-
-          float ripFade = smoothstep(-0.3, 2.2, vShoreDist);
-          vec3 n = normalize(mix(vNormal, detailN, 0.36 * ripFade));
+          // Lightweight 2-octave micro-ripple normal perturbation (faded out past mid-water)
+          float ripWeight = 0.36 * smoothstep(-0.3, 2.2, vShoreDist) * (1.0 - smoothstep(22.0, 34.0, vShoreDist));
+          vec3 n = vNormal;
+          if (ripWeight > 0.01) {
+            float e = 0.22;
+            vec2 ripUv = uv * 0.38 + vec2(t * 0.045, -t * 0.015);
+            float h0 = lpFbm2(ripUv);
+            float hx = lpFbm2(ripUv + vec2(e * 0.38, 0.0));
+            float hz = lpFbm2(ripUv + vec2(0.0, e * 0.38));
+            vec3 detailN = normalize(vec3(h0 - hx, e * 2.2, h0 - hz));
+            n = normalize(mix(vNormal, detailN, ripWeight));
+          }
 
           vec3 viewDir = normalize(cameraPosition - vWorldPos);
           float cosV = max(dot(n, viewDir), 0.0);
           // Authentic Schlick Fresnel: keeps downward coastal look dark & deep, reflects sky at grazing angles
           float fresnel = 0.02 + 0.98 * pow(1.0 - cosV, 5.0);
 
-          float d1 = lpFbm5(uv * 0.024 + vec2(t * 0.008, -t * 0.006));
-          float d2 = lpFbm5(uv * 0.075 + vec2(-t * 0.022, t * 0.016));
-          float depthDetail = d1 * 0.62 + d2 * 0.38;
+          float d1 = lpNoise(uv * 0.024 + vec2(t * 0.008, -t * 0.006));
+          float d2 = lpFbm2(uv * 0.075 + vec2(-t * 0.022, t * 0.016));
+          float depthDetail = d1 * 0.60 + d2 * 0.40;
 
           // Deep cold Pacific Northwest water tones matching wet charcoal-taupe beach sand
           float depthMix = smoothstep(-0.2, 13.5, vShoreDist);
@@ -1511,30 +1527,33 @@ export class LaPushEnvironment {
           vec3 color = mix(water, skyRef, clamp(fresnel * (0.58 + depthMix * 0.32), 0.0, 0.88));
           color += uSunColor * spec * smoothstep(-0.1, 3.5, vShoreDist) * smoothstep(0.28, 0.78, depthDetail);
 
-          // Near-shore organic frothy surf & lacy swash edge
+          // Near-shore organic frothy surf & lacy swash edge (skip foam noise evaluation on open offshore pixels)
           float tideCycle = sin(t * 0.78 + uv.y * 0.075) * 0.82 + sin(t * 0.42 - uv.y * 0.14) * 0.40;
           float effShore = vShoreDist + tideCycle;
 
-          float foamNoise = lpFbm5(uv * 1.45 + vec2(t * 0.18, t * 0.09));
-          float fineCell = lpFbm4(uv * 3.8 - vec2(t * 0.28, -t * 0.14));
-          float foamPattern = clamp(foamNoise * 0.62 + fineCell * 0.38, 0.0, 1.0);
+          float foam = 0.0;
+          if (effShore < 10.5 || vRockFoam > 0.005 || vFoamHint > 0.005) {
+            float foamNoise = lpFbm3(uv * 1.45 + vec2(t * 0.18, t * 0.09));
+            float fineCell = lpFbm2(uv * 3.8 - vec2(t * 0.28, -t * 0.14));
+            float foamPattern = clamp(foamNoise * 0.62 + fineCell * 0.38, 0.0, 1.0);
 
-          float swashEdge = exp(-pow((effShore - 0.10) / 0.48, 2.0)) * smoothstep(0.32, 0.72, foamPattern);
-          float breaker1 = exp(-pow((effShore - 2.15) / 0.82, 2.0)) * smoothstep(0.34, 0.76, foamPattern);
-          float breaker2 = exp(-pow((effShore - 5.45) / 1.10, 2.0)) * smoothstep(0.42, 0.84, foamPattern);
+            float swashEdge = exp(-pow((effShore - 0.10) / 0.48, 2.0)) * smoothstep(0.32, 0.72, foamPattern);
+            float breaker1 = exp(-pow((effShore - 2.15) / 0.82, 2.0)) * smoothstep(0.34, 0.76, foamPattern);
+            float breaker2 = exp(-pow((effShore - 5.45) / 1.10, 2.0)) * smoothstep(0.42, 0.84, foamPattern);
 
-          // Organic whitewater churn wrapping around shoreline boulders, reefs & sea stack
-          float rockPulse = 0.56 + 0.44 * sin(t * 1.32 + uv.x * 0.28 + uv.y * 0.34);
-          float rockChurn = vRockFoam * rockPulse * smoothstep(0.26, 0.70, foamPattern + 0.08) * 0.82;
+            // Organic whitewater churn wrapping around shoreline boulders, reefs & sea stack
+            float rockPulse = 0.56 + 0.44 * sin(t * 1.32 + uv.x * 0.28 + uv.y * 0.34);
+            float rockChurn = vRockFoam * rockPulse * smoothstep(0.26, 0.70, foamPattern + 0.08) * 0.82;
 
-          float crestWhite = vFoamHint * smoothstep(0.38, 0.78, foamPattern) * smoothstep(0.28, 0.66, depthDetail);
+            float crestWhite = vFoamHint * smoothstep(0.38, 0.78, foamPattern) * smoothstep(0.28, 0.66, depthDetail);
 
-          float foam = clamp(
-            swashEdge * 0.72 + breaker1 * 0.68 + breaker2 * 0.42 + rockChurn + crestWhite,
-            0.0,
-            0.84
-          );
-          color = mix(color, uFoamColor, foam);
+            foam = clamp(
+              swashEdge * 0.72 + breaker1 * 0.68 + breaker2 * 0.42 + rockChurn + crestWhite,
+              0.0,
+              0.84
+            );
+            color = mix(color, uFoamColor, foam);
+          }
 
           // Seamless shoreline swash feather + outer 35m..47.5m fade into ultra-light farWater
           float shoreFeather = smoothstep(-0.32, 0.80, effShore);
@@ -2040,10 +2059,11 @@ export class LaPushEnvironment {
     this._trackWetMat(shrubMat, 0.42, 0xb0c6b2);
     this.injectWind(shrubMat, 1.3, 0.08);
 
-    this._shrubHighCount = shrubItems.length;
-    const shrubMesh = new THREE.InstancedMesh(shrubGeo, shrubMat, shrubItems.length);
+    const orderedShrubs = orderItemsForLOD(shrubItems);
+    this._shrubHighCount = orderedShrubs.length;
+    const shrubMesh = new THREE.InstancedMesh(shrubGeo, shrubMat, orderedShrubs.length);
     shrubMesh.receiveShadow = true;
-    shrubItems.forEach((it, i) => {
+    orderedShrubs.forEach((it, i) => {
       const y = getLaPushTerrainHeight(it.x, it.z) - 0.05;
       d.position.set(it.x, y, it.z);
       d.rotation.set(0, it.rotY, 0);
@@ -2095,10 +2115,11 @@ export class LaPushEnvironment {
     this._trackWetMat(fernMat, 0.38, 0xb2ccba);
     this.injectWind(fernMat, 1.1, 0.105);
 
-    this._fernHighCount = fernItems.length;
-    const fernMesh = new THREE.InstancedMesh(fernGeo, fernMat, fernItems.length);
+    const orderedFerns = orderItemsForLOD(fernItems);
+    this._fernHighCount = orderedFerns.length;
+    const fernMesh = new THREE.InstancedMesh(fernGeo, fernMat, orderedFerns.length);
     fernMesh.receiveShadow = true;
-    fernItems.forEach((it, i) => {
+    orderedFerns.forEach((it, i) => {
       const y = getLaPushTerrainHeight(it.x, it.z) - 0.04;
       d.position.set(it.x, y, it.z);
       d.rotation.set(0, it.rotY, 0);
@@ -2374,8 +2395,10 @@ export class LaPushEnvironment {
         rotY: tangentYaw + (rand() - 0.5) * 0.45
       });
     }
-    const midCardMesh = new THREE.InstancedMesh(midCardGeo, midCardMat, midCardItems.length);
-    midCardItems.forEach((it, i) => {
+    const orderedCards = orderItemsForLOD(midCardItems);
+    this._midCardHighCount = orderedCards.length;
+    const midCardMesh = new THREE.InstancedMesh(midCardGeo, midCardMat, orderedCards.length);
+    orderedCards.forEach((it, i) => {
       const y = getLaPushTerrainHeight(it.x, it.z) - 1.5;
       d.position.set(it.x, y, it.z);
       d.rotation.set(0, it.rotY, 0);
@@ -2388,6 +2411,7 @@ export class LaPushEnvironment {
     midCardMesh.instanceMatrix.needsUpdate = true;
     midCardMesh.instanceColor.needsUpdate = true;
     midCardMesh.frustumCulled = false;
+    this._midCardMesh = midCardMesh;
     this.vegetationGroup.add(midCardMesh);
 
     // Layer 3: Dual continuous misty horizon curtains curving softly behind the headland trees & tapering into terrain
@@ -2592,18 +2616,29 @@ export class LaPushEnvironment {
   update(playerPos, camera, dt, elapsed, highDetail = true) {
     if (this.state !== ENV_STATE.ACTIVE) return;
 
-    const detailScale = highDetail ? 1.0 : 0.62;
-    if (this._fernMesh) {
-      this._fernMesh.count = Math.floor(this._fernHighCount * detailScale);
-    }
-    if (this._shrubMesh) {
-      this._shrubMesh.count = Math.floor(this._shrubHighCount * detailScale);
+    if (this._lastHighDetail !== highDetail) {
+      this._lastHighDetail = highDetail;
+      const foliageScale = highDetail ? 1.0 : 0.56;
+      const cardScale = highDetail ? 1.0 : 0.55;
+      if (this._fernMesh) {
+        this._fernMesh.count = Math.floor(this._fernHighCount * foliageScale);
+      }
+      if (this._shrubMesh) {
+        this._shrubMesh.count = Math.floor(this._shrubHighCount * foliageScale);
+      }
+      if (this._midCardMesh) {
+        this._midCardMesh.count = Math.floor(this._midCardHighCount * cardScale);
+      }
+      for (let i = 0; i < this.mistPlanes.length; i++) {
+        this.mistPlanes[i].visible = highDetail || (i % 2 === 0);
+      }
     }
 
     const camPos = camera && camera.position ? camera.position : playerPos;
     if (camPos) {
       for (let i = 0; i < this.mistPlanes.length; i++) {
         const mp = this.mistPlanes[i];
+        if (!mp.visible) continue;
         mp.position.x = mp.userData.baseX + Math.sin(elapsed * 0.14 + mp.userData.phase) * 1.15;
         mp.lookAt(camPos.x, mp.position.y, camPos.z);
       }
@@ -2665,6 +2700,9 @@ export class LaPushEnvironment {
     }
 
     updateRainSystem(this.rain, playerPos, dt, highDetail);
+    if (!highDetail && this.rain && this.rain.points && this.rain.points.visible && typeof this.rain.geo.setDrawRange === 'function') {
+      this.rain.geo.setDrawRange(0, Math.floor(this.rain.count * 0.40));
+    }
   }
 
   setMood(mood) {
