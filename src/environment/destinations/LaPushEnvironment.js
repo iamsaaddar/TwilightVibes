@@ -11,8 +11,10 @@ import {
   getLaPushForestDepth,
   getLaPushForestEdgeX,
   getLaPushOverlookRampInfluence,
+  getLaPushRockZoneDensity,
   getLaPushShorelineX,
   getLaPushTerrainHeight,
+  getLaPushWaveScallop,
   LA_PUSH_COVE_HALF_SPAN_Z,
   LA_PUSH_ENTRY_SPAWN,
   LA_PUSH_RETURN_CORRIDOR,
@@ -156,6 +158,51 @@ function createMossRockGeometry() {
   return geo;
 }
 
+function createCoastalBoulderGeometry(seedOffset = 0) {
+  const geo = new THREE.IcosahedronGeometry(0.68, 1);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const vx = pos.getX(i);
+    const vy = pos.getY(i);
+    const vz = pos.getZ(i);
+    const len = Math.hypot(vx, vy, vz) || 1;
+    const nx = vx / len;
+    const ny = vy / len;
+    const nz = vz / len;
+    const strata = Math.sin(nx * 5.2 + ny * 3.8 + seedOffset) * Math.cos(nz * 4.7 - nx * 2.5) * 0.22;
+    const crag = Math.sin(nx * 9.4 - nz * 7.2) * 0.11;
+    const radial = 1.0 + strata + crag;
+    let py = vy * radial * 0.68;
+    if (py < -0.24) py = -0.24 + (py + 0.24) * 0.28;
+    pos.setXYZ(i, vx * radial, py, vz * radial);
+  }
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+function createDriftwoodTrunkGeometry() {
+  // Gnarled tapered driftwood trunk along X axis with subtle organic bend & flared root butt
+  const geo = new THREE.CylinderGeometry(0.11, 0.24, 4.6, 8, 8);
+  geo.rotateZ(Math.PI / 2);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    let y = pos.getY(i);
+    let z = pos.getZ(i);
+    const u = (x + 2.3) / 4.6; // 0 (thick butt) .. 1 (tapered tip)
+    const bendY = Math.sin(u * Math.PI) * 0.08 + (u < 0.12 ? (0.12 - u) * 0.35 : 0);
+    const bendZ = Math.sin(u * Math.PI * 1.4 + 0.5) * 0.14;
+    const rib = 1.0 + Math.sin(Math.atan2(y, z) * 5.0 + x * 1.8) * 0.08;
+    y = y * rib + bendY;
+    z = z * rib + bendZ;
+    pos.setXYZ(i, x, y, z);
+  }
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  return geo;
+}
+
 export class LaPushEnvironment {
   constructor(scene, renderer, textures, initialMood = SIMULATION_DEFAULTS.currentMood) {
     this.id = 'la-push';
@@ -171,13 +218,16 @@ export class LaPushEnvironment {
     this.root.visible = false;
 
     // Three-phase modular hierarchy under one root coordinate frame:
-    // Phase 1 active: vegetationGroup + temporary guideGroup
-    // Phase 2 future: beachGroup | Phase 3 future: waterGroup
+    // Phase 1 active: vegetationGroup
+    // Phase 2 active: beachGroup + temporary waterPlaceholderGroup
+    // Phase 3 future: waterGroup
     this.vegetationGroup = new THREE.Group();
     this.vegetationGroup.name = 'LaPushVegetationPhase1';
+    this.beachGroup = new THREE.Group();
+    this.beachGroup.name = 'LaPushBeachPhase2';
     this.guideGroup = new THREE.Group();
-    this.guideGroup.name = 'LaPushGuidePhase1';
-    this.root.add(this.vegetationGroup, this.guideGroup);
+    this.guideGroup.name = 'LaPushWaterPlaceholder';
+    this.root.add(this.vegetationGroup, this.beachGroup, this.guideGroup);
 
     this.navigation = new LaPushNavigation();
     this.windUniforms = [];
@@ -191,7 +241,9 @@ export class LaPushEnvironment {
     this._shrubHighCount = 0;
     this._silhouetteMats = [];
     this._wettableMats = [];
+    this._beachWetUniform = null;
     this._returnGlowMat = null;
+    this._beachObstacles = [];
 
     this._dummy = new THREE.Object3D();
     this._disposables = [];
@@ -306,10 +358,13 @@ export class LaPushEnvironment {
     this.root.visible = false;
 
     this.buildForestTerrain();
-    this.buildPhase1GuideSurface();
+    this.buildBeachTerrain();
+    this.buildShorelineRocksAndDriftwood();
+    this.buildWaterPlaceholder();
     this.buildForestWall();
     this.buildAtmosphere();
 
+    this.navigation.setObstacles(this._beachObstacles);
     this.state = ENV_STATE.INITIALIZED;
   }
 
@@ -325,7 +380,12 @@ export class LaPushEnvironment {
     if (!this.root.parent) {
       this.scene.add(this.root);
     }
-    ['lapush-forest-composite', 'lapush-floor-map', 'lapush-floor-nor', 'lapush-floor-rough', 'lapush-rock-map', 'lapush-rock-nor', 'lapush-bark-map', 'lapush-bark-nor', 'lapush-guide-surface'].forEach((k) => {
+    [
+      'lapush-forest-composite', 'lapush-floor-map', 'lapush-floor-nor', 'lapush-floor-rough',
+      'lapush-rock-map', 'lapush-rock-nor', 'lapush-rock-rough',
+      'lapush-bark-map', 'lapush-bark-nor',
+      'lapush-sand-map', 'lapush-sand-nor', 'lapush-sand-rough', 'lapush-driftwood-map'
+    ].forEach((k) => {
       const t = this.textures[k];
       if (t) {
         t.repeat.set(1, 1);
@@ -348,6 +408,9 @@ export class LaPushEnvironment {
     while (this.vegetationGroup.children.length > 0) {
       this.vegetationGroup.remove(this.vegetationGroup.children[0]);
     }
+    while (this.beachGroup.children.length > 0) {
+      this.beachGroup.remove(this.beachGroup.children[0]);
+    }
     while (this.guideGroup.children.length > 0) {
       this.guideGroup.remove(this.guideGroup.children[0]);
     }
@@ -364,6 +427,8 @@ export class LaPushEnvironment {
     this._localTextures = [];
     this._silhouetteMats = [];
     this._wettableMats = [];
+    this._beachWetUniform = null;
+    this._beachObstacles = [];
     this.windUniforms = [];
     this.mistPlanes = [];
     this.mistMat = null;
@@ -492,10 +557,10 @@ export class LaPushEnvironment {
         const forestDepth = getLaPushForestDepth(wx, wz);
         const { corridorMask } = getLaPushOverlookRampInfluence(wx, wz);
 
-        // Keep exact spec height across the forest wall and overlook ramp; tuck interior beach slightly below the guide plane
+        // Keep exact spec height across the forest wall and overlook ramp; tuck forest mesh gently below the sculpted beach sand
         const rawY = getLaPushTerrainHeight(wx, wz);
-        const beachDropMask = smoothstep(-forestDepth, 0.8, 2.2) * (1.0 - smoothstep(corridorMask, 0.08, 0.35));
-        const wy = rawY - beachDropMask * 0.22;
+        const beachDropMask = smoothstep(-forestDepth, 0.3, 1.8) * (1.0 - smoothstep(corridorMask, 0.14, 0.45));
+        const wy = rawY - beachDropMask * 0.45;
 
         positions.push(wx, wy, wz);
         uvs.push(wx * 0.16, wz * 0.16);
@@ -505,14 +570,14 @@ export class LaPushEnvironment {
         const trailMask = smoothstep(corridorMask, 0.25, 0.85);
         const mossTone = 0.5 + 0.5 * Math.sin(wx * 0.31 + wz * 0.27);
 
-        let cr = THREE.MathUtils.lerp(0.32, 0.18, deepForest);
-        let cg = THREE.MathUtils.lerp(0.36, 0.24 + mossTone * 0.05, deepForest);
-        let cb = THREE.MathUtils.lerp(0.28, 0.16, deepForest);
+        let cr = THREE.MathUtils.lerp(0.32, 0.14, deepForest);
+        let cg = THREE.MathUtils.lerp(0.35, 0.19 + mossTone * 0.04, deepForest);
+        let cb = THREE.MathUtils.lerp(0.28, 0.13, deepForest);
 
         // Dark needle-rich forest bank edge transitioning into the overlook
-        cr = THREE.MathUtils.lerp(cr, 0.24, bankRim * 0.35);
-        cg = THREE.MathUtils.lerp(cg, 0.29, bankRim * 0.35);
-        cb = THREE.MathUtils.lerp(cb, 0.21, bankRim * 0.35);
+        cr = THREE.MathUtils.lerp(cr, 0.22, bankRim * 0.35);
+        cg = THREE.MathUtils.lerp(cg, 0.26, bankRim * 0.35);
+        cb = THREE.MathUtils.lerp(cb, 0.19, bankRim * 0.35);
 
         // Worn damp earth & needle trail on the flank overlook + return path
         cr = THREE.MathUtils.lerp(cr, 0.36, trailMask * 0.72);
@@ -548,56 +613,74 @@ export class LaPushEnvironment {
       roughness: 0.94,
       metalness: 0.02,
       vertexColors: true,
-      color: 0xd0d6cc
+      color: 0xc8cfc5
     });
 
     const terrainMesh = new THREE.Mesh(geo, mat);
     terrainMesh.receiveShadow = true;
     terrainMesh.frustumCulled = false;
     this.vegetationGroup.add(terrainMesh);
-    this._trackWetMat(mat, 0.42, 0xbec9c4);
+    this._trackWetMat(mat, 0.42, 0xb2beb9);
     this._disposables.push(geo, mat);
   }
 
-  buildPhase1GuideSurface() {
+  buildBeachTerrain() {
     const g = this.textures;
-
-    // 1. Simple Phase 1 C-curve guide surface showing the beach area bounded by the forest edge & shoreline
-    const segsZ = 96;
-    const segsU = 18;
-    const zStart = -LA_PUSH_COVE_HALF_SPAN_Z - 1.5;
-    const zEnd = LA_PUSH_COVE_HALF_SPAN_Z + 1.5;
+    const segsZ = 128;
+    const segsU = 38;
+    const zStart = -LA_PUSH_COVE_HALF_SPAN_Z - 6.0;
+    const zEnd = LA_PUSH_COVE_HALF_SPAN_Z + 6.0;
 
     const positions = [];
     const uvs = [];
     const colors = [];
+    const wetness = [];
     const indices = [];
-
-    const forestLinePts = [];
-    const shoreLinePts = [];
 
     for (let iz = 0; iz <= segsZ; iz++) {
       const tz = iz / segsZ;
       const wz = zStart + (zEnd - zStart) * tz;
-      const fEdgeX = getLaPushForestEdgeX(wz) - 0.35;
-      const sEdgeX = getLaPushShorelineX(wz);
-
-      forestLinePts.push(new THREE.Vector3(fEdgeX + 0.35, getLaPushTerrainHeight(fEdgeX + 0.35, wz) + 0.055, wz));
-      shoreLinePts.push(new THREE.Vector3(sEdgeX, getLaPushTerrainHeight(sEdgeX, wz) + 0.055, wz));
+      const fEdgeX = getLaPushForestEdgeX(wz) - 2.4;
+      const shoreX = getLaPushShorelineX(wz);
+      const xEnd = shoreX + 18.0; // Extend smoothly under the future waterline into shallow seabed
+      const waveOffset = getLaPushWaveScallop(wz);
 
       for (let iu = 0; iu <= segsU; iu++) {
         const tu = iu / segsU;
-        const wx = fEdgeX + (sEdgeX - fEdgeX) * tu;
-        const wy = getLaPushTerrainHeight(wx, wz) + 0.015;
-        positions.push(wx, wy, wz);
-        uvs.push(wx * 0.22, wz * 0.22);
+        const wx = fEdgeX + (xEnd - fEdgeX) * tu;
+        const { corridorMask } = getLaPushOverlookRampInfluence(wx, wz);
 
-        // Subtle gradient across guide surface from forest side to shoreline curve so C-shape reads cleanly
-        const cMix = smoothstep(tu, 0.0, 1.0);
-        const cr = THREE.MathUtils.lerp(0.56, 0.45, cMix);
-        const cg = THREE.MathUtils.lerp(0.57, 0.48, cMix);
-        const cb = THREE.MathUtils.lerp(0.54, 0.49, cMix);
+        // Tuck beach sand quietly under forest-rim earth and the elevated overlook trail
+        const tuckForest = smoothstep(getLaPushForestEdgeX(wz) - wx, 0.25, 2.1);
+        const tuckOverlook = smoothstep(corridorMask, 0.25, 0.72);
+        const wy = getLaPushTerrainHeight(wx, wz) + 0.008 - tuckForest * 0.24 - tuckOverlook * 0.16;
+
+        positions.push(wx, wy, wz);
+        uvs.push(wx * 0.34, wz * 0.34);
+
+        // Compute organic dry -> damp -> glossy wet shoreline sand transition
+        const distFromWater = shoreX + waveOffset - wx; // >0 up beach, <=0 submerged
+        const wetMask = 1.0 - smoothstep(distFromWater, 1.1, 5.4);
+        const forestBlend = 1.0 - smoothstep(wx - getLaPushForestEdgeX(wz), -0.4, 2.8);
+        const mottle = 0.5 + 0.5 * Math.sin(wx * 0.42 + wz * 0.31) * Math.cos(wx * 0.29 - wz * 0.47);
+
+        // Muted Pacific Northwest grey-brown sand (cool charcoal-slate near waterline)
+        let cr = THREE.MathUtils.lerp(0.68, 0.54, mottle * 0.55);
+        let cg = THREE.MathUtils.lerp(0.66, 0.52, mottle * 0.55);
+        let cb = THREE.MathUtils.lerp(0.61, 0.48, mottle * 0.55);
+
+        // Darker humus-mixed sand near the forest shrubs/ferns
+        cr = THREE.MathUtils.lerp(cr, 0.34, forestBlend * 0.72);
+        cg = THREE.MathUtils.lerp(cg, 0.33, forestBlend * 0.72);
+        cb = THREE.MathUtils.lerp(cb, 0.28, forestBlend * 0.72);
+
+        // Darker, cooler wet sand along the foreshore wave zone
+        cr = THREE.MathUtils.lerp(cr, 0.30, wetMask * 0.85);
+        cg = THREE.MathUtils.lerp(cg, 0.32, wetMask * 0.85);
+        cb = THREE.MathUtils.lerp(cb, 0.33, wetMask * 0.85);
+
         colors.push(cr, cg, cb);
+        wetness.push(wetMask);
 
         if (iz > 0 && iu > 0) {
           const row = segsU + 1;
@@ -610,49 +693,346 @@ export class LaPushEnvironment {
       }
     }
 
-    const guideGeo = new THREE.BufferGeometry();
-    guideGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    guideGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-    guideGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    guideGeo.setIndex(indices);
-    guideGeo.computeVertexNormals();
-    guideGeo.computeBoundingSphere();
+    const beachGeo = new THREE.BufferGeometry();
+    beachGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    beachGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    beachGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    beachGeo.setAttribute('aWetness', new THREE.Float32BufferAttribute(wetness, 1));
+    beachGeo.setIndex(indices);
+    beachGeo.computeVertexNormals();
+    beachGeo.computeBoundingSphere();
 
-    const guideMat = new THREE.MeshStandardMaterial({
-      map: g['lapush-guide-surface'] || null,
+    const visual = this.getVisualSettings(this.initialMood);
+    const wetUniform = { value: visual.wetness ? 0.55 : 0.0 };
+    this._beachWetUniform = wetUniform;
+
+    const beachMat = new THREE.MeshStandardMaterial({
+      map: g['lapush-sand-map'] || g['lapush-floor-map'] || null,
+      normalMap: g['lapush-sand-nor'] || g['lapush-floor-nor'] || null,
+      normalScale: new THREE.Vector2(0.75, 0.75),
+      roughnessMap: g['lapush-sand-rough'] || g['lapush-floor-rough'] || null,
       roughness: 0.92,
-      metalness: 0.02,
+      metalness: 0.03,
       vertexColors: true,
-      color: 0xffffff
+      color: 0xd8d5ce
     });
-    const guideMesh = new THREE.Mesh(guideGeo, guideMat);
-    guideMesh.receiveShadow = true;
-    guideMesh.frustumCulled = false;
-    this.guideGroup.add(guideMesh);
-    this._disposables.push(guideGeo, guideMat);
 
-    // 2. Clean C-curve boundary lines tracing forest edge & future shoreline
-    const forestLineGeo = new THREE.BufferGeometry().setFromPoints(forestLinePts);
-    const shoreLineGeo = new THREE.BufferGeometry().setFromPoints(shoreLinePts);
-    const forestLineMat = new THREE.LineBasicMaterial({ color: 0x7e9678, transparent: true, opacity: 0.65 });
-    const shoreLineMat = new THREE.LineBasicMaterial({ color: 0x9eb8c2, transparent: true, opacity: 0.78 });
+    beachMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uGlobalWet = wetUniform;
+      shader.vertexShader = `
+        attribute float aWetness;
+        varying float vBeachWet;
+      ` + shader.vertexShader;
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `
+        #include <begin_vertex>
+        vBeachWet = aWetness;
+        `
+      );
+      shader.fragmentShader = `
+        uniform float uGlobalWet;
+        varying float vBeachWet;
+      ` + shader.fragmentShader;
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <roughnessmap_fragment>',
+        `
+        #include <roughnessmap_fragment>
+        float combinedWet = clamp(max(vBeachWet, uGlobalWet * 0.68), 0.0, 1.0);
+        roughnessFactor = mix(roughnessFactor, 0.18, combinedWet * 0.88);
+        `
+      );
+    };
 
-    const forestLine = new THREE.Line(forestLineGeo, forestLineMat);
-    const shoreLine = new THREE.Line(shoreLineGeo, shoreLineMat);
-    forestLine.frustumCulled = false;
-    shoreLine.frustumCulled = false;
-    this.guideGroup.add(forestLine, shoreLine);
-    this._disposables.push(forestLineGeo, shoreLineGeo, forestLineMat, shoreLineMat);
+    const beachMesh = new THREE.Mesh(beachGeo, beachMat);
+    beachMesh.receiveShadow = true;
+    beachMesh.frustumCulled = false;
+    this.beachGroup.add(beachMesh);
+    this._trackWetMat(beachMat, 0.52, 0xbec2c4);
+    this._disposables.push(beachGeo, beachMat);
+  }
 
-    // 3. Muted flat placeholder sheet on the open ocean side (+X) for Phase 1 C-curve legibility
+  buildShorelineRocksAndDriftwood() {
+    const rand = createSeededRandom(59417);
+    const g = this.textures;
+    const d = this._dummy;
+    const col = new THREE.Color();
+
+    this._beachObstacles = [];
+
+    const isOnOverlookPath = (x, z, pad = 0.35) => {
+      const { corridorMask } = getLaPushOverlookRampInfluence(x, z);
+      return corridorMask > pad;
+    };
+
+    // 1. Irregular dark coastal boulders & headland outcrops along the shoreline & rocky pockets
+    const boulderItems = [];
+    let tries = 0;
+    while (boulderItems.length < 96 && tries < 2400) {
+      tries++;
+      const z = -LA_PUSH_COVE_HALF_SPAN_Z - 2.0 + rand() * (LA_PUSH_COVE_HALF_SPAN_Z * 2 + 4.0);
+      const zoneProb = getLaPushRockZoneDensity(z);
+      if (rand() > zoneProb) continue;
+
+      const shoreX = getLaPushShorelineX(z) + getLaPushWaveScallop(z);
+      const beachW = getLaPushBeachWidth(z);
+      // Mix waterline boulders, partially submerged reef shoals, and south/north rocky outcrops
+      const roll = rand();
+      let offsetFromShore;
+      if (roll < 0.42) {
+        // Waterline & partially submerged boulders
+        offsetFromShore = -1.6 + rand() * 9.8;
+      } else if (roll < 0.82) {
+        // Wet-sand & lower-foreshore cluster stones
+        offsetFromShore = -5.6 + rand() * 4.8;
+      } else {
+        // Occasional upper-beach rock pocket near curved ends / south flank bank
+        offsetFromShore = -Math.min(beachW * 0.72, 9.5) + rand() * 3.8;
+      }
+
+      const x = shoreX + offsetFromShore;
+      if (isOnOverlookPath(x, z, 0.34)) continue;
+
+      const isSubmerged = offsetFromShore > 0.35;
+      const sc = isSubmerged
+        ? (0.95 + Math.pow(rand(), 0.7) * 2.15)
+        : (0.62 + Math.pow(rand(), 0.85) * 1.65);
+
+      boulderItems.push({
+        x,
+        z,
+        sx: sc * (0.95 + rand() * 0.62),
+        sy: sc * (0.52 + rand() * 0.56),
+        sz: sc * (0.92 + rand() * 0.58),
+        rotX: (rand() - 0.5) * 0.32,
+        rotY: rand() * Math.PI * 2,
+        rotZ: (rand() - 0.5) * 0.32,
+        wetFactor: THREE.MathUtils.clamp(1.0 - (-offsetFromShore / 5.5), 0.15, 1.0)
+      });
+
+      if (offsetFromShore < 0.8 && sc > 1.05) {
+        this._beachObstacles.push({ x, z, radius: Math.max(0.85, sc * 0.72) });
+      }
+    }
+
+    // Foreground south-flank coastal rocks directly framing the lower overlook edge (matching reference lower-center rocks)
+    const fgFlankRocks = [
+      { x: 1.6, z: 29.8, sx: 1.55, sy: 0.92, sz: 1.45, rotY: 0.8 },
+      { x: 0.1, z: 31.4, sx: 1.35, sy: 0.85, sz: 1.25, rotY: 2.1 },
+      { x: -1.4, z: 29.4, sx: 1.15, sy: 0.78, sz: 1.10, rotY: 1.4 },
+      { x: 5.8, z: 29.2, sx: 1.85, sy: 0.98, sz: 1.65, rotY: 2.7 },
+      { x: 7.4, z: 27.6, sx: 1.25, sy: 0.68, sz: 1.15, rotY: 0.3 }
+    ];
+    for (const r of fgFlankRocks) {
+      if (isOnOverlookPath(r.x, r.z, 0.58)) continue;
+      boulderItems.push({
+        ...r,
+        rotX: (rand() - 0.5) * 0.2,
+        rotZ: (rand() - 0.5) * 0.2,
+        wetFactor: 0.48
+      });
+    }
+
+    const boulderGeo = createCoastalBoulderGeometry(0.4);
+    const coastalRockMat = new THREE.MeshStandardMaterial({
+      map: g['lapush-rock-map'] || g['rock-map'] || null,
+      normalMap: g['lapush-rock-nor'] || g['rock-nor'] || null,
+      normalScale: new THREE.Vector2(1.05, 1.05),
+      roughnessMap: g['lapush-rock-rough'] || g['rock-rough'] || null,
+      roughness: 0.72,
+      metalness: 0.05,
+      color: 0x72787a
+    });
+    this._trackWetMat(coastalRockMat, 0.28, 0x565d61);
+
+    const boulderMesh = new THREE.InstancedMesh(boulderGeo, coastalRockMat, boulderItems.length);
+    boulderMesh.castShadow = true;
+    boulderMesh.receiveShadow = true;
+    boulderItems.forEach((it, i) => {
+      const groundY = getLaPushTerrainHeight(it.x, it.z);
+      const y = groundY - it.sy * 0.18;
+      d.position.set(it.x, y, it.z);
+      d.rotation.set(it.rotX, it.rotY, it.rotZ);
+      d.scale.set(it.sx, it.sy, it.sz);
+      d.updateMatrix();
+      boulderMesh.setMatrixAt(i, d.matrix);
+
+      // Dark wet basalt tones along waterline, slightly lighter slate-moss further up
+      const shade = THREE.MathUtils.lerp(0.54, 0.24, it.wetFactor) + (i % 4) * 0.03;
+      col.setHSL(0.56, 0.06, shade);
+      boulderMesh.setColorAt(i, col);
+    });
+    boulderMesh.instanceMatrix.needsUpdate = true;
+    boulderMesh.instanceColor.needsUpdate = true;
+    boulderMesh.frustumCulled = false;
+    this.beachGroup.add(boulderMesh);
+
+    // 2. Smaller coastal cobbles & scattered stones grounding boulders into the wet sand
+    const cobbleItems = [];
+    for (let i = 0; i < 235; i++) {
+      let cx, cz;
+      if (i < 145 && boulderItems.length > 0) {
+        const host = boulderItems[i % boulderItems.length];
+        const ang = rand() * Math.PI * 2;
+        const dist = 0.8 + rand() * 2.4;
+        cx = host.x + Math.cos(ang) * dist;
+        cz = host.z + Math.sin(ang) * dist;
+      } else {
+        cz = -LA_PUSH_COVE_HALF_SPAN_Z + rand() * (LA_PUSH_COVE_HALF_SPAN_Z * 2);
+        const shoreX = getLaPushShorelineX(cz) + getLaPushWaveScallop(cz);
+        cx = shoreX - 4.8 + rand() * 7.2;
+      }
+      if (isOnOverlookPath(cx, cz, 0.42)) continue;
+      const sc = 0.22 + rand() * 0.46;
+      cobbleItems.push({
+        x: cx,
+        z: cz,
+        sx: sc * (0.9 + rand() * 0.55),
+        sy: sc * (0.45 + rand() * 0.42),
+        sz: sc * (0.9 + rand() * 0.55),
+        rotY: rand() * Math.PI * 2
+      });
+    }
+
+    const cobbleGeo = createCoastalBoulderGeometry(2.1);
+    const cobbleMesh = new THREE.InstancedMesh(cobbleGeo, coastalRockMat, cobbleItems.length);
+    cobbleMesh.receiveShadow = true;
+    cobbleItems.forEach((it, i) => {
+      const y = getLaPushTerrainHeight(it.x, it.z) - it.sy * 0.16;
+      d.position.set(it.x, y, it.z);
+      d.rotation.set((rand() - 0.5) * 0.25, it.rotY, (rand() - 0.5) * 0.25);
+      d.scale.set(it.sx, it.sy, it.sz);
+      d.updateMatrix();
+      cobbleMesh.setMatrixAt(i, d.matrix);
+      col.setHSL(0.55, 0.05, 0.26 + (i % 5) * 0.05);
+      cobbleMesh.setColorAt(i, col);
+    });
+    cobbleMesh.instanceMatrix.needsUpdate = true;
+    cobbleMesh.instanceColor.needsUpdate = true;
+    cobbleMesh.frustumCulled = false;
+    this.beachGroup.add(cobbleMesh);
+
+    // 3. Bleached weathered driftwood trunks along high-tide storm wrack line & south cove flank
+    const trunkItems = [];
+    const driftTargets = [
+      // South foreground weathered driftwood matching the lower-left reference sweep
+      { z: 28.4, frac: 0.24, rotY: 0.72, scale: 1.05 },
+      { z: 25.8, frac: 0.31, rotY: -0.45, scale: 1.18 },
+      { z: 22.1, frac: 0.18, rotY: 1.15, scale: 0.94 },
+      { z: 18.2, frac: 0.22, rotY: 0.28, scale: 1.12 },
+      // Mid-cove upper wrack logs (leaving wide central sand lane clear)
+      { z: 10.6, frac: 0.14, rotY: -1.12, scale: 1.24 },
+      { z: 4.5, frac: 0.12, rotY: 1.38, scale: 1.08 },
+      { z: -2.8, frac: 0.15, rotY: -0.92, scale: 1.30 },
+      { z: -9.4, frac: 0.18, rotY: 1.24, scale: 0.98 },
+      { z: -15.6, frac: 0.20, rotY: -1.35, scale: 1.16 },
+      { z: -23.5, frac: 0.16, rotY: 1.05, scale: 1.05 },
+      { z: -31.0, frac: 0.22, rotY: -0.78, scale: 0.92 },
+      { z: -38.4, frac: 0.25, rotY: 0.65, scale: 0.88 }
+    ];
+    for (const dt of driftTargets) {
+      const fEdge = getLaPushForestEdgeX(dt.z);
+      const bWidth = getLaPushBeachWidth(dt.z);
+      const tx = fEdge + Math.max(1.8, bWidth * dt.frac);
+      if (isOnOverlookPath(tx, dt.z, 0.36)) continue;
+      trunkItems.push({ x: tx, z: dt.z, rotY: dt.rotY, scale: dt.scale });
+      this._beachObstacles.push({ x: tx, z: dt.z, radius: 0.78 * dt.scale });
+    }
+    // Add 10 extra irregular storm-tossed logs
+    for (let i = 0; i < 10; i++) {
+      const rz = -36.0 + rand() * 68.0;
+      const fEdge = getLaPushForestEdgeX(rz);
+      const bWidth = getLaPushBeachWidth(rz);
+      const rx = fEdge + 1.6 + rand() * Math.min(7.5, bWidth * 0.38);
+      if (isOnOverlookPath(rx, rz, 0.36)) continue;
+      const sc = 0.76 + rand() * 0.56;
+      trunkItems.push({ x: rx, z: rz, rotY: (rand() - 0.5) * Math.PI, scale: sc });
+    }
+
+    const trunkGeo = createDriftwoodTrunkGeometry();
+    const driftwoodMat = new THREE.MeshStandardMaterial({
+      map: g['lapush-driftwood-map'] || g['lapush-bark-map'] || null,
+      normalMap: g['lapush-bark-nor'] || g['bark-nor'] || null,
+      normalScale: new THREE.Vector2(0.85, 0.85),
+      roughness: 0.90,
+      metalness: 0.02,
+      color: 0xd0cbc2
+    });
+    this._trackWetMat(driftwoodMat, 0.52, 0xa8a39b);
+
+    const trunkMesh = new THREE.InstancedMesh(trunkGeo, driftwoodMat, trunkItems.length);
+    trunkMesh.castShadow = true;
+    trunkMesh.receiveShadow = true;
+    trunkItems.forEach((it, i) => {
+      const y = getLaPushTerrainHeight(it.x, it.z) + 0.02;
+      d.position.set(it.x, y, it.z);
+      d.rotation.set((rand() - 0.5) * 0.08, it.rotY, (rand() - 0.5) * 0.12);
+      d.scale.set(it.scale, it.scale * (0.85 + rand() * 0.3), it.scale * (0.85 + rand() * 0.3));
+      d.updateMatrix();
+      trunkMesh.setMatrixAt(i, d.matrix);
+      col.setHSL(0.09, 0.07, 0.76 + (i % 4) * 0.05);
+      trunkMesh.setColorAt(i, col);
+    });
+    trunkMesh.instanceMatrix.needsUpdate = true;
+    trunkMesh.instanceColor.needsUpdate = true;
+    trunkMesh.frustumCulled = false;
+    this.beachGroup.add(trunkMesh);
+
+    // 4. Broken driftwood branches & washed-up wood piles around trunks & upper rock pockets
+    const branchItems = [];
+    for (let i = 0; i < 84; i++) {
+      let bx, bz;
+      if (i < 54 && trunkItems.length > 0) {
+        const host = trunkItems[i % trunkItems.length];
+        const ang = rand() * Math.PI * 2;
+        const dist = 0.6 + rand() * 3.4;
+        bx = host.x + Math.cos(ang) * dist;
+        bz = host.z + Math.sin(ang) * dist;
+      } else {
+        bz = -42.0 + rand() * 78.0;
+        const fEdge = getLaPushForestEdgeX(bz);
+        const bWidth = getLaPushBeachWidth(bz);
+        bx = fEdge + 1.2 + rand() * Math.min(8.5, bWidth * 0.45);
+      }
+      if (isOnOverlookPath(bx, bz, 0.38)) continue;
+      branchItems.push({
+        x: bx,
+        z: bz,
+        rotY: rand() * Math.PI * 2,
+        scale: 0.28 + rand() * 0.38
+      });
+    }
+
+    const branchMesh = new THREE.InstancedMesh(trunkGeo, driftwoodMat, branchItems.length);
+    branchMesh.receiveShadow = true;
+    branchItems.forEach((it, i) => {
+      const y = getLaPushTerrainHeight(it.x, it.z) + 0.01;
+      d.position.set(it.x, y, it.z);
+      d.rotation.set((rand() - 0.5) * 0.14, it.rotY, (rand() - 0.5) * 0.16);
+      d.scale.set(it.scale * 1.15, it.scale * 0.65, it.scale * 0.65);
+      d.updateMatrix();
+      branchMesh.setMatrixAt(i, d.matrix);
+      col.setHSL(0.09, 0.08, 0.68 + (i % 5) * 0.05);
+      branchMesh.setColorAt(i, col);
+    });
+    branchMesh.instanceMatrix.needsUpdate = true;
+    branchMesh.instanceColor.needsUpdate = true;
+    branchMesh.frustumCulled = false;
+    this.beachGroup.add(branchMesh);
+
+    this._disposables.push(boulderGeo, cobbleGeo, coastalRockMat, trunkGeo, driftwoodMat);
+  }
+
+  buildWaterPlaceholder() {
+    // Clean muted Pacific slate-blue placeholder sheet past the shoreline until Phase 3 adds the animated ocean & wave wash
     const oceanGeo = new THREE.PlaneGeometry(240, 280);
     oceanGeo.rotateX(-Math.PI / 2);
     const oceanMat = new THREE.MeshBasicMaterial({
-      color: 0x35444c,
+      color: 0x33424a,
       fog: true
     });
     const oceanSheet = new THREE.Mesh(oceanGeo, oceanMat);
-    oceanSheet.position.set(112, -0.02, -2);
+    oceanSheet.position.set(114, -0.04, -2);
     oceanSheet.frustumCulled = false;
     this.guideGroup.add(oceanSheet);
     this._disposables.push(oceanGeo, oceanMat);
@@ -756,14 +1136,14 @@ export class LaPushEnvironment {
     treeCrowns.frustumCulled = false;
     this.vegetationGroup.add(treeTrunks, treeCrowns);
 
-    // 2. Young sub-canopy saplings filling lower trunk gaps along the forest boundary & return corridor
+    // 2. Young sub-canopy saplings filling lower trunk gaps near the front boundary & return corridor (lightweight)
     const sapItems = [];
-    for (let i = 0; i < 165; i++) {
-      const z = -54.0 + (i / 164) * 108.0 + (rand() - 0.5) * 0.8;
+    for (let i = 0; i < 92; i++) {
+      const z = -54.0 + (i / 91) * 108.0 + (rand() - 0.5) * 0.9;
       const edgeX = getLaPushForestEdgeX(z);
-      const x = edgeX - (0.7 + rand() * 11.5);
+      const x = edgeX - (0.65 + rand() * 5.2);
       if (!isClearOfOverlookCorridor(x, z, 0.22)) continue;
-      sapItems.push({ x, z, scale: 0.65 + rand() * 0.55, rotY: rand() * Math.PI * 2 });
+      sapItems.push({ x, z, scale: 0.65 + rand() * 0.52, rotY: rand() * Math.PI * 2 });
     }
     // Line the shaded return woodland trail cheeks tightly with saplings
     for (let step = 0; step <= 8; step++) {
@@ -795,7 +1175,7 @@ export class LaPushEnvironment {
       d.updateMatrix();
       sapTrunks.setMatrixAt(i, d.matrix);
       sapCrowns.setMatrixAt(i, d.matrix);
-      col.setHSL(0.28 + (i % 4) * 0.012, 0.22, 0.38 + (i % 3) * 0.045);
+      col.setHSL(0.28 + (i % 4) * 0.012, 0.22, 0.36 + (i % 3) * 0.045);
       sapCrowns.setColorAt(i, col);
     });
     sapTrunks.instanceMatrix.needsUpdate = true;
@@ -928,7 +1308,7 @@ export class LaPushEnvironment {
     this.vegetationGroup.add(fernMesh);
     this._fernMesh = fernMesh;
 
-    // 5. Moss-covered forest bank boulders & decaying mossy forest logs embedded along the vegetation rim (never inside the beach guide)
+    // 5. Moss-covered forest bank boulders & decaying mossy forest logs embedded along the vegetation rim
     const bankRockItems = [];
     for (let i = 0; i < 58; i++) {
       const z = -50.0 + (i / 57) * 100.0 + (rand() - 0.5) * 1.4;
@@ -997,8 +1377,8 @@ export class LaPushEnvironment {
     logMesh.frustumCulled = false;
     this.vegetationGroup.add(logMesh);
 
-    // 6. Continuous dark evergreen silhouette curtain behind the woods (seals 100% of gaps behind trees)
-    this.buildForestSilhouetteBacking(isClearOfOverlookCorridor);
+    // 6. Three-layer dark Pacific Northwest evergreen backdrop (mid overlapping trunks + silhouette cards + far horizon curtains)
+    this.buildForestSilhouetteBacking(isClearOfOverlookCorridor, barkMat);
 
     // 7. Soft warm-white return invitation beacon tucked inside the shaded flank return corridor
     this.buildReturnTrailBeacon();
@@ -1014,42 +1394,93 @@ export class LaPushEnvironment {
     );
   }
 
-  createConiferSilhouetteTexture() {
-    const w = 512;
-    const h = 256;
+  createConiferSilhouetteTexture(variant = 'mid') {
+    const w = 1024;
+    const h = 512;
     const canvas = document.createElement('canvas');
     canvas.width = w;
     canvas.height = h;
     const ctx = canvas.getContext('2d');
     ctx.clearRect(0, 0, w, h);
 
-    // Deep background spire layer
-    const spires = [22, 78, 134, 192, 248, 306, 366, 424, 482];
-    spires.forEach((cx, idx) => {
-      const top = 12 + (idx % 3) * 14;
-      const span = 52 + (idx % 2) * 10;
-      for (let t = 0; t < 11; t++) {
-        const frac = t / 10;
-        const yTop = top + frac * (h - top - 16);
-        const tierH = 22 + frac * 15;
-        const halfW = (0.14 + frac * 0.86) * span * 0.62;
-        ctx.fillStyle = `rgba(14, 24, 19, ${(0.58 + frac * 0.34).toFixed(2)})`;
+    const rand = createSeededRandom(variant === 'far' ? 19073 : 42019);
+
+    // Back ridge spires (softer, cool dark charcoal-olive)
+    const farCount = 16;
+    for (let i = 0; i < farCount; i++) {
+      const cx = (i / farCount) * w + (rand() - 0.5) * 32;
+      const top = 16 + rand() * 58;
+      const span = 58 + rand() * 34;
+      const trunkTone = variant === 'far' ? 'rgba(20, 30, 27, 0.72)' : 'rgba(13, 21, 18, 0.86)';
+      ctx.fillStyle = trunkTone;
+      ctx.fillRect(cx - 3, top + 24, 6, h - top - 24);
+
+      const tiers = 15;
+      for (let t = 0; t < tiers; t++) {
+        const frac = t / (tiers - 1);
+        const yTop = top + frac * (h - top - 26);
+        const tierH = 26 + frac * 18;
+        const halfW = (0.10 + Math.pow(frac, 0.85) * 0.90) * span * 0.56;
+        const alpha = (variant === 'far' ? 0.52 : 0.64) + frac * 0.30;
+        ctx.fillStyle = variant === 'far'
+          ? `rgba(22, 32, 29, ${alpha.toFixed(2)})`
+          : `rgba(15, 24, 20, ${alpha.toFixed(2)})`;
         ctx.beginPath();
         ctx.moveTo(cx, yTop);
+        ctx.lineTo(cx - halfW * 0.65, yTop + tierH * 0.62);
         ctx.lineTo(cx - halfW, yTop + tierH);
+        ctx.lineTo(cx - halfW * 0.18, yTop + tierH * 0.78);
+        ctx.lineTo(cx + halfW * 0.18, yTop + tierH * 0.78);
         ctx.lineTo(cx + halfW, yTop + tierH);
+        ctx.lineTo(cx + halfW * 0.65, yTop + tierH * 0.62);
         ctx.closePath();
         ctx.fill();
       }
-    });
+    }
 
-    // Solid shadowed lower understory floor
-    const floorGrad = ctx.createLinearGradient(0, h * 0.5, 0, h);
-    floorGrad.addColorStop(0, 'rgba(10, 18, 14, 0)');
-    floorGrad.addColorStop(0.55, 'rgba(9, 16, 13, 0.86)');
-    floorGrad.addColorStop(1, 'rgba(7, 13, 10, 0.99)');
+    // Near mature Douglas fir & western hemlock layer with crisp drooping bough silhouettes & dark visible trunks
+    const nearCount = 11;
+    for (let i = 0; i < nearCount; i++) {
+      const cx = ((i + 0.5) / nearCount) * w + (rand() - 0.5) * 28;
+      const top = 8 + (i % 3) * 22 + rand() * 18;
+      const span = 68 + rand() * 34;
+
+      const trunkGrad = ctx.createLinearGradient(0, top + 20, 0, h);
+      trunkGrad.addColorStop(0, 'rgba(11, 17, 14, 0.78)');
+      trunkGrad.addColorStop(1, 'rgba(6, 10, 8, 0.96)');
+      ctx.fillStyle = trunkGrad;
+      ctx.fillRect(cx - 5, top + 20, 10, h - top - 20);
+
+      const tiers = 16;
+      for (let t = 0; t < tiers; t++) {
+        const frac = t / (tiers - 1);
+        const yTop = top + frac * (h - top - 20);
+        const tierH = 28 + frac * 20;
+        const halfW = (0.11 + Math.pow(frac, 0.82) * 0.89) * span * 0.62;
+        const alpha = 0.72 + frac * 0.25;
+        ctx.fillStyle = variant === 'far'
+          ? `rgba(16, 25, 22, ${alpha.toFixed(2)})`
+          : `rgba(10, 17, 14, ${alpha.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.moveTo(cx, yTop);
+        ctx.lineTo(cx - halfW * 0.72, yTop + tierH * 0.58);
+        ctx.lineTo(cx - halfW, yTop + tierH);
+        ctx.lineTo(cx - halfW * 0.20, yTop + tierH * 0.80);
+        ctx.lineTo(cx + halfW * 0.20, yTop + tierH * 0.80);
+        ctx.lineTo(cx + halfW, yTop + tierH);
+        ctx.lineTo(cx + halfW * 0.72, yTop + tierH * 0.58);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    // Shadowed lower woodland gloom blending seamlessly behind foreground shrubs without a flat black stripe
+    const floorGrad = ctx.createLinearGradient(0, h * 0.48, 0, h);
+    floorGrad.addColorStop(0, 'rgba(9, 15, 12, 0)');
+    floorGrad.addColorStop(0.55, 'rgba(8, 14, 11, 0.78)');
+    floorGrad.addColorStop(1, 'rgba(6, 11, 9, 0.97)');
     ctx.fillStyle = floorGrad;
-    ctx.fillRect(0, h * 0.5, w, h * 0.5);
+    ctx.fillRect(0, h * 0.48, w, h * 0.52);
 
     const tex = new THREE.CanvasTexture(canvas);
     tex.wrapS = THREE.RepeatWrapping;
@@ -1059,71 +1490,168 @@ export class LaPushEnvironment {
     return tex;
   }
 
-  buildForestSilhouetteBacking(isClearOfOverlookCorridor) {
-    const silTex = this.createConiferSilhouetteTexture();
+  buildForestSilhouetteBacking(isClearOfOverlookCorridor, barkMat) {
+    const rand = createSeededRandom(31947);
+    const d = this._dummy;
+    const col = new THREE.Color();
     const visual = this.getVisualSettings(this.initialMood);
     const fogColor = new THREE.Color(visual.fog);
-    const tint = new THREE.Color(0xc5d2ca).lerp(fogColor, 0.54);
 
-    const curtainMat = new THREE.MeshBasicMaterial({
-      map: silTex,
+    const midSilTex = this.createConiferSilhouetteTexture('mid');
+    const farSilTex = this.createConiferSilhouetteTexture('far');
+
+    // Layer 2a: Lightweight overlapping dark tree trunks behind inner coastal conifers (creates deep vertical trunk density)
+    const darkTrunkItems = [];
+    for (let i = 0; i < 115; i++) {
+      const z = -58.0 + (i / 114) * 116.0 + (rand() - 0.5) * 1.1;
+      const edgeX = getLaPushForestEdgeX(z);
+      const depth = 4.6 + rand() * 11.2;
+      const x = edgeX - depth;
+      if (!isClearOfOverlookCorridor(x, z, 0.28)) continue;
+      darkTrunkItems.push({ x, z, scale: 0.85 + rand() * 0.55, rotY: rand() * Math.PI * 2 });
+    }
+    const midTrunkGeo = new THREE.CylinderGeometry(0.14, 0.36, 24, 5);
+    midTrunkGeo.translate(0, 12.0, 0);
+    midTrunkGeo.computeBoundingSphere();
+
+    const darkTrunkMat = new THREE.MeshStandardMaterial({
+      map: barkMat && barkMat.map ? barkMat.map : null,
+      roughness: 0.96,
+      metalness: 0.0,
+      color: 0x383c39
+    });
+    const midTrunkMesh = new THREE.InstancedMesh(midTrunkGeo, darkTrunkMat, darkTrunkItems.length);
+    darkTrunkItems.forEach((it, i) => {
+      const y = getLaPushTerrainHeight(it.x, it.z) - 0.5;
+      d.position.set(it.x, y, it.z);
+      d.rotation.set((rand() - 0.5) * 0.04, it.rotY, (rand() - 0.5) * 0.04);
+      d.scale.setScalar(it.scale);
+      d.updateMatrix();
+      midTrunkMesh.setMatrixAt(i, d.matrix);
+    });
+    midTrunkMesh.instanceMatrix.needsUpdate = true;
+    midTrunkMesh.frustumCulled = false;
+    this.vegetationGroup.add(midTrunkMesh);
+
+    // Layer 2b: Staggered instanced dark evergreen silhouette cards filling middle-distance canopy depth
+    const midCardGeo = new THREE.PlaneGeometry(13.5, 25.0);
+    midCardGeo.translate(0, 11.4, 0);
+    midCardGeo.computeBoundingSphere();
+
+    const midCardMat = new THREE.MeshBasicMaterial({
+      map: midSilTex,
       transparent: true,
-      alphaTest: 0.08,
-      opacity: 0.96,
+      alphaTest: 0.10,
+      opacity: 0.94,
       depthWrite: true,
       side: THREE.DoubleSide,
       fog: true,
-      color: tint.clone()
+      color: new THREE.Color(0x9aa9a3).lerp(fogColor, 0.38)
     });
-    curtainMat.userData = { fogBlend: 0.54, baseHex: 0xc5d2ca };
-    this._silhouetteMats.push(curtainMat);
-    this._disposables.push(curtainMat);
+    midCardMat.userData = { fogBlend: 0.38, baseHex: 0x9aa9a3 };
+    this._silhouetteMats.push(midCardMat);
 
-    // Build continuous C-arc curtain behind depth ~23.5m + curving across outer north & south ends
-    const segs = 110;
-    const positions = [];
-    const uvs = [];
-    const indices = [];
-
-    for (let i = 0; i <= segs; i++) {
-      const t = i / segs;
-      const wz = -59.0 + t * 118.0;
-      const edgeX = getLaPushForestEdgeX(wz);
-      const endHook = smoothstep(Math.abs(wz), LA_PUSH_COVE_HALF_SPAN_Z - 1.0, LA_PUSH_COVE_HALF_SPAN_Z + 11.0);
-      const wx = edgeX - 23.5 + endHook * 36.0;
-      const wy = getLaPushTerrainHeight(wx, wz) - 2.2;
-      const h = 29.0 + smoothstep(-wz, 20.0, 50.0) * 6.0;
-
-      positions.push(wx, wy, wz);
-      positions.push(wx, wy + h, wz);
-      uvs.push(t * 14.0, 0, t * 14.0, 1);
-
-      if (i > 0) {
-        const prevZ = -59.0 + ((i - 1) / segs) * 118.0;
-        const midZ = (wz + prevZ) * 0.5;
-        const midX = getLaPushForestEdgeX(midZ) - 23.5;
-        // Leave an opening only where the rear return trail enters from the downhill arch
-        if (!isClearOfOverlookCorridor(midX, midZ, 0.25) && midZ > 36.0 && midZ < 45.0) {
-          continue;
-        }
-        const b0 = (i - 1) * 2;
-        const t0 = b0 + 1;
-        const b1 = i * 2;
-        const t1 = b1 + 1;
-        indices.push(b0, b1, t0, t0, b1, t1);
-      }
+    const midCardItems = [];
+    for (let i = 0; i < 108; i++) {
+      const z = -58.0 + (i / 107) * 116.0 + (rand() - 0.5) * 0.9;
+      const edgeX = getLaPushForestEdgeX(z);
+      const depth = 5.4 + rand() * 10.6;
+      const x = edgeX - depth;
+      if (!isClearOfOverlookCorridor(x, z, 0.28)) continue;
+      // Orient mostly tangential to the cove arc with slight organic jitter
+      const nextEdgeX = getLaPushForestEdgeX(z + 2.0);
+      const tangentYaw = Math.atan2(nextEdgeX - edgeX, 2.0) + Math.PI * 0.5;
+      midCardItems.push({
+        x,
+        z,
+        sx: 0.88 + rand() * 0.44,
+        sy: 0.86 + rand() * 0.42,
+        rotY: tangentYaw + (rand() - 0.5) * 0.52
+      });
     }
+    const midCardMesh = new THREE.InstancedMesh(midCardGeo, midCardMat, midCardItems.length);
+    midCardItems.forEach((it, i) => {
+      const y = getLaPushTerrainHeight(it.x, it.z) - 1.5;
+      d.position.set(it.x, y, it.z);
+      d.rotation.set(0, it.rotY, 0);
+      d.scale.set(it.sx, it.sy, 1);
+      d.updateMatrix();
+      midCardMesh.setMatrixAt(i, d.matrix);
+      col.setHSL(0.36 + (i % 4) * 0.015, 0.10, 0.72 + (i % 5) * 0.06);
+      midCardMesh.setColorAt(i, col);
+    });
+    midCardMesh.instanceMatrix.needsUpdate = true;
+    midCardMesh.instanceColor.needsUpdate = true;
+    midCardMesh.frustumCulled = false;
+    this.vegetationGroup.add(midCardMesh);
 
-    const curtainGeo = new THREE.BufferGeometry();
-    curtainGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    curtainGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-    curtainGeo.setIndex(indices);
-    curtainGeo.computeBoundingSphere();
+    // Layer 3: Dual continuous misty horizon curtains sealing 100% of sky gaps in far atmospheric haze
+    const buildCurtain = (depthOffset, baseHeight, baseHex, fogBlend, opacity, tex, skipReturnGap) => {
+      const mat = new THREE.MeshBasicMaterial({
+        map: tex,
+        transparent: true,
+        alphaTest: 0.06,
+        opacity,
+        depthWrite: !skipReturnGap,
+        side: THREE.DoubleSide,
+        fog: true,
+        color: new THREE.Color(baseHex).lerp(fogColor, fogBlend)
+      });
+      mat.userData = { fogBlend, baseHex };
+      this._silhouetteMats.push(mat);
+      this._disposables.push(mat);
 
-    const curtainMesh = new THREE.Mesh(curtainGeo, curtainMat);
-    curtainMesh.frustumCulled = false;
-    this.vegetationGroup.add(curtainMesh);
-    this._disposables.push(curtainGeo);
+      const segs = 112;
+      const positions = [];
+      const uvs = [];
+      const indices = [];
+
+      for (let i = 0; i <= segs; i++) {
+        const t = i / segs;
+        const wz = -60.0 + t * 120.0;
+        const edgeX = getLaPushForestEdgeX(wz);
+        const endHook = smoothstep(Math.abs(wz), LA_PUSH_COVE_HALF_SPAN_Z - 1.5, LA_PUSH_COVE_HALF_SPAN_Z + 11.5);
+        const wx = edgeX - depthOffset + endHook * (depthOffset + 13.0);
+        const wy = getLaPushTerrainHeight(wx, wz) - 2.4;
+        const h = baseHeight + smoothstep(-wz, 20.0, 50.0) * 6.5;
+
+        positions.push(wx, wy, wz);
+        positions.push(wx, wy + h, wz);
+        uvs.push(t * 10.5, 0, t * 10.5, 1);
+
+        if (i > 0) {
+          const prevZ = -60.0 + ((i - 1) / segs) * 120.0;
+          const midZ = (wz + prevZ) * 0.5;
+          const midX = getLaPushForestEdgeX(midZ) - depthOffset;
+          if (skipReturnGap && !isClearOfOverlookCorridor(midX, midZ, 0.25) && midZ > 36.0 && midZ < 45.0) {
+            continue;
+          }
+          const b0 = (i - 1) * 2;
+          const t0 = b0 + 1;
+          const b1 = i * 2;
+          const t1 = b1 + 1;
+          indices.push(b0, b1, t0, t0, b1, t1);
+        }
+      }
+
+      const cGeo = new THREE.BufferGeometry();
+      cGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      cGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      cGeo.setIndex(indices);
+      cGeo.computeBoundingSphere();
+
+      const cMesh = new THREE.Mesh(cGeo, mat);
+      cMesh.frustumCulled = false;
+      this.vegetationGroup.add(cMesh);
+      this._disposables.push(cGeo);
+    };
+
+    // Inner mid-far canopy ridge
+    buildCurtain(16.8, 29.0, 0x8ea19c, 0.48, 0.96, midSilTex, true);
+    // Outer deep forest silhouette fading into cool blue-grey mist
+    buildCurtain(26.2, 35.5, 0xa8bab8, 0.68, 0.92, farSilTex, false);
+
+    this._disposables.push(midTrunkGeo, darkTrunkMat, midCardGeo, midCardMat);
   }
 
   buildReturnTrailBeacon() {
@@ -1296,6 +1824,9 @@ export class LaPushEnvironment {
           entry.mat.color.copy(entry.dryColor);
         }
       }
+    }
+    if (this._beachWetUniform) {
+      this._beachWetUniform.value = wet ? 0.65 : 0.0;
     }
 
     if (this.mistMat) {

@@ -120,16 +120,34 @@ export function getLaPushOverlookRampInfluence(x, z) {
   };
 }
 
+// Irregular shoreline wave scallop so wet-sand & waterline boundaries undulate organically
+export function getLaPushWaveScallop(z) {
+  return Math.sin(z * 0.24 + 0.6) * 0.85 + Math.cos(z * 0.53 - 0.9) * 0.42;
+}
+
+// Uneven coastal rock density along the C-arc: rocky headland outcrops & pockets with clear sandy bay gaps
+export function getLaPushRockZoneDensity(z) {
+  const southFlankCluster = Math.exp(-((z - 31.0) ** 2) / 145.0) * 0.92;
+  const midNorthShoal = Math.exp(-((z + 18.5) ** 2) / 68.0) * 0.78;
+  const farNorthHeadland = Math.exp(-((z + 41.0) ** 2) / 95.0) * 0.96;
+  const midSouthPatch = Math.exp(-((z - 8.0) ** 2) / 42.0) * 0.26;
+  return clamp(0.10 + southFlankCluster + midNorthShoal + farNorthHeadland + midSouthPatch, 0.08, 1.0);
+}
+
 export function getLaPushTerrainHeight(x, z) {
   const forestEdgeX = getLaPushForestEdgeX(z);
   const shoreX = getLaPushShorelineX(z);
   const forestDepth = getLaPushForestDepth(x, z);
   const { inReturnPath, inDescentRamp, rt, dt, corridorMask } = getLaPushOverlookRampInfluence(x, z);
 
-  // Subtle base coastal beach slope inside the C-curve (Phase 1 neutral guide level ~ 0.15m..0.75m above water)
+  // Natural coastal beach slope inside the C-curve: gentle upper sand berm swells tapering smoothly to y = 0 at shoreline
   const beachSpan = Math.max(2.0, shoreX - forestEdgeX);
   const beachT = clamp((shoreX - x) / beachSpan, 0, 1);
-  const baseBeachY = beachT * 0.72;
+  const sandSwells =
+    smoothstep(beachT, 0.14, 0.78) *
+    (Math.sin(z * 0.17 + x * 0.21) * 0.10 + Math.cos(z * 0.36 - x * 0.27) * 0.05);
+  const seabedDrop = x > shoreX ? -Math.min(1.85, (x - shoreX) * 0.095) : 0.0;
+  const baseBeachY = Math.pow(beachT, 0.86) * 0.88 + sandSwells + seabedDrop;
 
   // Forest rim rises naturally behind the beach line with Pacific Northwest terrain undulation
   const rimRise = smoothstep(forestDepth, -0.5, 4.5) * 1.45
@@ -145,15 +163,15 @@ export function getLaPushTerrainHeight(x, z) {
 
   const rawForestY = baseBeachY + rimRise + forestUndulation + headlandRidge;
 
-  // Smooth walkable elevated overlook (~3.2m) & gentle descent ramp onto the cove floor (~0.55m)
+  // Smooth walkable elevated overlook (~3.2m) & gentle descent ramp onto the cove beach (~0.62m)
   const returnRampY = 4.3 - rt * 1.1; // 4.3m in rear woods -> 3.2m at overlook
-  const descentRampY = 3.2 * (1.0 - smoothstep(dt, 0.05, 0.95)) + 0.55 * smoothstep(dt, 0.05, 0.95);
+  const descentRampY = 3.2 * (1.0 - smoothstep(dt, 0.05, 0.95)) + 0.62 * smoothstep(dt, 0.05, 0.95);
   const targetPathY = inReturnPath >= inDescentRamp ? returnRampY : descentRampY;
 
   return rawForestY * (1.0 - corridorMask * 0.92) + targetPathY * (corridorMask * 0.92);
 }
 
-export function constrainLaPushPosition(pos) {
+export function constrainLaPushPosition(pos, obstacles = null) {
   if (!pos) return pos;
 
   // Keep within north/south outer cove ends
@@ -164,15 +182,39 @@ export function constrainLaPushPosition(pos) {
 
   if (onOverlookTrail) {
     // Allow walking up the shaded woodland flank corridor toward the return portal and down onto the beach
-    pos.x = clamp(pos.x, LA_PUSH_RETURN_CORRIDOR.entryX - 0.6, getLaPushShorelineX(pos.z) - 0.8);
-    return pos;
+    pos.x = clamp(pos.x, LA_PUSH_RETURN_CORRIDOR.entryX - 0.6, getLaPushShorelineX(pos.z) - 0.55);
+  } else {
+    // On the cove itself: keep player cleanly between the forest vegetation edge and the wet waterline
+    const minX = getLaPushForestEdgeX(pos.z) + 0.95;
+    const maxX = getLaPushShorelineX(pos.z) - 0.55;
+    if (pos.x < minX) pos.x = minX;
+    if (pos.x > maxX) pos.x = maxX;
   }
 
-  // On the cove itself: keep player cleanly between the forest vegetation edge and the shoreline water edge
-  const minX = getLaPushForestEdgeX(pos.z) + 0.95;
-  const maxX = getLaPushShorelineX(pos.z) - 0.95;
-  if (pos.x < minX) pos.x = minX;
-  if (pos.x > maxX) pos.x = maxX;
+  // Smooth radial push-out around large shoreline boulders & stranded driftwood trunks
+  if (Array.isArray(obstacles) && obstacles.length > 0) {
+    for (let i = 0; i < obstacles.length; i++) {
+      const ob = obstacles[i];
+      const dx = pos.x - ob.x;
+      const dz = pos.z - ob.z;
+      const distSq = dx * dx + dz * dz;
+      const minDist = ob.radius;
+      if (distSq < minDist * minDist) {
+        const dist = Math.sqrt(distSq);
+        const nx = dist > 0.0001 ? dx / dist : -1;
+        const nz = dist > 0.0001 ? dz / dist : 0;
+        const push = minDist - dist;
+        pos.x += nx * push;
+        pos.z += nz * push;
+      }
+    }
+    pos.z = clamp(pos.z, -LA_PUSH_COVE_HALF_SPAN_Z + 2.5, LA_PUSH_COVE_HALF_SPAN_Z - 1.5);
+    if (!onOverlookTrail) {
+      const minX = getLaPushForestEdgeX(pos.z) + 0.95;
+      const maxX = getLaPushShorelineX(pos.z) - 0.55;
+      pos.x = clamp(pos.x, minX, maxX);
+    }
+  }
 
   return pos;
 }

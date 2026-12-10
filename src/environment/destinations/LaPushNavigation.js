@@ -30,6 +30,11 @@ export class LaPushNavigation {
     this.phase = 0.25;
     this.descendingOverlook = true;
     this.hasSynced = false;
+    this.obstacles = [];
+  }
+
+  setObstacles(obstacles = []) {
+    this.obstacles = Array.isArray(obstacles) ? obstacles : [];
   }
 
   reset() {
@@ -92,7 +97,7 @@ export class LaPushNavigation {
       targetPitch = -0.025;
     }
 
-    const constrained = constrainLaPushPosition({ x: targetX, z: targetZ });
+    const constrained = constrainLaPushPosition({ x: targetX, z: targetZ }, this.obstacles);
     targetX = constrained.x;
     targetZ = constrained.z;
 
@@ -116,6 +121,6 @@ export class LaPushNavigation {
   }
 
   constrainPosition(nextPos) {
-    return constrainLaPushPosition(nextPos);
+    return constrainLaPushPosition(nextPos, this.obstacles);
   }
 }

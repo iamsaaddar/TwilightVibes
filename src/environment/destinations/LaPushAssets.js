@@ -46,6 +46,13 @@ export const LA_PUSH_REMOTE_ASSETS = [
     label: 'Headland rock normals'
   },
   {
+    key: 'lapush-rock-rough',
+    reuseKey: 'rock-rough',
+    url: `${PH}/Models/jpg/1k/rock_moss_set_01/rock_moss_set_01_rough_1k.jpg`,
+    srgb: false,
+    label: 'Coastal basalt roughness'
+  },
+  {
     key: 'lapush-bark-map',
     reuseKey: 'bark-map',
     url: `${PH}/Textures/jpg/1k/pine_bark/pine_bark_diff_1k.jpg`,
@@ -309,6 +316,159 @@ function createPhase1GuideTexture(renderer) {
   return tex;
 }
 
+function createCoastalSandTextures(renderer) {
+  const S = 512;
+  const diffCanvas = document.createElement('canvas');
+  diffCanvas.width = diffCanvas.height = S;
+  const ctx = diffCanvas.getContext('2d');
+
+  const norCanvas = document.createElement('canvas');
+  norCanvas.width = norCanvas.height = S;
+  const nctx = norCanvas.getContext('2d');
+
+  const roughCanvas = document.createElement('canvas');
+  roughCanvas.width = roughCanvas.height = S;
+  const rctx = roughCanvas.getContext('2d');
+
+  const rand = createSeededRand(41827);
+
+  // Cold muted Pacific Northwest grey-brown basaltic sand base
+  ctx.fillStyle = '#5a5750';
+  ctx.fillRect(0, 0, S, S);
+  nctx.fillStyle = 'rgb(128,128,255)';
+  nctx.fillRect(0, 0, S, S);
+  rctx.fillStyle = 'rgb(232,232,232)';
+  rctx.fillRect(0, 0, S, S);
+
+  // Subtle wind- & tide-swept sand ripple bands
+  for (let y = 0; y < S; y += 2) {
+    const wave = Math.sin((y / S) * Math.PI * 16) * 0.5 + 0.5;
+    const tone = Math.round(78 + wave * 20);
+    ctx.fillStyle = `rgba(${tone + 6}, ${tone + 3}, ${tone - 3}, 0.16)`;
+    ctx.fillRect(0, y, S, 2);
+
+    const ny = Math.round(128 + Math.cos((y / S) * Math.PI * 16) * 16);
+    nctx.fillStyle = `rgb(128, ${ny}, 252)`;
+    nctx.fillRect(0, y, S, 2);
+  }
+
+  // Organic damp/dry sand mottling patches
+  for (let i = 0; i < 180; i++) {
+    const x = rand() * S;
+    const y = rand() * S;
+    const r = 14 + rand() * 44;
+    const dark = rand() < 0.55;
+    const g = ctx.createRadialGradient(x, y, 2, x, y, r);
+    g.addColorStop(0, dark ? 'rgba(64,61,56,0.22)' : 'rgba(112,108,99,0.20)');
+    g.addColorStop(1, 'rgba(90,87,80,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    const rg = rctx.createRadialGradient(x, y, 2, x, y, r);
+    rg.addColorStop(0, dark ? 'rgba(195,195,195,0.28)' : 'rgba(246,246,246,0.24)');
+    rg.addColorStop(1, 'rgba(232,232,232,0)');
+    rctx.fillStyle = rg;
+    rctx.beginPath();
+    rctx.arc(x, y, r, 0, Math.PI * 2);
+    rctx.fill();
+  }
+
+  // Fine basalt, quartz & shell sand grit + tiny dark pebbles
+  for (let i = 0; i < 5200; i++) {
+    const gx = rand() * S;
+    const gy = rand() * S;
+    const isPebble = i % 37 === 0;
+    const sz = isPebble ? 1.8 + rand() * 2.6 : 0.8 + rand() * 1.4;
+    const v = rand();
+    if (isPebble) {
+      ctx.fillStyle = v < 0.65 ? 'rgba(42,41,39,0.72)' : 'rgba(118,112,102,0.65)';
+    } else if (v < 0.45) {
+      ctx.fillStyle = 'rgba(54,52,48,0.42)';
+    } else if (v < 0.85) {
+      ctx.fillStyle = 'rgba(108,104,95,0.36)';
+    } else {
+      ctx.fillStyle = 'rgba(136,130,118,0.32)';
+    }
+    ctx.fillRect(gx, gy, sz, sz);
+
+    if (i % 3 === 0) {
+      const nx = Math.round(112 + rand() * 32);
+      const ny = Math.round(112 + rand() * 32);
+      nctx.fillStyle = `rgba(${nx}, ${ny}, 248, 0.55)`;
+      nctx.fillRect(gx, gy, sz, sz);
+    }
+  }
+
+  const map = new THREE.CanvasTexture(diffCanvas);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.encoding = THREE.sRGBEncoding;
+
+  const nor = new THREE.CanvasTexture(norCanvas);
+  nor.wrapS = nor.wrapT = THREE.RepeatWrapping;
+
+  const rough = new THREE.CanvasTexture(roughCanvas);
+  rough.wrapS = rough.wrapT = THREE.RepeatWrapping;
+
+  if (renderer && renderer.capabilities) {
+    const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    map.anisotropy = aniso;
+    nor.anisotropy = aniso;
+    rough.anisotropy = aniso;
+  }
+  return { map, nor, rough };
+}
+
+function createBleachedDriftwoodTexture(renderer) {
+  const S = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = S;
+  const ctx = canvas.getContext('2d');
+  const rand = createSeededRand(63209);
+
+  // Sun- & salt-bleached Pacific Northwest driftwood pale grey-taupe
+  ctx.fillStyle = '#7e786f';
+  ctx.fillRect(0, 0, S, S);
+
+  // Long fibrous wood grain striations & weathered splits
+  for (let i = 0; i < 640; i++) {
+    const x = rand() * S;
+    const w = 1 + rand() * 4.5;
+    const tone = rand();
+    if (tone < 0.25) {
+      ctx.fillStyle = 'rgba(54, 49, 44, 0.34)';
+    } else if (tone < 0.72) {
+      ctx.fillStyle = 'rgba(116, 110, 101, 0.32)';
+    } else {
+      ctx.fillStyle = 'rgba(164, 158, 147, 0.30)';
+    }
+    ctx.fillRect(x, 0, w, S);
+  }
+
+  // Deep weathered longitudinal check cracks
+  for (let c = 0; c < 42; c++) {
+    let cx = rand() * S;
+    ctx.strokeStyle = c % 3 === 0 ? 'rgba(38, 35, 31, 0.65)' : 'rgba(176, 170, 158, 0.42)';
+    ctx.lineWidth = 0.9 + rand() * 1.6;
+    ctx.beginPath();
+    ctx.moveTo(cx, 0);
+    for (let y = 32; y <= S; y += 32) {
+      cx += (rand() - 0.5) * 6;
+      ctx.lineTo(cx, y);
+    }
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.encoding = THREE.sRGBEncoding;
+  if (renderer && renderer.capabilities) {
+    tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  }
+  return tex;
+}
+
 export async function preloadLaPushTextures(renderer, sharedTextures, onProgress = null) {
   if (sharedTextures._laPushLoaded) {
     if (onProgress) onProgress(100, 'La Push coastal textures ready');
@@ -340,7 +500,7 @@ export async function preloadLaPushTextures(renderer, sharedTextures, onProgress
     });
   };
 
-  const total = LA_PUSH_REMOTE_ASSETS.length + 2;
+  const total = LA_PUSH_REMOTE_ASSETS.length + 3;
   let done = 0;
 
   if (onProgress) {
@@ -367,6 +527,16 @@ export async function preloadLaPushTextures(renderer, sharedTextures, onProgress
   done++;
   if (onProgress) {
     onProgress(Math.round((done / total) * 100), `Prepared coastal understory (${done}/${total})`);
+  }
+
+  const sand = createCoastalSandTextures(renderer);
+  sharedTextures['lapush-sand-map'] = sand.map;
+  sharedTextures['lapush-sand-nor'] = sand.nor;
+  sharedTextures['lapush-sand-rough'] = sand.rough;
+  sharedTextures['lapush-driftwood-map'] = createBleachedDriftwoodTexture(renderer);
+  done++;
+  if (onProgress) {
+    onProgress(Math.round((done / total) * 100), `Prepared coastal sand & driftwood (${done}/${total})`);
   }
 
   sharedTextures['lapush-forest-composite'] = createCoastalForestComposite(renderer, sharedTextures);
