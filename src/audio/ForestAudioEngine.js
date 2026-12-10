@@ -7,6 +7,7 @@ export class ForestAudioEngine {
     this.masterGain = null; this.lofiGain = null; this.natureGain = null; this.stepsGain = null;
     this.noiseBuffer = null; this.chordTimer = null; this.chordStep = 0;
     this.rainGain = null; this.windGain = null; this.windFilter = null; this.vinylGain = null;
+    this.chordBusGain = null;
     this.oceanMasterGain = null; this.oceanFilter = null;
     this.oceanSampleGain = null; this.oceanFallbackGain = null;
     this.oceanBuffer = null; this.oceanRawData = null; this.oceanSource = null;
@@ -40,6 +41,8 @@ export class ForestAudioEngine {
     this.natureGain = this.ctx.createGain(); this.natureGain.gain.value = this.volumes.nature;
     this.stepsGain = this.ctx.createGain(); this.stepsGain.gain.value = this.volumes.steps;
     this.lofiGain.connect(comp); this.natureGain.connect(comp); this.stepsGain.connect(comp);
+    this.chordBusGain = this.ctx.createGain(); this.chordBusGain.gain.value = 1.0;
+    this.chordBusGain.connect(this.lofiGain);
     comp.connect(this.masterGain); this.masterGain.connect(this.ctx.destination);
     this.noiseBuffer = this.createNoiseBuffer(4.0);
     this.startRainAndWind(); this.startOceanSurfNodes(); this.startVinylCrackle(); this.startLofiChords();
@@ -258,6 +261,9 @@ export class ForestAudioEngine {
     if (this.vinylGain) {
       this.vinylGain.gain.setTargetAtTime(isMeadow ? 0.14 : isLaPush ? 0.12 : isBella ? 0.18 : 0.25, now, 0.65);
     }
+    if (this.chordBusGain) {
+      this.chordBusGain.gain.setTargetAtTime(isLaPush ? 0.0 : 1.0, now, 0.55);
+    }
     if (this.oceanMasterGain) {
       if (isLaPush) {
         this._ensureOceanAudioLoaded();
@@ -275,11 +281,11 @@ export class ForestAudioEngine {
   }
   startLofiChords() {
     const play = () => {
-      if(!this.ctx) return;
+      if (!this.ctx || this.envProfile === 'la-push') return;
       const now=this.ctx.currentTime; const chord=this.progressions[this.chordStep%this.progressions.length]; this.chordStep++;
       const lp=this.ctx.createBiquadFilter(); lp.type='lowpass';
       lp.frequency.setValueAtTime(880,now); lp.frequency.exponentialRampToValueAtTime(420,now+4.4);
-      lp.connect(this.lofiGain);
+      lp.connect(this.chordBusGain || this.lofiGain);
       const wow=this.ctx.createOscillator(); wow.frequency.value=1.6;
       const wd=this.ctx.createGain(); wd.gain.value=2.8;
       wow.connect(wd); wow.start(now); wow.stop(now+4.8);
