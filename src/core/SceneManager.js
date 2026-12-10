@@ -154,6 +154,17 @@ export class SceneManager {
     this.textures['crown-map'] = crownTex.map;
     this.textures['crown-alpha'] = crownTex.alpha;
 
+    if (typeof fetch === 'function') {
+      try {
+        const res = await fetch('/assets/audio/forest.mp3');
+        if (res.ok) {
+          this.textures['forest-audio'] = await res.arrayBuffer();
+        }
+      } catch {
+        // Handled lazily by ForestAudioEngine if network fetch deferred
+      }
+    }
+
     if (hud) hud.setLoadingProgress(100, 'Assets ready');
     else if (label) label.textContent = 'Assets ready';
     return true;

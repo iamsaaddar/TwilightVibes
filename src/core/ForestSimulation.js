@@ -78,6 +78,15 @@ export class ForestSimulation {
             ) {
               this.audio.setOceanAudioData(this.sceneManager.textures['lapush-waves-audio']);
             }
+            if (
+              env.id === 'meadow' &&
+              this.sceneManager &&
+              this.sceneManager.textures &&
+              this.sceneManager.textures['meadow-audio'] &&
+              typeof this.audio.setMeadowAudioData === 'function'
+            ) {
+              this.audio.setMeadowAudioData(this.sceneManager.textures['meadow-audio']);
+            }
             this.audio.setEnvironmentProfile(env.id);
             if (typeof this.audio.setMood === 'function' && MOOD_PRESETS[this.currentMood]) {
               this.audio.setMood(MOOD_PRESETS[this.currentMood]);
@@ -113,6 +122,15 @@ export class ForestSimulation {
         }
       });
 
+      if (
+        this.audio &&
+        this.sceneManager &&
+        this.sceneManager.textures &&
+        this.sceneManager.textures['forest-audio'] &&
+        typeof this.audio.setForestAudioData === 'function'
+      ) {
+        this.audio.setForestAudioData(this.sceneManager.textures['forest-audio']);
+      }
       await this.envManager.initializeDefault('forest', this.highDetail);
       this.journey.reset(this.player.playerPos);
       if (this.awaitingStartMenu) {

@@ -447,7 +447,7 @@ export async function preloadMeadowTextures(renderer, sharedTextures, onProgress
     );
   });
 
-  const total = MEADOW_REMOTE_ASSETS.length + 2; // +2 for packed atlases
+  const total = MEADOW_REMOTE_ASSETS.length + 3; // +2 for packed atlases, +1 for meadow audio
   let done = 0;
 
   if (onProgress) {
@@ -481,7 +481,22 @@ export async function preloadMeadowTextures(renderer, sharedTextures, onProgress
   sharedTextures['meadow-composite-ground'] = createMeadowGroundComposite(renderer, sharedTextures);
   done++;
   if (onProgress) {
-    onProgress(100, 'Ready · Meadow destination textures loaded');
+    onProgress(Math.round((done / total) * 100), `Loading meadow audio (${done}/${total})`);
+  }
+
+  if (typeof fetch === 'function') {
+    try {
+      const res = await fetch('/assets/audio/meadow.mp3');
+      if (res.ok) {
+        sharedTextures['meadow-audio'] = await res.arrayBuffer();
+      }
+    } catch {
+      // Handled lazily by ForestAudioEngine if fetch is deferred
+    }
+  }
+  done++;
+  if (onProgress) {
+    onProgress(100, 'Ready · Meadow destination assets loaded');
   }
 
   sharedTextures._meadowLoaded = true;

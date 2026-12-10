@@ -311,7 +311,7 @@ export class HUD {
       });
     };
     bindVol('vol-master', 'vol-master-val', 'master');
-    bindVol('vol-lofi', 'vol-lofi-val', 'lofi');
+    bindVol('vol-music', 'vol-music-val', 'music');
     bindVol('vol-nature', 'vol-nature-val', 'nature');
     bindVol('vol-steps', 'vol-steps-val', 'steps');
 

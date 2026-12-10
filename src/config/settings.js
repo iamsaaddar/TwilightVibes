@@ -46,7 +46,7 @@ export const RENDER_SETTINGS = {
 export const AUDIO_DEFAULTS = {
   volumes: {
     master: 0.8,
-    lofi: 0.7,
+    music: 0.7,
     nature: 0.75,
     steps: 0.65
   }
