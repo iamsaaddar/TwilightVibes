@@ -5,8 +5,10 @@ export class ForestAudioEngine {
     this.ctx = null; this.initialized = false; this.isMuted = false;
     this.volumes = { ...AUDIO_DEFAULTS.volumes };
     this.masterGain = null; this.musicGain = null; this.natureGain = null; this.stepsGain = null;
-    this.noiseBuffer = null;
+    this.noiseBuffer = null; this.chordTimer = null; this.chordStep = 0;
     this.rainGain = null; this.windGain = null; this.windFilter = null;
+    this.vinylGain = null; this.chordBusGain = null;
+    this.musicTrackEnabled = AUDIO_DEFAULTS.musicTrackEnabled !== false;
     this.forestTrackGain = null; this.meadowTrackGain = null;
     this._tracks = {
       forest: { url: '/assets/audio/forest.mp3', rawData: null, buffer: null, source: null, gainNode: null, decoding: false, fetching: false },
@@ -23,6 +25,19 @@ export class ForestAudioEngine {
     this._thunderTimer = null;
     this.envProfile = 'forest';
     this._rainMoodBoost = 0;
+    this.forestProgressions = [
+      [174.61, 220.00, 261.63, 329.63, 392.00],
+      [164.81, 196.00, 246.94, 293.66, 392.00],
+      [146.83, 174.61, 220.00, 261.63, 329.63],
+      [130.81, 196.00, 246.94, 293.66, 329.63]
+    ];
+    this.meadowProgressions = [
+      [196.00, 246.94, 293.66, 369.99, 440.00],
+      [174.61, 220.00, 261.63, 329.63, 440.00],
+      [146.83, 220.00, 261.63, 329.63, 392.00],
+      [164.81, 246.94, 293.66, 369.99, 440.00]
+    ];
+    this.progressions = this.forestProgressions;
   }
   init() {
     if (this.initialized) return;
@@ -36,9 +51,11 @@ export class ForestAudioEngine {
     this.natureGain = this.ctx.createGain(); this.natureGain.gain.value = this.volumes.nature;
     this.stepsGain = this.ctx.createGain(); this.stepsGain.gain.value = this.volumes.steps;
     this.musicGain.connect(comp); this.natureGain.connect(comp); this.stepsGain.connect(comp);
+    this.chordBusGain = this.ctx.createGain(); this.chordBusGain.gain.value = 0.0;
+    this.chordBusGain.connect(this.musicGain);
     comp.connect(this.masterGain); this.masterGain.connect(this.ctx.destination);
     this.noiseBuffer = this.createNoiseBuffer(4.0);
-    this.startRainAndWind(); this.startMusicTrackNodes(); this.startOceanSurfNodes(); this.startLaPushAmbientNodes();
+    this.startRainAndWind(); this.startMusicTrackNodes(); this.startVinylCrackle(); this.startOceanSurfNodes(); this.startLaPushAmbientNodes();
     this.initialized = true;
     this.setEnvironmentProfile(this.envProfile);
     if (this._tracks.forest.rawData && !this._tracks.forest.buffer) {
@@ -82,6 +99,16 @@ export class ForestAudioEngine {
     this.windGain = wg;
     wind.connect(wf); wf.connect(wg); wg.connect(this.natureGain);
     wind.start(); lfo.start();
+  }
+  startVinylCrackle() {
+    const n=this.ctx.sampleRate*5; const buf=this.ctx.createBuffer(1,n,this.ctx.sampleRate);
+    const d=buf.getChannelData(0);
+    for(let i=0;i<n;i++){ const r=Math.random(); d[i]=r>0.9988?(Math.random()*2-1)*0.28:(Math.random()*2-1)*0.004; }
+    const src=this.ctx.createBufferSource(); src.buffer=buf; src.loop=true;
+    const f=this.ctx.createBiquadFilter(); f.type='bandpass'; f.frequency.value=1800;
+    const g = this.ctx.createGain(); g.gain.value = 0.0;
+    this.vinylGain = g;
+    src.connect(f); f.connect(g); g.connect(this.musicGain); src.start();
   }
   startMusicTrackNodes() {
     this.forestTrackGain = this.ctx.createGain();
@@ -178,9 +205,10 @@ export class ForestAudioEngine {
     track.source = src;
 
     const isActiveForProfile =
-      kind === 'meadow'
+      this.musicTrackEnabled &&
+      (kind === 'meadow'
         ? this.envProfile === 'meadow'
-        : this.envProfile !== 'meadow' && this.envProfile !== 'la-push';
+        : this.envProfile !== 'meadow' && this.envProfile !== 'la-push');
     if (isActiveForProfile) {
       track.gainNode.gain.setTargetAtTime(1.0, this.ctx.currentTime, 0.75);
     }
@@ -548,11 +576,57 @@ export class ForestAudioEngine {
       src.stop(start + total + 0.1);
     }
   }
+  setMusicTrackEnabled(enabled) {
+    this.musicTrackEnabled = Boolean(enabled);
+    if (this.initialized && this.ctx) {
+      this.setEnvironmentProfile(this.envProfile);
+    }
+    return this.musicTrackEnabled;
+  }
+  toggleMusicMode() {
+    return this.setMusicTrackEnabled(!this.musicTrackEnabled);
+  }
+  _playNextLofiChord() {
+    if (!this.ctx || this.musicTrackEnabled || this.envProfile === 'la-push') return;
+    const now=this.ctx.currentTime; const chord=this.progressions[this.chordStep%this.progressions.length]; this.chordStep++;
+    const lp=this.ctx.createBiquadFilter(); lp.type='lowpass';
+    lp.frequency.setValueAtTime(880,now); lp.frequency.exponentialRampToValueAtTime(420,now+4.4);
+    lp.connect(this.chordBusGain || this.musicGain);
+    const wow=this.ctx.createOscillator(); wow.frequency.value=1.6;
+    const wd=this.ctx.createGain(); wd.gain.value=2.8;
+    wow.connect(wd); wow.start(now); wow.stop(now+4.8);
+    chord.forEach((freq,idx)=>{
+      const st=now+idx*0.045;
+      const o1=this.ctx.createOscillator(); const o2=this.ctx.createOscillator();
+      o1.type='triangle'; o2.type='sine';
+      o1.frequency.setValueAtTime(freq,st); o2.frequency.setValueAtTime(freq*1.002,st);
+      wd.connect(o1.detune); wd.connect(o2.detune);
+      const env=this.ctx.createGain();
+      env.gain.setValueAtTime(0.0001,st);
+      env.gain.linearRampToValueAtTime(0.055,st+0.18);
+      env.gain.exponentialRampToValueAtTime(0.028,st+1.8);
+      env.gain.exponentialRampToValueAtTime(0.0001,st+4.6);
+      o1.connect(env); o2.connect(env); env.connect(lp);
+      o1.start(st); o2.start(st); o1.stop(st+4.7); o2.stop(st+4.7);
+    });
+  }
+  startLofiChords() {
+    if (this.chordTimer) return;
+    this._playNextLofiChord();
+    this.chordTimer = setInterval(() => this._playNextLofiChord(), 4600);
+  }
+  stopLofiChords() {
+    if (this.chordTimer) {
+      clearInterval(this.chordTimer);
+      this.chordTimer = null;
+    }
+  }
   setEnvironmentProfile(profile = 'forest') {
     this.envProfile = profile;
     const isMeadow = profile === 'meadow';
     const isBella = profile === 'bella-house';
     const isLaPush = profile === 'la-push';
+    this.progressions = (isMeadow || isBella) ? this.meadowProgressions : this.forestProgressions;
     if (!this.initialized || !this.ctx) return;
     const now = this.ctx.currentTime;
     const rainBase = isMeadow ? 0.02 : isLaPush ? 0.02 : isBella ? 0.14 : 0.42;
@@ -568,25 +642,48 @@ export class ForestAudioEngine {
     if (this.windFilter) {
       this.windFilter.frequency.setTargetAtTime(isMeadow ? 460 : isLaPush ? 310 : isBella ? 380 : 320, now, 0.65);
     }
-    if (this.forestTrackGain && this.meadowTrackGain) {
-      if (isLaPush) {
-        this.forestTrackGain.gain.setTargetAtTime(0.0, now, 0.55);
-        this.meadowTrackGain.gain.setTargetAtTime(0.0, now, 0.55);
-      } else if (isMeadow) {
-        this._ensureTrackAudioLoaded('meadow');
-        if (this._tracks.meadow.buffer && !this._tracks.meadow.source) {
-          this._startTrackLoop('meadow');
-        }
-        this.meadowTrackGain.gain.setTargetAtTime(1.0, now, 0.75);
-        this.forestTrackGain.gain.setTargetAtTime(0.0, now, 0.55);
-      } else {
-        this._ensureTrackAudioLoaded('forest');
-        if (this._tracks.forest.buffer && !this._tracks.forest.source) {
-          this._startTrackLoop('forest');
-        }
-        this.forestTrackGain.gain.setTargetAtTime(1.0, now, 0.75);
-        this.meadowTrackGain.gain.setTargetAtTime(0.0, now, 0.55);
+    if (this.musicTrackEnabled) {
+      if (this.vinylGain) {
+        this.vinylGain.gain.setTargetAtTime(0.0, now, 0.45);
       }
+      if (this.chordBusGain) {
+        this.chordBusGain.gain.setTargetAtTime(0.0, now, 0.45);
+      }
+      this.stopLofiChords();
+      if (this.forestTrackGain && this.meadowTrackGain) {
+        if (isLaPush) {
+          this.forestTrackGain.gain.setTargetAtTime(0.0, now, 0.55);
+          this.meadowTrackGain.gain.setTargetAtTime(0.0, now, 0.55);
+        } else if (isMeadow) {
+          this._ensureTrackAudioLoaded('meadow');
+          if (this._tracks.meadow.buffer && !this._tracks.meadow.source) {
+            this._startTrackLoop('meadow');
+          }
+          this.meadowTrackGain.gain.setTargetAtTime(1.0, now, 0.75);
+          this.forestTrackGain.gain.setTargetAtTime(0.0, now, 0.55);
+        } else {
+          this._ensureTrackAudioLoaded('forest');
+          if (this._tracks.forest.buffer && !this._tracks.forest.source) {
+            this._startTrackLoop('forest');
+          }
+          this.forestTrackGain.gain.setTargetAtTime(1.0, now, 0.75);
+          this.meadowTrackGain.gain.setTargetAtTime(0.0, now, 0.55);
+        }
+      }
+    } else {
+      if (this.forestTrackGain) {
+        this.forestTrackGain.gain.setTargetAtTime(0.0, now, 0.45);
+      }
+      if (this.meadowTrackGain) {
+        this.meadowTrackGain.gain.setTargetAtTime(0.0, now, 0.45);
+      }
+      if (this.vinylGain) {
+        this.vinylGain.gain.setTargetAtTime(isMeadow ? 0.14 : isLaPush ? 0.12 : isBella ? 0.18 : 0.25, now, 0.65);
+      }
+      if (this.chordBusGain) {
+        this.chordBusGain.gain.setTargetAtTime(isLaPush ? 0.0 : 1.0, now, 0.55);
+      }
+      this.startLofiChords();
     }
     if (this.oceanMasterGain) {
       if (isLaPush) {
@@ -676,7 +773,7 @@ export class ForestAudioEngine {
     this.volumes[ch]=v; if(!this.initialized) return;
     const now=this.ctx.currentTime;
     if(ch==='master'&&!this.isMuted) this.masterGain.gain.setTargetAtTime(v,now,0.05);
-    else if(ch==='music') this.musicGain.gain.setTargetAtTime(v,now,0.05);
+    else if(ch==='music'||ch==='lofi') this.musicGain.gain.setTargetAtTime(v,now,0.05);
     else if(ch==='nature') this.natureGain.gain.setTargetAtTime(v,now,0.05);
     else if(ch==='steps') this.stepsGain.gain.setTargetAtTime(v,now,0.05);
   }

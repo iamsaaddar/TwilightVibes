@@ -44,6 +44,7 @@ export const RENDER_SETTINGS = {
 };
 
 export const AUDIO_DEFAULTS = {
+  musicTrackEnabled: true,
   volumes: {
     master: 0.8,
     music: 0.7,

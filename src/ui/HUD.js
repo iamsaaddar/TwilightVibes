@@ -315,6 +315,28 @@ export class HUD {
     bindVol('vol-nature', 'vol-nature-val', 'nature');
     bindVol('vol-steps', 'vol-steps-val', 'steps');
 
+    const musicToggle = document.getElementById('music-toggle-btn');
+    if (musicToggle) {
+      const syncMusicToggleUI = (enabled) => {
+        musicToggle.textContent = enabled ? 'Music: On' : 'Music: Off';
+        musicToggle.classList.toggle('bg-sky-500/20', enabled);
+        musicToggle.classList.toggle('hover:bg-sky-500/30', enabled);
+        musicToggle.classList.toggle('border-sky-400/30', enabled);
+        musicToggle.classList.toggle('text-sky-200', enabled);
+        musicToggle.classList.toggle('bg-amber-500/15', !enabled);
+        musicToggle.classList.toggle('hover:bg-amber-500/25', !enabled);
+        musicToggle.classList.toggle('border-amber-400/30', !enabled);
+        musicToggle.classList.toggle('text-amber-200', !enabled);
+      };
+      syncMusicToggleUI(sim.audio.musicTrackEnabled !== false);
+      musicToggle.addEventListener('click', () => {
+        const next = typeof sim.audio.toggleMusicMode === 'function'
+          ? sim.audio.toggleMusicMode()
+          : !sim.audio.musicTrackEnabled;
+        syncMusicToggleUI(next);
+      });
+    }
+
     const mute = document.getElementById('mute-btn');
     mute.addEventListener('click', () => {
       if (!sim.audio.initialized) sim.audio.init();
