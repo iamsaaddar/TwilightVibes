@@ -696,10 +696,10 @@ export class LaPushEnvironment {
     this._trackWetMat(barkMat, 0.48, 0xb2bcb9);
     this._trackWetMat(firMat, 0.44, 0xb0c9b8);
 
-    // 1. Tall coastal conifers wrapping the entire C-arc + north headland ridge + south flank
+    // 1. Tall coastal conifers: light, performance-optimized inner conifer ring + hero framing
     const treeItems = [];
 
-    // Hero foreground framing conifers on the left flank of the elevated overlook (matching the reference frame)
+    // Hero foreground framing conifers on the left flank of the elevated overlook (matching reference)
     const heroFraming = [
       { x: -5.4, z: 31.6, scale: 0.96, rotY: 0.4, tier: 0 },
       { x: -8.6, z: 30.2, scale: 1.08, rotY: 1.9, tier: 0 },
@@ -709,56 +709,20 @@ export class LaPushEnvironment {
       treeItems.push(h);
     }
 
-    // Inner dense coastal conifer wall (irregular depth 1.3..8.5m behind beach edge)
-    for (let i = 0; i < 235; i++) {
-      const z = -56.0 + (i / 234) * 112.0 + (rand() - 0.5) * 0.9;
+    // Light inner coastal conifer line (65 trees along the forest boundary)
+    for (let i = 0; i < 65; i++) {
+      const z = -54.0 + (i / 64) * 108.0 + (rand() - 0.5) * 0.8;
       const edgeX = getLaPushForestEdgeX(z);
-      const depth = 1.35 + Math.pow(rand(), 0.85) * 7.4;
+      const depth = 1.4 + rand() * 3.6;
       const x = edgeX - depth;
-      if (!isClearOfOverlookCorridor(x, z, 0.24)) continue;
+      if (!isClearOfOverlookCorridor(x, z, 0.25)) continue;
       treeItems.push({
         x,
         z,
-        scale: 0.78 + rand() * 0.52,
+        scale: 0.76 + rand() * 0.48,
         rotY: rand() * Math.PI * 2,
         tier: 0
       });
-    }
-
-    // Mid & deep outer conifer forest (depth 8.0..26.0m) + full north headland crown (-Z)
-    for (let i = 0; i < 255; i++) {
-      const z = -61.0 + (i / 254) * 120.0 + (rand() - 0.5) * 1.4;
-      const edgeX = getLaPushForestEdgeX(z);
-      const depth = 8.2 + rand() * 18.5;
-      const x = edgeX - depth;
-      if (!isClearOfOverlookCorridor(x, z, 0.28)) continue;
-      treeItems.push({
-        x,
-        z,
-        scale: 0.92 + rand() * 0.58,
-        rotY: rand() * Math.PI * 2,
-        tier: 1
-      });
-    }
-
-    // Dense curving arm tips closing off both +Z south flank and -Z north headland cliff
-    for (let side of [-1, 1]) {
-      const tipStartZ = side * (LA_PUSH_COVE_HALF_SPAN_Z - 2.5);
-      for (let i = 0; i < 58; i++) {
-        const tz = tipStartZ + side * rand() * 13.5;
-        const shoreX = getLaPushShorelineX(tz);
-        const edgeX = getLaPushForestEdgeX(tz);
-        // Wrap trees across the headland width on far ends
-        const x = edgeX - 18.0 + rand() * Math.max(12.0, shoreX - edgeX + 16.0);
-        if (!isClearOfOverlookCorridor(x, tz, 0.25)) continue;
-        treeItems.push({
-          x,
-          z: tz,
-          scale: 0.84 + rand() * 0.54,
-          rotY: rand() * Math.PI * 2,
-          tier: side < 0 ? 1 : 0
-        });
-      }
     }
 
     const treeTrunkGeo = new THREE.CylinderGeometry(0.18, 0.44, 22, 7);
@@ -782,8 +746,7 @@ export class LaPushEnvironment {
       treeTrunks.setMatrixAt(i, d.matrix);
       treeCrowns.setMatrixAt(i, d.matrix);
 
-      const shade = it.tier === 0 ? 0.34 : 0.24;
-      col.setHSL(0.29 + (i % 5) * 0.011, 0.20, shade + (i % 4) * 0.038);
+      col.setHSL(0.29 + (i % 5) * 0.012, 0.20, 0.32 + (i % 4) * 0.04);
       treeCrowns.setColorAt(i, col);
     });
     treeTrunks.instanceMatrix.needsUpdate = true;
