@@ -262,6 +262,10 @@ export class HUD {
     const mb = document.getElementById('mode-btn');
     const ml = document.getElementById('mode-label');
     const mh = document.getElementById('manual-hint');
+    ml.textContent = sim.isAutoWalk ? 'Auto-Walk' : 'Manual WASD';
+    ml.className = sim.isAutoWalk ? 'text-emerald-300' : 'text-amber-300';
+    mh.classList.toggle('hidden', sim.isAutoWalk);
+
     mb.addEventListener('click', () => {
       sim.isAutoWalk = !sim.isAutoWalk;
       ml.textContent = sim.isAutoWalk ? 'Auto-Walk' : 'Manual WASD';

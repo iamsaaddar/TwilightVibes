@@ -1,6 +1,6 @@
 export const SIMULATION_DEFAULTS = {
   isWalking: true,
-  isAutoWalk: true,
+  isAutoWalk: false,
   walkSpeed: 1.0,
   highDetail: true,
   currentMood: 'twilight',
