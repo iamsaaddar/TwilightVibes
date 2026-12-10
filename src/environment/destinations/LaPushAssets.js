@@ -500,7 +500,7 @@ export async function preloadLaPushTextures(renderer, sharedTextures, onProgress
     });
   };
 
-  const total = LA_PUSH_REMOTE_ASSETS.length + 3;
+  const total = LA_PUSH_REMOTE_ASSETS.length + 4;
   let done = 0;
 
   if (onProgress) {
@@ -543,7 +543,22 @@ export async function preloadLaPushTextures(renderer, sharedTextures, onProgress
   sharedTextures['lapush-guide-surface'] = createPhase1GuideTexture(renderer);
   done++;
   if (onProgress) {
-    onProgress(100, 'Ready · La Push coastal textures loaded');
+    onProgress(Math.round((done / total) * 100), `Loading ocean waves audio (${done}/${total})`);
+  }
+
+  if (typeof fetch === 'function') {
+    try {
+      const res = await fetch('/assets/audio/lapush-waves.mp3');
+      if (res.ok) {
+        sharedTextures['lapush-waves-audio'] = await res.arrayBuffer();
+      }
+    } catch {
+      // Procedural ocean surf fallback handles offline/sandboxed playback cleanly
+    }
+  }
+  done++;
+  if (onProgress) {
+    onProgress(100, 'Ready · La Push coastal assets loaded');
   }
 
   sharedTextures._laPushLoaded = true;

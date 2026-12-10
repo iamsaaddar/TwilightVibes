@@ -7,6 +7,11 @@ export class ForestAudioEngine {
     this.masterGain = null; this.lofiGain = null; this.natureGain = null; this.stepsGain = null;
     this.noiseBuffer = null; this.chordTimer = null; this.chordStep = 0;
     this.rainGain = null; this.windGain = null; this.windFilter = null; this.vinylGain = null;
+    this.oceanMasterGain = null; this.oceanFilter = null;
+    this.oceanSampleGain = null; this.oceanFallbackGain = null;
+    this.oceanBuffer = null; this.oceanRawData = null; this.oceanSource = null;
+    this._oceanDecoding = false; this._oceanFetching = false;
+    this._oceanTargetGain = 0.72; this._oceanTargetCutoff = 6200;
     this.envProfile = 'forest';
     this._rainMoodBoost = 0;
     this.forestProgressions = [
@@ -37,9 +42,12 @@ export class ForestAudioEngine {
     this.lofiGain.connect(comp); this.natureGain.connect(comp); this.stepsGain.connect(comp);
     comp.connect(this.masterGain); this.masterGain.connect(this.ctx.destination);
     this.noiseBuffer = this.createNoiseBuffer(4.0);
-    this.startRainAndWind(); this.startVinylCrackle(); this.startLofiChords();
+    this.startRainAndWind(); this.startOceanSurfNodes(); this.startVinylCrackle(); this.startLofiChords();
     this.initialized = true;
     this.setEnvironmentProfile(this.envProfile);
+    if (this.oceanRawData && !this.oceanBuffer) {
+      this._decodeOceanBuffer(this.oceanRawData);
+    }
   }
   resume() { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume(); }
   createNoiseBuffer(seconds) {
@@ -79,9 +87,148 @@ export class ForestAudioEngine {
     for(let i=0;i<n;i++){ const r=Math.random(); d[i]=r>0.9988?(Math.random()*2-1)*0.28:(Math.random()*2-1)*0.004; }
     const src=this.ctx.createBufferSource(); src.buffer=buf; src.loop=true;
     const f=this.ctx.createBiquadFilter(); f.type='bandpass'; f.frequency.value=1800;
-    const g=this.ctx.createGain(); g.gain.value=0.25;
+    const g = this.ctx.createGain(); g.gain.value = 0.25;
     this.vinylGain = g;
     src.connect(f); f.connect(g); g.connect(this.lofiGain); src.start();
+  }
+  startOceanSurfNodes() {
+    this.oceanFilter = this.ctx.createBiquadFilter();
+    this.oceanFilter.type = 'lowpass';
+    this.oceanFilter.frequency.value = 6200;
+    this.oceanFilter.Q.value = 0.55;
+
+    this.oceanMasterGain = this.ctx.createGain();
+    this.oceanMasterGain.gain.value = 0.0;
+    this.oceanFilter.connect(this.oceanMasterGain);
+    this.oceanMasterGain.connect(this.natureGain);
+
+    this.oceanSampleGain = this.ctx.createGain();
+    this.oceanSampleGain.gain.value = 0.0;
+    this.oceanSampleGain.connect(this.oceanFilter);
+
+    // Gentle warm procedural surf bed active only while MP3 sample loads or if offline
+    this.oceanFallbackGain = this.ctx.createGain();
+    this.oceanFallbackGain.gain.value = 0.45;
+    this.oceanFallbackGain.connect(this.oceanFilter);
+
+    const surfSrc = this.ctx.createBufferSource();
+    surfSrc.buffer = this.noiseBuffer;
+    surfSrc.loop = true;
+    const surfFilter = this.ctx.createBiquadFilter();
+    surfFilter.type = 'lowpass';
+    surfFilter.frequency.value = 340;
+    surfFilter.Q.value = 0.7;
+
+    const swellLfo = this.ctx.createOscillator();
+    swellLfo.type = 'sine';
+    swellLfo.frequency.value = 0.13; // ~7.7s peaceful wave cycle
+    const swellDepth = this.ctx.createGain();
+    swellDepth.gain.value = 210;
+    swellLfo.connect(swellDepth);
+    swellDepth.connect(surfFilter.frequency);
+
+    const surfBodyGain = this.ctx.createGain();
+    surfBodyGain.gain.value = 0.52;
+    surfSrc.connect(surfFilter);
+    surfFilter.connect(surfBodyGain);
+    surfBodyGain.connect(this.oceanFallbackGain);
+    surfSrc.start();
+    swellLfo.start();
+  }
+  setOceanAudioData(arrayBuffer) {
+    if (!arrayBuffer) return;
+    this.oceanRawData = arrayBuffer;
+    if (this.initialized && this.ctx && !this.oceanBuffer && !this._oceanDecoding) {
+      this._decodeOceanBuffer(arrayBuffer);
+    }
+  }
+  _ensureOceanAudioLoaded() {
+    if (this.oceanBuffer || this._oceanDecoding) return;
+    if (this.oceanRawData) {
+      this._decodeOceanBuffer(this.oceanRawData);
+      return;
+    }
+    if (this._oceanFetching || typeof fetch !== 'function') return;
+    this._oceanFetching = true;
+    fetch('/assets/audio/lapush-waves.mp3')
+      .then((res) => (res.ok ? res.arrayBuffer() : null))
+      .then((buf) => {
+        this._oceanFetching = false;
+        if (buf) this.setOceanAudioData(buf);
+      })
+      .catch(() => {
+        this._oceanFetching = false;
+      });
+  }
+  _decodeOceanBuffer(arrayBuffer) {
+    if (!this.ctx || !arrayBuffer || this._oceanDecoding) return;
+    this._oceanDecoding = true;
+    const copy = typeof arrayBuffer.slice === 'function' ? arrayBuffer.slice(0) : arrayBuffer;
+    try {
+      const result = this.ctx.decodeAudioData(
+        copy,
+        (decoded) => {
+          this._oceanDecoding = false;
+          if (!decoded) return;
+          this.oceanBuffer = decoded;
+          this._startOceanSampleLoop();
+        },
+        () => {
+          this._oceanDecoding = false;
+        }
+      );
+      if (result && typeof result.then === 'function') {
+        result.then((decoded) => {
+          if (!this.oceanBuffer && decoded) {
+            this._oceanDecoding = false;
+            this.oceanBuffer = decoded;
+            this._startOceanSampleLoop();
+          }
+        }).catch(() => {
+          this._oceanDecoding = false;
+        });
+      }
+    } catch {
+      this._oceanDecoding = false;
+    }
+  }
+  _startOceanSampleLoop() {
+    if (!this.ctx || !this.oceanBuffer || !this.oceanSampleGain) return;
+    if (this.oceanSource) {
+      try {
+        this.oceanSource.stop();
+      } catch {
+        // Ignore already-stopped source
+      }
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.oceanBuffer;
+    src.loop = true;
+    src.connect(this.oceanSampleGain);
+    src.start(0);
+    this.oceanSource = src;
+
+    const now = this.ctx.currentTime;
+    this.oceanSampleGain.gain.setTargetAtTime(1.0, now, 0.75);
+    if (this.oceanFallbackGain) {
+      this.oceanFallbackGain.gain.setTargetAtTime(0.0, now, 0.75);
+    }
+  }
+  setOceanProximity(shoreDist = 12.0, waveAmp = 1.0) {
+    const prox = Math.max(0, Math.min(1, 1.0 - shoreDist / 34.0));
+    const smoothProx = prox * prox * (3.0 - 2.0 * prox);
+    const moodWave = 0.90 + 0.14 * Math.max(0.8, Math.min(1.3, waveAmp));
+    const rainLift = this._rainMoodBoost > 0 ? 0.06 : 0.0;
+    this._oceanTargetGain = Math.min(1.0, (0.38 + smoothProx * 0.54) * moodWave + rainLift);
+    this._oceanTargetCutoff = 2500 + smoothProx * 5600;
+    if (!this.initialized || !this.ctx || this.envProfile !== 'la-push') return;
+    const now = this.ctx.currentTime;
+    if (this.oceanMasterGain) {
+      this.oceanMasterGain.gain.setTargetAtTime(this._oceanTargetGain, now, 0.28);
+    }
+    if (this.oceanFilter) {
+      this.oceanFilter.frequency.setTargetAtTime(this._oceanTargetCutoff, now, 0.28);
+    }
   }
   setMood(mood) {
     this._rainMoodBoost = mood && mood.rainIntensity ? mood.rainIntensity : 0;
@@ -95,21 +242,35 @@ export class ForestAudioEngine {
     this.progressions = (isMeadow || isBella) ? this.meadowProgressions : this.forestProgressions;
     if (!this.initialized || !this.ctx) return;
     const now = this.ctx.currentTime;
-    const rainBase = isMeadow ? 0.02 : isLaPush ? 0.04 : isBella ? 0.14 : 0.42;
+    const rainBase = isMeadow ? 0.02 : isLaPush ? 0.02 : isBella ? 0.14 : 0.42;
     const rainTarget = this._rainMoodBoost > 0
-      ? (isMeadow ? 0.28 : isLaPush ? 0.48 : isBella ? 0.46 : 0.64)
+      ? (isMeadow ? 0.28 : isLaPush ? 0.36 : isBella ? 0.46 : 0.64)
       : rainBase;
     if (this.rainGain) {
       this.rainGain.gain.setTargetAtTime(rainTarget, now, 0.65);
     }
     if (this.windGain) {
-      this.windGain.gain.setTargetAtTime(isMeadow ? 0.48 : isLaPush ? 0.96 : isBella ? 0.56 : 0.85, now, 0.65);
+      this.windGain.gain.setTargetAtTime(isMeadow ? 0.48 : isLaPush ? 0.34 : isBella ? 0.56 : 0.85, now, 0.65);
     }
     if (this.windFilter) {
-      this.windFilter.frequency.setTargetAtTime(isMeadow ? 460 : isLaPush ? 390 : isBella ? 380 : 320, now, 0.65);
+      this.windFilter.frequency.setTargetAtTime(isMeadow ? 460 : isLaPush ? 310 : isBella ? 380 : 320, now, 0.65);
     }
     if (this.vinylGain) {
-      this.vinylGain.gain.setTargetAtTime(isMeadow ? 0.14 : isLaPush ? 0.16 : isBella ? 0.18 : 0.25, now, 0.65);
+      this.vinylGain.gain.setTargetAtTime(isMeadow ? 0.14 : isLaPush ? 0.12 : isBella ? 0.18 : 0.25, now, 0.65);
+    }
+    if (this.oceanMasterGain) {
+      if (isLaPush) {
+        this._ensureOceanAudioLoaded();
+        if (this.oceanBuffer && !this.oceanSource) {
+          this._startOceanSampleLoop();
+        }
+        this.oceanMasterGain.gain.setTargetAtTime(this._oceanTargetGain, now, 0.95);
+        if (this.oceanFilter) {
+          this.oceanFilter.frequency.setTargetAtTime(this._oceanTargetCutoff, now, 0.5);
+        }
+      } else {
+        this.oceanMasterGain.gain.setTargetAtTime(0.0, now, 0.55);
+      }
     }
   }
   startLofiChords() {

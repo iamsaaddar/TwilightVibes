@@ -239,6 +239,7 @@ export class LaPushEnvironment {
     this.renderer = renderer;
     this.textures = textures || {};
     this.initialMood = initialMood;
+    this._currentMoodKey = initialMood;
     this.state = ENV_STATE.UNINITIALIZED;
 
     this.root = new THREE.Group();
@@ -519,6 +520,19 @@ export class LaPushEnvironment {
 
   getTerrainHeight(x, z) {
     return getLaPushTerrainHeight(x, z);
+  }
+
+  getWaveAudioParams(playerPos) {
+    const px = playerPos ? playerPos.x : LA_PUSH_ENTRY_SPAWN.x;
+    const pz = playerPos ? playerPos.z : LA_PUSH_ENTRY_SPAWN.z;
+    const cz = THREE.MathUtils.clamp(pz, -LA_PUSH_COVE_HALF_SPAN_Z, LA_PUSH_COVE_HALF_SPAN_Z);
+    const shoreX = getLaPushShorelineX(cz) + getLaPushWaveScallop(pz);
+    const shoreDist = Math.max(0, shoreX - px);
+    const visual = this.getVisualSettings(this._currentMoodKey || this.initialMood);
+    return {
+      shoreDist,
+      waveAmp: visual.waveAmp || 1.0
+    };
   }
 
   getEntrySpawn(entry = null) {
@@ -2608,6 +2622,7 @@ export class LaPushEnvironment {
 
   setMood(mood) {
     const key = this._resolveMoodKey(mood);
+    this._currentMoodKey = key;
     const visual = this.getVisualSettings(key);
     const wet = Boolean(visual.wetness || (mood && mood.wetness));
     const rainInt = visual.rainIntensity || 0;

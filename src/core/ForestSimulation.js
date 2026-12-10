@@ -69,6 +69,15 @@ export class ForestSimulation {
         onEnvironmentActivated: (env) => {
           this._applyActiveEnvironmentVisuals(this.currentMood);
           if (this.audio && env) {
+            if (
+              env.id === 'la-push' &&
+              this.sceneManager &&
+              this.sceneManager.textures &&
+              this.sceneManager.textures['lapush-waves-audio'] &&
+              typeof this.audio.setOceanAudioData === 'function'
+            ) {
+              this.audio.setOceanAudioData(this.sceneManager.textures['lapush-waves-audio']);
+            }
             this.audio.setEnvironmentProfile(env.id);
             if (typeof this.audio.setMood === 'function' && MOOD_PRESETS[this.currentMood]) {
               this.audio.setMood(MOOD_PRESETS[this.currentMood]);
@@ -405,6 +414,16 @@ export class ForestSimulation {
       elapsed,
       this.highDetail
     );
+    if (
+      this.environment &&
+      this.environment.id === 'la-push' &&
+      typeof this.environment.getWaveAudioParams === 'function' &&
+      this.audio &&
+      typeof this.audio.setOceanProximity === 'function'
+    ) {
+      const { shoreDist, waveAmp } = this.environment.getWaveAudioParams(this.player.playerPos);
+      this.audio.setOceanProximity(shoreDist, waveAmp);
+    }
     this.postProcessing.update(this.player.playerPos, elapsed);
     this.postProcessing.render();
   }
