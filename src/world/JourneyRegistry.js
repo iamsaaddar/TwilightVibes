@@ -88,14 +88,3 @@ export const JOURNEY_REGISTRY = {
 export function getJourneyDefinition(id) {
   return JOURNEY_REGISTRY[id] || null;
 }
-
-export function getJourneyForBranch(branchId) {
-  for (const def of Object.values(JOURNEY_REGISTRY)) {
-    if (def.branchId === branchId) return def;
-  }
-  return null;
-}
-
-export function listJourneys() {
-  return Object.values(JOURNEY_REGISTRY);
-}

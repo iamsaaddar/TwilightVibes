@@ -112,7 +112,6 @@ export const DOWNHILL_PATH = buildPolylineSamples();
 export const DOWNHILL_ARCH_S = Math.max(96.0, DOWNHILL_PATH.length - 4.4);
 export const DOWNHILL_WALKABLE_LENGTH = DOWNHILL_ARCH_S - 0.35;
 export const DOWNHILL_ARCH_TRIGGER_S = DOWNHILL_ARCH_S - 1.35;
-export const DOWNHILL_END_STOP_S = DOWNHILL_WALKABLE_LENGTH;
 
 export function sampleDownhillAtS(s) {
   const pts = DOWNHILL_PATH.pts;

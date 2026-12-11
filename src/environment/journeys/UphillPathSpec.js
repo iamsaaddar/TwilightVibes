@@ -123,7 +123,6 @@ function buildPolylineSamples() {
 
 export const UPHILL_PATH = buildPolylineSamples();
 export const UPHILL_CAVE_MOUTH_S = Math.max(108.0, UPHILL_PATH.length - 9.2);
-export const UPHILL_CAVE_RETREAT_S = UPHILL_CAVE_MOUTH_S - 4.4;
 export const UPHILL_CAVE_TRIGGER_S = UPHILL_CAVE_MOUTH_S + 4.4;
 export const UPHILL_CAVE_END_S = UPHILL_PATH.length - 0.6;
 export const UPHILL_WALKABLE_LENGTH = UPHILL_CAVE_TRIGGER_S + 1.4;

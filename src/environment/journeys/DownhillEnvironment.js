@@ -6,7 +6,6 @@ import { DownhillNavigation } from './DownhillNavigation.js';
 import {
   DOWNHILL_ARCH_S,
   DOWNHILL_ARCH_TRIGGER_S,
-  DOWNHILL_END_Z,
   DOWNHILL_ENTRY_SPAWN_S,
   DOWNHILL_PATH,
   DOWNHILL_RETURN_PORTAL_S,

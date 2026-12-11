@@ -20,7 +20,6 @@ export function getMeadowRimRadius(angle) {
 }
 
 // Entry passage lies at the south rim (x = 0, z ~ +25 -> +31.5), facing North (-Z) into the sunlit clearing
-export const MEADOW_RETURN_PASSAGE_X = 0;
 export const MEADOW_RETURN_PASSAGE_START_Z = 22.8;
 export const MEADOW_RETURN_PASSAGE_END_Z = 31.2;
 export const MEADOW_RETURN_TRIGGER_Z = 29.0;

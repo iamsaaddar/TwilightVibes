@@ -15,7 +15,6 @@ import {
   getLonelyRoadTerrainHeight,
   getSidewalkCurbScaleAtWorldZ,
   isInsideLonelyRoadHouseClearing,
-  LONELY_ROAD_END_Z,
   LONELY_ROAD_ENTRY_SPAWN_S,
   LONELY_ROAD_PATH,
   LONELY_ROAD_RETURN_PORTAL_S,

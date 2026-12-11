@@ -29,15 +29,6 @@ export const DRIVEWAY_STREET_Z = 12.60;
 export const STREET_CURB_Z = 12.28;
 export const STREET_Y = -0.22;
 
-export const BELLA_ENTRY_SPAWN = {
-  x: -0.30,
-  z: 16.40,
-  yaw: 0.015,
-  pitch: 0.045
-};
-
-export const BELLA_RETURN_TRIGGER_Z = 19.60;
-
 export const BELLA_EXPLORE_BOUNDS = {
   minX: -12.5,
   maxX: 12.5,
@@ -70,15 +61,6 @@ export function getBellaDrivewayHeight(z) {
   const t = clamp((z - DRIVEWAY_GARAGE_Z) / (DRIVEWAY_STREET_Z - DRIVEWAY_GARAGE_Z), 0, 1);
   // Sunken garage apron at Y = -1.00 rising smoothly up to wet street edge at Y = -0.22
   return -1.00 + t * 0.78;
-}
-
-export function isInsideDrivewayBand(x, z) {
-  return (
-    x >= DRIVEWAY_MIN_X - 0.15 &&
-    x <= DRIVEWAY_MAX_X + 0.15 &&
-    z >= DRIVEWAY_GARAGE_Z - 0.1 &&
-    z <= DRIVEWAY_STREET_Z + 0.35
-  );
 }
 
 export function getBellaTerrainHeight(x, z) {
