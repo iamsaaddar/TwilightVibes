@@ -986,11 +986,10 @@ export class LaPushEnvironment {
       normalMap: g['lapush-rock-nor'] || g['rock-nor'] || null,
       normalScale: new THREE.Vector2(1.05, 1.05),
       roughnessMap: g['lapush-rock-rough'] || g['rock-rough'] || null,
-      roughness: 0.72,
-      metalness: 0.05,
+      roughness: 0.95,
+      metalness: 0.0,
       color: 0x72787a
     });
-    this._trackWetMat(coastalRockMat, 0.28, 0x565d61);
 
     const boulderMesh = new THREE.InstancedMesh(boulderGeo, coastalRockMat, boulderItems.length);
     boulderMesh.castShadow = true;
@@ -1182,62 +1181,10 @@ export class LaPushEnvironment {
       map: g['lapush-rock-map'] || g['rock-map'] || null,
       normalMap: g['lapush-rock-nor'] || g['rock-nor'] || null,
       roughnessMap: g['lapush-rock-rough'] || g['rock-rough'] || null,
-      roughness: 0.80,
-      metalness: 0.05,
+      roughness: 0.95,
+      metalness: 0.0,
       color: 0x4b5152
     });
-    stackMat.onBeforeCompile = (shader) => {
-      shader.vertexShader = `
-        varying vec3 vStackWorldPos;
-        varying vec3 vStackWorldNormal;
-      ` + shader.vertexShader;
-      shader.vertexShader = shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        `
-        #include <begin_vertex>
-        #ifdef USE_INSTANCING
-          vStackWorldPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
-          vStackWorldNormal = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal);
-        #else
-          vStackWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
-          vStackWorldNormal = normalize(mat3(modelMatrix) * objectNormal);
-        #endif
-        `
-      );
-      shader.fragmentShader = `
-        varying vec3 vStackWorldPos;
-        varying vec3 vStackWorldNormal;
-      ` + shader.fragmentShader;
-      shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <color_fragment>',
-        `
-        #include <color_fragment>
-        float hY = vStackWorldPos.y;
-        float strata = sin(hY * 2.8 + vStackWorldPos.x * 0.35 - vStackWorldPos.z * 0.28) * 0.5 + 0.5;
-        float crag = sin(vStackWorldPos.x * 1.15 + vStackWorldPos.z * 0.95) * cos(hY * 1.6 - vStackWorldPos.x * 0.7) * 0.5 + 0.5;
-        float slopeUp = smoothstep(0.28, 0.72, vStackWorldNormal.y);
-        float wetBand = 1.0 - smoothstep(1.1, 2.7 + crag * 0.45, hY);
-        float barnacleBand = smoothstep(1.3, 2.1, hY) * (1.0 - smoothstep(2.4, 3.3, hY)) * smoothstep(0.45, 0.85, crag);
-        float cliffBand = smoothstep(2.3, 4.4, hY) * (1.0 - slopeUp * 0.65);
-        float crownMoss = smoothstep(6.8, 10.5, hY) * slopeUp;
-        vec3 cliffStone = mix(vec3(0.28, 0.31, 0.30), vec3(0.47, 0.49, 0.46), strata * 0.65 + crag * 0.35);
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.52 + cliffStone * 0.56, cliffBand * 0.72);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.15, 0.23, 0.14), crownMoss * 0.62);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.44, 0.45, 0.42), barnacleBand * 0.36);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.085, 0.098, 0.096), wetBand * 0.84);
-        `
-      );
-      shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <roughnessmap_fragment>',
-        `
-        #include <roughnessmap_fragment>
-        float sCrag = sin(vStackWorldPos.x * 1.15 + vStackWorldPos.z * 0.95) * cos(vStackWorldPos.y * 1.6 - vStackWorldPos.x * 0.7) * 0.5 + 0.5;
-        float sWet = 1.0 - smoothstep(1.1, 2.7 + sCrag * 0.45, vStackWorldPos.y);
-        roughnessFactor = mix(roughnessFactor, 0.16, sWet * 0.90);
-        `
-      );
-    };
-    this._trackWetMat(stackMat, 0.34, 0x3b4244);
 
     // North headland basalt spur + left sea stack island + larger right far-back rock mountain + skerries
     const formations = [
