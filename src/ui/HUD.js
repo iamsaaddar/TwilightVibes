@@ -12,6 +12,9 @@ export class HUD {
     this.hudTop = document.getElementById('hud-top');
     this.hudBottom = document.getElementById('hud-bottom');
     this.restoreHudBtn = document.getElementById('restore-hud-btn');
+    this.displayPanel = document.getElementById('display-settings-panel');
+    this.displayPanelOpen = false;
+    this._displayHideTimer = null;
 
     this.transformOverlay = document.getElementById('transformation-overlay');
     this.transformBadge = document.getElementById('transform-badge');
@@ -26,6 +29,7 @@ export class HUD {
     this._transformKeyHandler = null;
 
     window.toggleHUD = () => this.toggle();
+    window.toggleDisplayPanel = () => this.toggleDisplayPanel();
   }
 
   setLoadingProgress(percent, labelText) {
@@ -207,6 +211,41 @@ export class HUD {
     }
   }
 
+  toggleDisplayPanel() {
+    if (this.displayPanelOpen) this.closeDisplayPanel();
+    else this.openDisplayPanel();
+  }
+
+  openDisplayPanel() {
+    if (!this.displayPanel) return;
+    if (this._displayHideTimer) {
+      clearTimeout(this._displayHideTimer);
+      this._displayHideTimer = null;
+    }
+    this.displayPanelOpen = true;
+    this.displayPanel.classList.remove('hidden');
+    this.displayPanel.setAttribute('aria-hidden', 'false');
+    requestAnimationFrame(() => {
+      if (!this.displayPanel || !this.displayPanelOpen) return;
+      this.displayPanel.classList.remove('opacity-0', 'pointer-events-none', 'translate-y-2');
+      this.displayPanel.classList.add('opacity-100', 'pointer-events-auto', 'translate-y-0');
+    });
+  }
+
+  closeDisplayPanel() {
+    if (!this.displayPanel || !this.displayPanelOpen) return;
+    this.displayPanelOpen = false;
+    this.displayPanel.setAttribute('aria-hidden', 'true');
+    this.displayPanel.classList.remove('opacity-100', 'pointer-events-auto', 'translate-y-0');
+    this.displayPanel.classList.add('opacity-0', 'pointer-events-none', 'translate-y-2');
+    this._displayHideTimer = setTimeout(() => {
+      if (this.displayPanel && !this.displayPanelOpen) {
+        this.displayPanel.classList.add('hidden');
+      }
+      this._displayHideTimer = null;
+    }, 200);
+  }
+
   bindSimulation(sim) {
     if (sim.ready) {
       this.setAssetsReady();
@@ -365,5 +404,52 @@ export class HUD {
     document.getElementById('quality-btn').addEventListener('click', () => sim.toggleQuality());
     document.getElementById('toggle-hud-btn').addEventListener('click', () => this.toggle());
     this.restoreHudBtn.addEventListener('click', () => this.toggle());
+
+    const formatSignedPct = (v) => {
+      const pct = Math.round(v * 100);
+      return pct > 0 ? `+${pct}%` : `${pct}%`;
+    };
+    const formatAbsPct = (v) => `${Math.round(v * 100)}%`;
+    const displayFields = [
+      { key: 'brightness', sid: 'disp-brightness', lid: 'disp-brightness-val', fmt: formatSignedPct },
+      { key: 'contrast', sid: 'disp-contrast', lid: 'disp-contrast-val', fmt: formatAbsPct },
+      { key: 'saturation', sid: 'disp-saturation', lid: 'disp-saturation-val', fmt: formatAbsPct },
+      { key: 'shadows', sid: 'disp-shadows', lid: 'disp-shadows-val', fmt: formatSignedPct },
+      { key: 'highlights', sid: 'disp-highlights', lid: 'disp-highlights-val', fmt: formatSignedPct }
+    ];
+    const syncDisplayUI = (values) => {
+      for (const f of displayFields) {
+        const input = document.getElementById(f.sid);
+        const label = document.getElementById(f.lid);
+        const val = values && typeof values[f.key] === 'number' ? values[f.key] : 0;
+        if (input) input.value = String(val);
+        if (label) label.textContent = f.fmt(val);
+      }
+    };
+    if (typeof sim.getDisplaySettings === 'function') {
+      syncDisplayUI(sim.getDisplaySettings());
+    }
+    for (const f of displayFields) {
+      const input = document.getElementById(f.sid);
+      const label = document.getElementById(f.lid);
+      if (!input) continue;
+      input.addEventListener('input', (e) => {
+        const raw = parseFloat(e.target.value);
+        if (typeof sim.setDisplaySetting === 'function') {
+          const updated = sim.setDisplaySetting(f.key, raw);
+          if (label) label.textContent = f.fmt(updated[f.key]);
+        } else if (label) {
+          label.textContent = f.fmt(raw);
+        }
+      });
+    }
+    const resetBtn = document.getElementById('disp-reset-btn');
+    if (resetBtn) {
+      resetBtn.addEventListener('click', () => {
+        if (typeof sim.resetDisplaySettings === 'function') {
+          syncDisplayUI(sim.resetDisplaySettings());
+        }
+      });
+    }
   }
 }

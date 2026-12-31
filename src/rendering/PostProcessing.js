@@ -1,3 +1,4 @@
+import { DISPLAY_DEFAULTS } from '../config/settings.js';
 import { FilmGrainShader, GodRaysShader } from './Shaders.js';
 
 const THREE = window.THREE;
@@ -21,6 +22,7 @@ export class PostProcessing {
     this._newMoonStrength = 0.0;
     this._twilightStrength = 1.0;
     this._grainAmount = 0.014;
+    this._displaySettings = { ...DISPLAY_DEFAULTS };
 
     this.init();
   }
@@ -81,7 +83,28 @@ export class PostProcessing {
     if (this.grainPass.uniforms.uGrainAmount) {
       this.grainPass.uniforms.uGrainAmount.value = this._grainAmount;
     }
+    this._applyDisplayUniforms();
     this.composer.addPass(this.grainPass);
+  }
+
+  _applyDisplayUniforms() {
+    if (!this.grainPass || !this.grainPass.uniforms) return;
+    const u = this.grainPass.uniforms;
+    const d = this._displaySettings;
+    if (u.uDisplayBrightness) u.uDisplayBrightness.value = d.brightness;
+    if (u.uDisplayContrast) u.uDisplayContrast.value = d.contrast;
+    if (u.uDisplaySaturation) u.uDisplaySaturation.value = d.saturation;
+    if (u.uDisplayShadows) u.uDisplayShadows.value = d.shadows;
+    if (u.uDisplayHighlights) u.uDisplayHighlights.value = d.highlights;
+  }
+
+  setDisplaySettings(settings = {}) {
+    this._displaySettings = {
+      ...DISPLAY_DEFAULTS,
+      ...this._displaySettings,
+      ...settings
+    };
+    this._applyDisplayUniforms();
   }
 
   init() {

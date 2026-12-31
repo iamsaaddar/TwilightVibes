@@ -52,3 +52,21 @@ export const AUDIO_DEFAULTS = {
     steps: 0.65
   }
 };
+
+export const DISPLAY_STORAGE_KEY = 'twilightvibes.displaySettings.v1';
+
+export const DISPLAY_DEFAULTS = {
+  brightness: 0.0,
+  contrast: 1.0,
+  saturation: 1.0,
+  shadows: 0.0,
+  highlights: 0.0
+};
+
+export const DISPLAY_LIMITS = {
+  brightness: { min: -0.5, max: 0.5 },
+  contrast: { min: 0.5, max: 1.5 },
+  saturation: { min: 0.0, max: 2.0 },
+  shadows: { min: -0.5, max: 0.5 },
+  highlights: { min: -0.5, max: 0.5 }
+};

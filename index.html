@@ -81,6 +81,38 @@
 
   <button id="restore-hud-btn" class="hidden fixed bottom-5 right-5 z-30 glass-panel rounded-full px-3.5 py-1.5 text-[11px] font-mono text-slate-300/80 hover:text-white transition cursor-pointer">Show HUD [H]</button>
 
+  <aside id="display-settings-panel" aria-label="Display Settings" aria-hidden="true" class="hidden fixed top-20 right-4 sm:right-6 z-30 w-72 max-w-[calc(100vw-2rem)] glass-panel rounded-2xl p-4 sm:p-5 space-y-4 transition-all duration-200 ease-out opacity-0 pointer-events-none translate-y-2">
+    <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-700/30">
+      <h2 class="text-xs font-medium tracking-wide text-slate-100">Display Settings</h2>
+      <span class="text-[11px] font-mono text-slate-400">Shift+D</span>
+    </div>
+    <div class="space-y-3">
+      <div class="space-y-1">
+        <div class="flex justify-between text-[11px]"><label for="disp-brightness" class="text-slate-300">Brightness</label><span id="disp-brightness-val" class="font-mono tabular-nums text-sky-300">0%</span></div>
+        <input id="disp-brightness" type="range" min="-0.5" max="0.5" step="0.01" value="0" class="w-full" />
+      </div>
+      <div class="space-y-1">
+        <div class="flex justify-between text-[11px]"><label for="disp-contrast" class="text-slate-300">Contrast</label><span id="disp-contrast-val" class="font-mono tabular-nums text-sky-300">100%</span></div>
+        <input id="disp-contrast" type="range" min="0.5" max="1.5" step="0.01" value="1" class="w-full" />
+      </div>
+      <div class="space-y-1">
+        <div class="flex justify-between text-[11px]"><label for="disp-saturation" class="text-slate-300">Saturation</label><span id="disp-saturation-val" class="font-mono tabular-nums text-sky-300">100%</span></div>
+        <input id="disp-saturation" type="range" min="0" max="2" step="0.01" value="1" class="w-full" />
+      </div>
+      <div class="space-y-1">
+        <div class="flex justify-between text-[11px]"><label for="disp-shadows" class="text-slate-300">Shadows</label><span id="disp-shadows-val" class="font-mono tabular-nums text-sky-300">0%</span></div>
+        <input id="disp-shadows" type="range" min="-0.5" max="0.5" step="0.01" value="0" class="w-full" />
+      </div>
+      <div class="space-y-1">
+        <div class="flex justify-between text-[11px]"><label for="disp-highlights" class="text-slate-300">Highlights</label><span id="disp-highlights-val" class="font-mono tabular-nums text-sky-300">0%</span></div>
+        <input id="disp-highlights" type="range" min="-0.5" max="0.5" step="0.01" value="0" class="w-full" />
+      </div>
+    </div>
+    <div class="pt-2 border-t border-slate-700/30">
+      <button id="disp-reset-btn" type="button" class="w-full py-2 px-4 rounded-xl bg-slate-800/70 hover:bg-slate-700/70 border border-slate-600/30 text-xs font-medium text-slate-200 transition-colors cursor-pointer">Reset</button>
+    </div>
+  </aside>
+
   <footer id="hud-bottom" class="hud-transition fixed bottom-0 left-0 right-0 z-20 p-4 sm:p-6 flex flex-col lg:flex-row items-stretch lg:items-end justify-between gap-4 pointer-events-none">
     <div class="glass-panel rounded-2xl p-4 sm:p-5 pointer-events-auto flex flex-col gap-4 w-full lg:max-w-xl">
       <div class="flex flex-wrap items-center justify-between gap-2">

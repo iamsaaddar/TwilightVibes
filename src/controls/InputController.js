@@ -11,7 +11,7 @@ export class InputController {
     this.keys = {};
   }
 
-  bind(domElement, onToggleHud = null, onSkipJunction = null) {
+  bind(domElement, onToggleHud = null, onSkipJunction = null, onToggleDisplay = null, onCloseDisplay = null) {
     const down = (x, y) => {
       this.isDragging = true;
       this.prevMouse = { x, y };
@@ -41,6 +41,14 @@ export class InputController {
     addEventListener('touchend', up);
 
     addEventListener('keydown', e => {
+      if (e.code === 'KeyD' && e.shiftKey && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        if (onToggleDisplay) onToggleDisplay();
+        return;
+      }
+      if (e.code === 'Escape' && !e.repeat) {
+        if (onCloseDisplay) onCloseDisplay();
+      }
       this.keys[e.code] = true;
       if (e.code === 'KeyH') {
         if (onToggleHud) onToggleHud();

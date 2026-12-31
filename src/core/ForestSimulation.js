@@ -1,5 +1,11 @@
 import { MOOD_PRESETS } from '../config/moods.js';
-import { CAMERA_SETTINGS, SIMULATION_DEFAULTS } from '../config/settings.js';
+import {
+  CAMERA_SETTINGS,
+  DISPLAY_DEFAULTS,
+  DISPLAY_LIMITS,
+  DISPLAY_STORAGE_KEY,
+  SIMULATION_DEFAULTS
+} from '../config/settings.js';
 import { ForestAudioEngine } from '../audio/ForestAudioEngine.js';
 import { InputController } from '../controls/InputController.js';
 import { JUNCTION_X, JUNCTION_Z, PLAZA_CENTER_Z } from '../environment/forest/ForestRoutes.js';
@@ -27,6 +33,7 @@ export class ForestSimulation {
 
     this.highDetail = SIMULATION_DEFAULTS.highDetail;
     this.currentMood = SIMULATION_DEFAULTS.currentMood;
+    this.displaySettings = this._loadDisplaySettings();
 
     this.sceneManager = new SceneManager(this.container, this.currentMood);
     this.lighting = new Lighting(this.sceneManager.scene, this.currentMood);
@@ -143,12 +150,15 @@ export class ForestSimulation {
         this.sceneManager.renderer,
         this.highDetail
       );
+      this.postProcessing.setDisplaySettings(this.displaySettings);
       this._applyActiveEnvironmentVisuals(this.currentMood);
 
       this.input.bind(
         this.sceneManager.renderer.domElement,
         () => (this.hud ? this.hud.toggle() : window.toggleHUD && window.toggleHUD()),
-        () => this.skipToJunction()
+        () => this.skipToJunction(),
+        () => this.hud && typeof this.hud.toggleDisplayPanel === 'function' && this.hud.toggleDisplayPanel(),
+        () => this.hud && typeof this.hud.closeDisplayPanel === 'function' && this.hud.closeDisplayPanel()
       );
       this.sceneManager.bindResize(() => this.postProcessing.resize());
 
@@ -212,6 +222,71 @@ export class ForestSimulation {
 
   get journeyProgress() {
     return this.journey.progress;
+  }
+
+  _clampDisplayValue(key, rawValue) {
+    const limits = DISPLAY_LIMITS[key];
+    const num = Number(rawValue);
+    if (!limits || !Number.isFinite(num)) return DISPLAY_DEFAULTS[key];
+    return Math.min(limits.max, Math.max(limits.min, num));
+  }
+
+  _loadDisplaySettings() {
+    const out = { ...DISPLAY_DEFAULTS };
+    try {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(DISPLAY_STORAGE_KEY) : null;
+      if (!saved) return out;
+      const parsed = JSON.parse(saved);
+      if (parsed && typeof parsed === 'object') {
+        for (const key of Object.keys(DISPLAY_DEFAULTS)) {
+          if (key in parsed) {
+            out[key] = this._clampDisplayValue(key, parsed[key]);
+          }
+        }
+      }
+    } catch {
+      // Ignore unavailable/corrupted localStorage and use neutral defaults
+    }
+    return out;
+  }
+
+  _saveDisplaySettings() {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(DISPLAY_STORAGE_KEY, JSON.stringify(this.displaySettings));
+      }
+    } catch {
+      // Ignore storage quota or privacy-mode failures
+    }
+  }
+
+  getDisplaySettings() {
+    return { ...this.displaySettings };
+  }
+
+  setDisplaySetting(key, value) {
+    if (!(key in DISPLAY_DEFAULTS)) return this.getDisplaySettings();
+    this.displaySettings[key] = this._clampDisplayValue(key, value);
+    if (this.postProcessing && typeof this.postProcessing.setDisplaySettings === 'function') {
+      this.postProcessing.setDisplaySettings(this.displaySettings);
+    }
+    this._saveDisplaySettings();
+    return this.getDisplaySettings();
+  }
+
+  resetDisplaySettings() {
+    this.displaySettings = { ...DISPLAY_DEFAULTS };
+    if (this.postProcessing && typeof this.postProcessing.setDisplaySettings === 'function') {
+      this.postProcessing.setDisplaySettings(this.displaySettings);
+    }
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem(DISPLAY_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return this.getDisplaySettings();
   }
 
   _applyActiveEnvironmentVisuals(key) {
